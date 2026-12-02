@@ -322,6 +322,7 @@ export const KNOWN_JOB_KEYS = [
   "cleanup-invalid-exclusions",
   "auto-tag-posts",
   "ai-tag-posts",
+  "export-library-metadata",
 ] as const;
 
 export type KnownJobKey = (typeof KNOWN_JOB_KEYS)[number];

@@ -12,6 +12,7 @@ public static class JobKeys
     public static readonly JobKey CleanupInvalidExclusions = JobKey.Parse("cleanup-invalid-exclusions");
     public static readonly JobKey AutoTagPosts = JobKey.Parse("auto-tag-posts");
     public static readonly JobKey AiTagPosts = JobKey.Parse("ai-tag-posts");
+    public static readonly JobKey ExportLibraryMetadata = JobKey.Parse("export-library-metadata");
 
     public static JobKey ScanLibrary(int libraryId) => JobKey.Parse($"scan-library-{libraryId}");
 }
