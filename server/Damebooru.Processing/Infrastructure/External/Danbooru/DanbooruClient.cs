@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -13,7 +14,10 @@ namespace Damebooru.Processing.Infrastructure.External.Danbooru;
 
 internal sealed partial class DanbooruClient : IDanbooruClient
 {
+    private const int SimilarityResultLimit = 5;
+
     private readonly HttpClient _httpClient;
+    private readonly decimal _minimumSimilarity;
 
     public AutoTagProvider Provider => AutoTagProvider.Danbooru;
 
@@ -22,6 +26,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
         _httpClient = httpClient;
 
         var apiConfig = config.ExternalApis.Danbooru;
+        _minimumSimilarity = apiConfig.MinimumSimilarity;
         if (!string.IsNullOrWhiteSpace(apiConfig.Username) && !string.IsNullOrWhiteSpace(apiConfig.ApiKey))
         {
             var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{apiConfig.Username}:{apiConfig.ApiKey}"));
@@ -74,12 +79,61 @@ internal sealed partial class DanbooruClient : IDanbooruClient
 
     public async Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(context.Md5Hash))
+        var iqdbHash = await TryComputeIqdbHashAsync(context, cancellationToken);
+        return iqdbHash != null
+            ? await DiscoverBySimilarityAsync(iqdbHash, cancellationToken)
+            : await DiscoverByMd5Async(context.Md5Hash, cancellationToken);
+    }
+
+    // Anything that doesn't decode as an image (videos, mostly) can still match by md5.
+    private static async Task<string?> TryComputeIqdbHashAsync(PostDiscoveryContext context, CancellationToken cancellationToken)
+    {
+        if (!context.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await IqdbHash.ComputeAsync(context.FilePath, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<ExternalDiscoveryResult> DiscoverBySimilarityAsync(string iqdbHash, CancellationToken cancellationToken)
+    {
+        var similarity = _minimumSimilarity.ToString(CultureInfo.InvariantCulture);
+        using var response = await _httpClient.GetAsync(
+            $"/iqdb_queries.json?hash={iqdbHash}&limit={SimilarityResultLimit}&similarity={similarity}",
+            cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw ExternalProviderException.ForHttpStatus(
+                Provider,
+                $"Danbooru similarity discovery failed with status code {(int)response.StatusCode}.",
+                response.StatusCode);
+        }
+
+        var payload = await response.Content.ReadFromJsonAsync<List<DanbooruIqdbMatchDto>>(cancellationToken: cancellationToken) ?? [];
+        var matches = payload
+            .Where(match => match.Score >= _minimumSimilarity)
+            .OrderByDescending(match => match.Score)
+            .Select(match => new DiscoveredUrlMatch($"https://danbooru.donmai.us/posts/{match.PostId}", match.Score))
+            .ToList();
+        return new ExternalDiscoveryResult(Provider, matches);
+    }
+
+    private async Task<ExternalDiscoveryResult> DiscoverByMd5Async(string? md5Hash, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(md5Hash))
         {
             return new ExternalDiscoveryResult(Provider, []);
         }
 
-        using var response = await _httpClient.GetAsync($"/posts.json?tags=md5:{Uri.EscapeDataString(context.Md5Hash)}&limit=1", cancellationToken);
+        using var response = await _httpClient.GetAsync($"/posts.json?tags=md5:{Uri.EscapeDataString(md5Hash)}&limit=1", cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw ExternalProviderException.ForHttpStatus(
@@ -96,7 +150,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
         }
 
         var canonicalUrl = $"https://danbooru.donmai.us/posts/{post.Id}";
-        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 1m)]);
+        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
     private static IReadOnlyList<ExternalTagData> ParseTags(string? rawTags, TagCategoryKind category)

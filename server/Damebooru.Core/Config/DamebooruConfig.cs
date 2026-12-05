@@ -145,6 +145,9 @@ public sealed class DanbooruApiConfig : ExternalApiClientConfig
 
     public string Username { get; set; } = string.Empty;
     public string ApiKey { get; set; } = string.Empty;
+
+    // On Danbooru's scale, which squares IQDB's raw score: 70 here is about 84 raw.
+    public decimal MinimumSimilarity { get; set; } = 70m;
 }
 
 public sealed class GelbooruApiConfig : ExternalApiClientConfig

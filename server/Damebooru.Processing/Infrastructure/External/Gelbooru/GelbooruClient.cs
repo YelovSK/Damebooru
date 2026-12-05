@@ -105,7 +105,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         }
 
         var canonicalUrl = $"https://gelbooru.com/index.php?page=post&s=view&id={id.Value}";
-        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 1m)]);
+        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
     public ExternalPostReference? TryParseReference(string url, decimal score)
