@@ -10,6 +10,7 @@ public class PostAutoTagScan
     public string ContentHash { get; set; } = string.Empty;
     public string? Md5Hash { get; set; }
     public decimal SauceNaoMinimumSimilarity { get; set; }
+    public bool SauceNaoPrivacyMode { get; set; }
     public AutoTagScanStatus Status { get; set; } = AutoTagScanStatus.Pending;
     public DateTime? LastStartedAtUtc { get; set; }
     public DateTime? LastCompletedAtUtc { get; set; }

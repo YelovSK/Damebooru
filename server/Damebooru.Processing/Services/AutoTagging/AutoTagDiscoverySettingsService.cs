@@ -27,6 +27,7 @@ public sealed class AutoTagDiscoverySettingsService
         var settings = await GetOrCreateEntityAsync(cancellationToken);
 
         settings.SauceNaoEnabled = dto.SauceNaoEnabled;
+        settings.SauceNaoPrivacyMode = dto.SauceNaoPrivacyMode;
         settings.IqdbEnabled = dto.IqdbEnabled;
         settings.DanbooruEnabled = dto.DanbooruEnabled;
         settings.GelbooruEnabled = dto.GelbooruEnabled;
@@ -37,11 +38,14 @@ public sealed class AutoTagDiscoverySettingsService
 
     public async Task<AutoTagProvider[]> GetEnabledDiscoveryProvidersAsync(CancellationToken cancellationToken = default)
     {
-        var settings = await GetOrCreateEntityAsync(cancellationToken);
-        return AutoTagDiscoveryPlan.OrderedDiscoveryProviders
+        var settings = await GetAsync(cancellationToken);
+        return GetEnabledDiscoveryProviders(settings);
+    }
+
+    public static AutoTagProvider[] GetEnabledDiscoveryProviders(AutoTagDiscoverySettingsDto settings)
+        => AutoTagDiscoveryPlan.OrderedDiscoveryProviders
             .Where(provider => IsEnabled(settings, provider))
             .ToArray();
-    }
 
     private async Task<AutoTagDiscoverySettings> GetOrCreateEntityAsync(CancellationToken cancellationToken)
     {
@@ -57,7 +61,7 @@ public sealed class AutoTagDiscoverySettingsService
         return settings;
     }
 
-    private static bool IsEnabled(AutoTagDiscoverySettings settings, AutoTagProvider provider)
+    private static bool IsEnabled(AutoTagDiscoverySettingsDto settings, AutoTagProvider provider)
         => provider switch
         {
             AutoTagProvider.SauceNao => settings.SauceNaoEnabled,
@@ -71,6 +75,7 @@ public sealed class AutoTagDiscoverySettingsService
         => new()
         {
             SauceNaoEnabled = settings.SauceNaoEnabled,
+            SauceNaoPrivacyMode = settings.SauceNaoPrivacyMode,
             IqdbEnabled = settings.IqdbEnabled,
             DanbooruEnabled = settings.DanbooruEnabled,
             GelbooruEnabled = settings.GelbooruEnabled

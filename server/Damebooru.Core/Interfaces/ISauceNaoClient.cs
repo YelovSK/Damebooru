@@ -8,5 +8,6 @@ public interface ISauceNaoClient
         Stream fileStream,
         string fileName,
         string? contentType = null,
+        SauceNaoSearchOptions? options = null,
         CancellationToken cancellationToken = default);
 }

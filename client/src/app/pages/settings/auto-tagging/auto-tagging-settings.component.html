@@ -5,16 +5,32 @@
   <p class="text-fg-muted">Loading auto-tagging settings...</p>
   } @else {
   @if (settings(); as current) {
-  <div class="flex items-start gap-4">
-    <app-form-checkbox
-      [ngModel]="current.sauceNaoEnabled"
-      (ngModelChange)="updateProvider('sauceNaoEnabled', $event)"
-      label="SauceNAO"
-    />
-    <div class="flex-1">
-      <p class="text-fg-muted text-sm mt-0.5">
-        Use SauceNAO image search to find matching Danbooru or Gelbooru posts.
-      </p>
+  <div class="space-y-3">
+    <div class="flex items-start gap-4">
+      <app-form-checkbox
+        [ngModel]="current.sauceNaoEnabled"
+        (ngModelChange)="updateProvider('sauceNaoEnabled', $event)"
+        label="SauceNAO"
+      />
+      <div class="flex-1">
+        <p class="text-fg-muted text-sm mt-0.5">
+          Use SauceNAO image search to find matching Danbooru or Gelbooru posts.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-start gap-4 pl-6">
+      <app-form-checkbox
+        [ngModel]="current.sauceNaoPrivacyMode"
+        (ngModelChange)="updateProvider('sauceNaoPrivacyMode', $event)"
+        [disabled]="!current.sauceNaoEnabled"
+        label="Privacy mode"
+      />
+      <div class="flex-1">
+        <p class="text-fg-muted text-sm mt-0.5">
+          Upload a low-resolution 32×32 grayscale image instead of the original, and lower the SauceNAO similarity threshold by 15%.
+        </p>
+      </div>
     </div>
   </div>
 

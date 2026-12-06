@@ -89,7 +89,8 @@ public sealed class AutoTagScanService
         scan.LastStartedAtUtc = DateTime.UtcNow;
         scan.LastError = null;
 
-        var enabledDiscoveryProviders = await _discoverySettingsService.GetEnabledDiscoveryProvidersAsync(cancellationToken);
+        var discoverySettings = await _discoverySettingsService.GetAsync(cancellationToken);
+        var enabledDiscoveryProviders = AutoTagDiscoverySettingsService.GetEnabledDiscoveryProviders(discoverySettings);
         var enabledDiscoveryProviderSet = enabledDiscoveryProviders.ToHashSet();
 
         RemoveDisabledDiscoveryCandidates(scan, enabledDiscoveryProviderSet);
@@ -119,7 +120,14 @@ public sealed class AutoTagScanService
             .FirstAsync(cancellationToken);
         var filePath = Path.Combine(libraryRoot, post.RelativePath);
         var md5Hash = await EnsureMd5HashAsync(scan, filePath, cancellationToken);
-        var discoveryContext = new PostDiscoveryContext(post.Id, post.RelativePath, post.ContentType, filePath, post.ContentHash, md5Hash);
+        var discoveryContext = new PostDiscoveryContext(
+            post.Id,
+            post.RelativePath,
+            post.ContentType,
+            filePath,
+            post.ContentHash,
+            md5Hash,
+            discoverySettings.SauceNaoPrivacyMode);
 
         directive = await RunDiscoveryPipelineAsync(scan, discoveryContext, enabledDiscoveryProviders, cancellationToken);
 
@@ -172,6 +180,10 @@ public sealed class AutoTagScanService
             {
                 var result = await client.DiscoverAsync(context, cancellationToken);
                 ReplaceProviderDiscoveryArtifacts(scan, provider, result);
+                if (provider == AutoTagProvider.SauceNao)
+                {
+                    scan.SauceNaoPrivacyMode = context.SauceNaoPrivacyMode;
+                }
 
                 step.Status = AutoTagScanStepStatus.Succeeded;
                 step.NextRetryAtUtc = null;
@@ -289,6 +301,7 @@ public sealed class AutoTagScanService
             scan.Md5Hash = null;
         }
         scan.SauceNaoMinimumSimilarity = minimumSauceNaoSimilarity;
+        scan.SauceNaoPrivacyMode = false;
         scan.Status = AutoTagScanStatus.Pending;
         scan.LastCompletedAtUtc = null;
         scan.LastError = null;

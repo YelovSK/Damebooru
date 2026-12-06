@@ -51,6 +51,7 @@ internal sealed class SauceNaoClient(
         Stream fileStream,
         string fileName,
         string? contentType = null,
+        SauceNaoSearchOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fileStream);
@@ -60,7 +61,10 @@ internal sealed class SauceNaoClient(
             throw new InvalidOperationException("SauceNAO API key is not configured.");
         }
 
-        await using var uploadStream = await PrepareUploadStreamAsync(fileStream, fileName, contentType, cancellationToken);
+        var privacyMode = options?.PrivacyMode ?? false;
+        var minimumSimilarity = Math.Max(0m, options?.MinimumSimilarity ?? _config.MinimumSimilarity);
+
+        await using var uploadStream = await PrepareUploadStreamAsync(fileStream, fileName, contentType, privacyMode, cancellationToken);
         await using var _ = await _rateCoordinator.AcquireAsync(cancellationToken);
 
         using var formData = new MultipartFormDataContent();
@@ -68,7 +72,7 @@ internal sealed class SauceNaoClient(
         fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(uploadStream.ContentType);
         formData.Add(fileContent, "file", uploadStream.FileName);
 
-        var url = $"/search.php?output_type=2&api_key={Uri.EscapeDataString(_config.ApiKey)}&numres={_config.ResultsCount}&db={_config.Database}&minsim={_config.MinimumSimilarity.ToString(CultureInfo.InvariantCulture)}";
+        var url = $"/search.php?output_type=2&api_key={Uri.EscapeDataString(_config.ApiKey)}&numres={_config.ResultsCount}&db={_config.Database}&minsim={minimumSimilarity.ToString(CultureInfo.InvariantCulture)}";
         using var response = await _httpClient.PostAsync(url, formData, cancellationToken);
 
         var payload = await ReadPayloadAsync(response, cancellationToken);
@@ -212,11 +216,14 @@ internal sealed class SauceNaoClient(
         Stream fileStream,
         string fileName,
         string? contentType,
+        bool privacyMode,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await ImageUploadPreparer.PrepareAsync(fileStream, fileName, contentType, UploadPreparationOptions, cancellationToken);
+            return privacyMode
+                ? await SauceNaoPrivacyImagePreparer.PrepareAsync(fileStream, fileName, cancellationToken)
+                : await ImageUploadPreparer.PrepareAsync(fileStream, fileName, contentType, UploadPreparationOptions, cancellationToken);
         }
         catch (ImageUploadPreparationException ex)
         {

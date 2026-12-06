@@ -265,6 +265,7 @@ public class DamebooruDbContext : DbContext
             {
                 Id = 1,
                 SauceNaoEnabled = true,
+                SauceNaoPrivacyMode = false,
                 IqdbEnabled = true,
                 DanbooruEnabled = true,
                 GelbooruEnabled = true

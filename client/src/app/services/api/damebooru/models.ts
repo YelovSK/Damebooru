@@ -549,6 +549,7 @@ export interface AiTagPostResult {
 
 export interface AutoTagDiscoverySettings {
   sauceNaoEnabled: boolean;
+  sauceNaoPrivacyMode: boolean;
   iqdbEnabled: boolean;
   danbooruEnabled: boolean;
   gelbooruEnabled: boolean;

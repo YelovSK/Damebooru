@@ -5,8 +5,12 @@ using Damebooru.Core.Interfaces;
 
 namespace Damebooru.Processing.Infrastructure.External.SauceNao;
 
-internal sealed class SauceNaoDiscoveryClient(ISauceNaoClient sauceNaoClient, DamebooruConfig config) : IExternalPostDiscoveryClient
+internal sealed class SauceNaoDiscoveryClient(
+    ISauceNaoClient sauceNaoClient,
+    DamebooruConfig config) : IExternalPostDiscoveryClient
 {
+    private const decimal PrivacyModeSimilarityOffset = 15m;
+
     private readonly ISauceNaoClient _sauceNaoClient = sauceNaoClient;
     private readonly decimal _minimumSimilarity = config.ExternalApis.SauceNao.MinimumSimilarity;
 
@@ -14,10 +18,22 @@ internal sealed class SauceNaoDiscoveryClient(ISauceNaoClient sauceNaoClient, Da
 
     public async Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)
     {
+        var minimumSimilarity = context.SauceNaoPrivacyMode
+            ? Math.Max(0m, _minimumSimilarity - PrivacyModeSimilarityOffset)
+            : _minimumSimilarity;
+        var searchOptions = new SauceNaoSearchOptions(
+            PrivacyMode: context.SauceNaoPrivacyMode,
+            MinimumSimilarity: minimumSimilarity);
+
         await using var stream = File.OpenRead(context.FilePath);
-        var result = await _sauceNaoClient.SearchAsync(stream, Path.GetFileName(context.FilePath), context.ContentType, cancellationToken);
+        var result = await _sauceNaoClient.SearchAsync(
+            stream,
+            Path.GetFileName(context.FilePath),
+            context.ContentType,
+            searchOptions,
+            cancellationToken);
         var acceptedMatches = result.Matches
-            .Where(match => match.Similarity >= _minimumSimilarity)
+            .Where(match => match.Similarity >= minimumSimilarity)
             .ToList();
 
         var matches = acceptedMatches

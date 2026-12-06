@@ -101,6 +101,9 @@ namespace Damebooru.Data.Migrations
                     b.Property<bool>("SauceNaoEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("SauceNaoPrivacyMode")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.ToTable("AutoTagDiscoverySettings");
@@ -112,7 +115,8 @@ namespace Damebooru.Data.Migrations
                             DanbooruEnabled = true,
                             GelbooruEnabled = true,
                             IqdbEnabled = true,
-                            SauceNaoEnabled = true
+                            SauceNaoEnabled = true,
+                            SauceNaoPrivacyMode = false
                         });
                 });
 
@@ -478,6 +482,9 @@ namespace Damebooru.Data.Migrations
 
                     b.Property<decimal>("SauceNaoMinimumSimilarity")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("SauceNaoPrivacyMode")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
