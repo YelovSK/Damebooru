@@ -2,6 +2,7 @@ using Damebooru.Core.Config;
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Data;
+using Damebooru.Processing.Extensions;
 using Damebooru.Processing.Services.AiTagging;
 using Damebooru.Processing.Services.AutoTagging;
 using Microsoft.EntityFrameworkCore;
@@ -99,8 +100,10 @@ public sealed class AiTagPostsJob : IScheduledJob
         JobMode mode,
         CancellationToken cancellationToken)
     {
+        // Inbox posts only get predictions, so sorting doesn't carry AI tags into the library.
         var imagePosts = db.Posts
             .AsNoTracking()
+            .WhereSorted()
             .Where(p => EF.Functions.Like(p.ContentType, "image/%"));
 
         var candidatePostIds = mode == JobMode.All
