@@ -28,41 +28,46 @@ public sealed class AppLogWriterService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var batch = new List<AppLogWriteEntry>(_batchSize);
-        var lastFlushUtc = DateTime.UtcNow;
-        var pollInterval = TimeSpan.FromMilliseconds(100);
 
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            while (_channel.Reader.TryRead(out var entry))
+            while (await _channel.Reader.WaitToReadAsync(stoppingToken))
             {
-                batch.Add(entry);
-                if (batch.Count >= _batchSize)
-                {
-                    await TryFlushAsync(batch, stoppingToken);
-                    lastFlushUtc = DateTime.UtcNow;
-                }
+                await Task.Delay(_flushInterval, stoppingToken);
+                await DrainAsync(batch);
             }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            await DrainAsync(batch);
+        }
+    }
 
-            if (batch.Count > 0 && DateTime.UtcNow - lastFlushUtc >= _flushInterval)
+    private async Task DrainAsync(List<AppLogWriteEntry> batch)
+    {
+        while (_channel.Reader.TryRead(out var entry))
+        {
+            batch.Add(entry);
+            if (batch.Count >= _batchSize)
             {
-                await TryFlushAsync(batch, stoppingToken);
-                lastFlushUtc = DateTime.UtcNow;
+                await TryFlushAsync(batch);
             }
-
-            await Task.Delay(pollInterval, stoppingToken);
         }
 
         if (batch.Count > 0)
         {
-            await TryFlushAsync(batch, CancellationToken.None);
+            await TryFlushAsync(batch);
         }
     }
 
-    private async Task TryFlushAsync(List<AppLogWriteEntry> batch, CancellationToken cancellationToken)
+    private async Task TryFlushAsync(List<AppLogWriteEntry> batch)
     {
         try
         {
-            await FlushAsync(batch, cancellationToken);
+            await FlushAsync(batch);
         }
         catch
         {
@@ -71,7 +76,7 @@ public sealed class AppLogWriterService : BackgroundService
         }
     }
 
-    private async Task FlushAsync(List<AppLogWriteEntry> batch, CancellationToken cancellationToken)
+    private async Task FlushAsync(List<AppLogWriteEntry> batch)
     {
         if (batch.Count == 0)
         {
@@ -94,8 +99,8 @@ public sealed class AppLogWriterService : BackgroundService
         batch.Clear();
 
         using var _ = AppLogCaptureContext.BeginSuppressed();
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(CancellationToken.None);
         dbContext.AppLogEntries.AddRange(entries);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
     }
 }
