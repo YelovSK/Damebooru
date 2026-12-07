@@ -14,7 +14,8 @@ public sealed class LibraryWatchSessionTests : IDisposable
 {
     private readonly string _libraryPath = Path.Combine(Path.GetTempPath(), "damebooru-watch-tests", Guid.NewGuid().ToString("N"));
     private readonly RecordingSyncProcessor _processor = new();
-    private readonly Channel<LibraryWatchEvent> _channel = Channel.CreateUnbounded<LibraryWatchEvent>();
+    private readonly Channel<LibraryWatchEvent> _channel = Channel.CreateUnbounded<LibraryWatchEvent>(
+        new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private long _sequence;
 
     public LibraryWatchSessionTests()

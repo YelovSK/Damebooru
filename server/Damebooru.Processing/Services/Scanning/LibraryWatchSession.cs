@@ -16,7 +16,6 @@ internal enum LibraryWatchEventKind
     Upsert,
     Delete,
     Move,
-    Overflow,
 }
 
 internal sealed record LibraryWatchEvent(
@@ -149,12 +148,15 @@ internal sealed class LibraryWatchSession
             waitTask ??= reader.WaitToReadAsync(cancellationToken).AsTask();
             if (pendingState.HasPendingExpirations)
             {
-                var expiryTask = Task.Delay(pendingState.GetNextFlushDelay(), cancellationToken);
+                using var expiryCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var expiryTask = Task.Delay(pendingState.GetNextFlushDelay(), expiryCts.Token);
                 if (await Task.WhenAny(waitTask, expiryTask) == expiryTask)
                 {
                     await FlushExpiredAsync(pendingState, cancellationToken);
                     continue;
                 }
+
+                expiryCts.Cancel();
             }
 
             var hasData = await waitTask;
@@ -172,15 +174,18 @@ internal sealed class LibraryWatchSession
 
             while (true)
             {
-                var delayTask = Task.Delay(_debounceDelay, cancellationToken);
-                var debounceWaitTask = reader.WaitToReadAsync(cancellationToken).AsTask();
-                var completed = await Task.WhenAny(delayTask, debounceWaitTask);
-                if (completed == delayTask)
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var delayTask = Task.Delay(_debounceDelay, delayCts.Token);
+                waitTask ??= reader.WaitToReadAsync(cancellationToken).AsTask();
+                if (await Task.WhenAny(delayTask, waitTask) == delayTask)
                 {
                     break;
                 }
 
-                if (!await debounceWaitTask)
+                delayCts.Cancel();
+                var moreData = await waitTask;
+                waitTask = null;
+                if (!moreData)
                 {
                     break;
                 }
@@ -379,8 +384,6 @@ internal sealed class LibraryWatchSession
                 await _librarySyncProcessor.ProcessMovedFileAsync(libraryEntity, operation.OldRelativePath, item, cancellationToken);
                 break;
             }
-            case LibraryWatchEventKind.Overflow:
-                break;
         }
     }
 
@@ -468,15 +471,6 @@ internal sealed class LibraryWatchSession
                         watchEvent.RelativePath,
                         watchEvent.OldRelativePath,
                         watchEvent.IsDirectory,
-                        watchEvent.Sequence);
-                    break;
-
-                case LibraryWatchEventKind.Overflow:
-                    map[$"__overflow__{watchEvent.Sequence}"] = new PendingLibraryOperation(
-                        LibraryWatchEventKind.Overflow,
-                        string.Empty,
-                        null,
-                        false,
                         watchEvent.Sequence);
                     break;
             }

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Damebooru.Core.Config;
+using Damebooru.Core.Interfaces;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,7 @@ public sealed class LibraryWatcherService : BackgroundService
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly LibraryWatchSessionFactory _sessionFactory;
+    private readonly IJobService _jobService;
     private readonly ILogger<LibraryWatcherService> _logger;
     private readonly TimeSpan _reloadInterval;
     private readonly ConcurrentDictionary<int, LibraryWatcherRegistration> _registrations = new();
@@ -37,11 +39,13 @@ public sealed class LibraryWatcherService : BackgroundService
     public LibraryWatcherService(
         IServiceScopeFactory scopeFactory,
         LibraryWatchSessionFactory sessionFactory,
+        IJobService jobService,
         ILogger<LibraryWatcherService> logger,
         IOptions<DamebooruConfig> options)
     {
         _scopeFactory = scopeFactory;
         _sessionFactory = sessionFactory;
+        _jobService = jobService;
         _logger = logger;
         _reloadInterval = TimeSpan.FromSeconds(Math.Max(5, options.Value.Scanner.WatcherReloadIntervalSeconds));
     }
@@ -105,14 +109,14 @@ public sealed class LibraryWatcherService : BackgroundService
             {
                 var unchanged = string.Equals(existing.Library.Path, library.Path, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(existing.Library.Name, library.Name, StringComparison.Ordinal);
-                if (unchanged && !existing.ProcessingTask.IsCompleted)
+                if (unchanged && !existing.ProcessingTask.IsCompleted && existing.Watcher.EnableRaisingEvents)
                 {
                     continue;
                 }
 
-                if (existing.ProcessingTask.IsCompleted)
+                if (existing.ProcessingTask.IsCompleted || !existing.Watcher.EnableRaisingEvents)
                 {
-                    _logger.LogWarning("Watcher session for library {Library} stopped unexpectedly; restarting it", library.Name);
+                    _logger.LogWarning("Watcher for library {Library} stopped unexpectedly; restarting it", library.Name);
                 }
 
                 await RemoveRegistrationAsync(library.Id);
@@ -167,7 +171,7 @@ public sealed class LibraryWatcherService : BackgroundService
         watcher.Changed += (_, e) => TryQueueChanged(registration, e.FullPath);
         watcher.Deleted += (_, e) => TryQueueDelete(registration, e.FullPath);
         watcher.Renamed += (_, e) => TryQueueMove(registration, e.OldFullPath, e.FullPath);
-        watcher.Error += (_, e) => TryQueueOverflow(registration, e.GetException());
+        watcher.Error += (_, e) => HandleWatcherError(registration, e.GetException());
         watcher.EnableRaisingEvents = true;
 
         return registration;
@@ -305,18 +309,45 @@ public sealed class LibraryWatcherService : BackgroundService
         }
     }
 
-    private void TryQueueOverflow(LibraryWatcherRegistration registration, Exception? exception)
+    private void HandleWatcherError(LibraryWatcherRegistration registration, Exception? exception)
     {
-        if (exception != null)
+        _logger.LogWarning(
+            exception,
+            "File watcher overflow/error for library {Library}. Scheduling a library rescan to reconcile missed changes.",
+            registration.Library.Name);
+
+        _ = TriggerLibraryRescanAsync(registration.Library);
+    }
+
+    private async Task TriggerLibraryRescanAsync(LibraryWatchTarget library)
+    {
+        var scanKey = JobKeys.ScanLibrary(library.Id);
+        if (_jobService.IsRunning(JobKeys.ScanAllLibraries) || _jobService.IsRunning(scanKey))
         {
-            _logger.LogWarning(exception, "File watcher overflow/error for library {Library}. A later scan may be needed to reconcile missed changes.", registration.Library.Name);
-        }
-        else
-        {
-            _logger.LogWarning("File watcher overflow/error for library {Library}. A later scan may be needed to reconcile missed changes.", registration.Library.Name);
+            return;
         }
 
-        TryQueue(registration, new LibraryWatchEvent(LibraryWatchEventKind.Overflow, string.Empty, null, false, NextSequence()));
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var libraryService = scope.ServiceProvider.GetRequiredService<LibraryService>();
+            var result = await libraryService.ScanLibraryAsync(library.Id);
+            if (result.IsSuccess)
+            {
+                _logger.LogInformation(
+                    "Triggered rescan for library {Library} after watcher error (job {JobId}).",
+                    library.Name,
+                    result.Value);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // A scan started concurrently.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to trigger rescan for library {Library} after watcher error", library.Name);
+        }
     }
 
     private void TryQueue(LibraryWatcherRegistration registration, LibraryWatchEvent watchEvent)
