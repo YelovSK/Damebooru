@@ -297,6 +297,8 @@ internal sealed class LibraryWatchSession
                     return;
                 }
 
+                // The file exists again, so an earlier delete of this path is stale.
+                pendingState.RemovePendingDelete(operation.RelativePath);
                 var identity = _fileIdentityResolver.TryResolve(item.FullPath);
                 var oldPath = pendingState.TryMatchFileMove(operation.RelativePath, identity);
                 if (oldPath != null)

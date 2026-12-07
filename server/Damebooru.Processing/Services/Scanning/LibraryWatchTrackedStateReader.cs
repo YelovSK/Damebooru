@@ -31,7 +31,7 @@ public sealed class LibraryWatchTrackedStateReader
             .Where(pf => pf.LibraryId == libraryId)
             .Select(pf => pf.RelativePath)
             .AnyAsync(
-                path => path == normalizedPrefix || path.StartsWith(prefixWithSlash),
+                path => path.StartsWith(prefixWithSlash),
                 cancellationToken);
     }
 
