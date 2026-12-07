@@ -50,14 +50,8 @@ public class LibrariesController : ControllerBase
             .ToHttpResult(library => CreatedAtAction(nameof(GetLibrary), new { id = library!.Id }, library));
     }
 
-    [HttpGet("{id}/ignored-paths")]
-    public async Task<IActionResult> GetIgnoredPaths(int id, CancellationToken cancellationToken = default)
-    {
-        return await _libraryService.GetIgnoredPathsAsync(id, cancellationToken).ToHttpResult();
-    }
-
     [HttpPost("{id}/ignored-paths")]
-    public async Task<IActionResult> AddIgnoredPath(int id, [FromBody] AddLibraryIgnoredPathDto dto)
+    public async Task<IActionResult> AddIgnoredPath(int id, [FromBody] AddLibraryPathPrefixDto dto)
     {
         return await _libraryService.AddIgnoredPathAsync(id, dto).ToHttpResult();
     }
@@ -68,14 +62,8 @@ public class LibrariesController : ControllerBase
         return await _libraryService.DeleteIgnoredPathAsync(id, ignoredPathId).ToHttpResult();
     }
 
-    [HttpGet("{id}/auto-tag-excluded-paths")]
-    public async Task<IActionResult> GetAutoTagExcludedPaths(int id, CancellationToken cancellationToken = default)
-    {
-        return await _libraryService.GetAutoTagExcludedPathsAsync(id, cancellationToken).ToHttpResult();
-    }
-
     [HttpPost("{id}/auto-tag-excluded-paths")]
-    public async Task<IActionResult> AddAutoTagExcludedPath(int id, [FromBody] AddLibraryAutoTagExcludedPathDto dto)
+    public async Task<IActionResult> AddAutoTagExcludedPath(int id, [FromBody] AddLibraryPathPrefixDto dto)
     {
         return await _libraryService.AddAutoTagExcludedPathAsync(id, dto).ToHttpResult();
     }

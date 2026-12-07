@@ -14,8 +14,6 @@ import {
   type PostFolderSuggestions,
   type SortInboxPost,
   type SortInboxPostResult,
-  type LibraryAutoTagExcludedPath,
-  type LibraryIgnoredPath,
   type LibraryBrowseResponse,
   type LibraryFolderNode,
   type PagedSearchResult,
@@ -175,12 +173,6 @@ export class DamebooruService {
     });
   }
 
-  getLibraryIgnoredPaths(libraryId: number): Observable<LibraryIgnoredPath[]> {
-    return this.http.get<LibraryIgnoredPath[]>(
-      `${this.baseUrl}/libraries/${libraryId}/ignored-paths`,
-    );
-  }
-
   addLibraryIgnoredPath(
     libraryId: number,
     path: string,
@@ -197,12 +189,6 @@ export class DamebooruService {
   ): Observable<void> {
     return this.http.delete<void>(
       `${this.baseUrl}/libraries/${libraryId}/ignored-paths/${ignoredPathId}`,
-    );
-  }
-
-  getLibraryAutoTagExcludedPaths(libraryId: number): Observable<LibraryAutoTagExcludedPath[]> {
-    return this.http.get<LibraryAutoTagExcludedPath[]>(
-      `${this.baseUrl}/libraries/${libraryId}/auto-tag-excluded-paths`,
     );
   }
 

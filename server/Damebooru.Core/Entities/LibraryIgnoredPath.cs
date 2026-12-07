@@ -3,7 +3,7 @@ namespace Damebooru.Core.Entities;
 /// <summary>
 /// A library-relative directory prefix that should be excluded from scanning.
 /// </summary>
-public class LibraryIgnoredPath
+public class LibraryIgnoredPath : ILibraryPathPrefix
 {
     public int Id { get; set; }
     public int LibraryId { get; set; }

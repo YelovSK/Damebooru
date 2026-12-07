@@ -31,7 +31,7 @@ public class LibraryServiceTests
         db.ChangeTracker.Clear();
 
         var service = new LibraryService(db, jobService: null!, scopeFactory: null!, folderTagging);
-        var result = await service.AddIgnoredPathAsync(libA.Id, new AddLibraryIgnoredPathDto { Path = "ignored" });
+        var result = await service.AddIgnoredPathAsync(libA.Id, new AddLibraryPathPrefixDto { Path = "ignored" });
 
         Assert.True(result.IsSuccess, result.Message);
         Assert.Equal(1, result.Value!.RemovedPostCount);

@@ -14,13 +14,7 @@ export interface AuthSessionResponse {
   authEnabled: boolean;
 }
 
-export interface LibraryIgnoredPath {
-  id: number;
-  path: string;
-  createdDate: string;
-}
-
-export interface LibraryAutoTagExcludedPath {
+export interface LibraryPathPrefix {
   id: number;
   path: string;
   createdDate: string;
@@ -40,8 +34,8 @@ export interface Library {
   postCount: number;
   totalSizeBytes: number;
   lastImportDate: string | null;
-  ignoredPaths: LibraryIgnoredPath[];
-  autoTagExcludedPaths: LibraryAutoTagExcludedPath[];
+  ignoredPaths: LibraryPathPrefix[];
+  autoTagExcludedPaths: LibraryPathPrefix[];
 }
 
 export interface FolderLocation {
@@ -87,12 +81,12 @@ export interface InboxPostResult {
 }
 
 export interface AddLibraryIgnoredPathResult {
-  ignoredPath: LibraryIgnoredPath;
+  ignoredPath: LibraryPathPrefix;
   removedPostCount: number;
 }
 
 export interface AddLibraryAutoTagExcludedPathResult {
-  excludedPath: LibraryAutoTagExcludedPath;
+  excludedPath: LibraryPathPrefix;
 }
 
 export interface LibraryBrowseBreadcrumb {

@@ -26,28 +26,14 @@ public class SetLibraryKindDto
     public LibraryKind Kind { get; set; }
 }
 
-public class AddLibraryIgnoredPathDto
+public class AddLibraryPathPrefixDto
 {
     [Required]
     [MinLength(1)]
     public string Path { get; set; } = string.Empty;
 }
 
-public class AddLibraryAutoTagExcludedPathDto
-{
-    [Required]
-    [MinLength(1)]
-    public string Path { get; set; } = string.Empty;
-}
-
-public class LibraryIgnoredPathDto
-{
-    public int Id { get; set; }
-    public string Path { get; set; } = string.Empty;
-    public DateTime CreatedDate { get; set; }
-}
-
-public class LibraryAutoTagExcludedPathDto
+public class LibraryPathPrefixDto
 {
     public int Id { get; set; }
     public string Path { get; set; } = string.Empty;
@@ -56,13 +42,13 @@ public class LibraryAutoTagExcludedPathDto
 
 public class AddLibraryIgnoredPathResultDto
 {
-    public LibraryIgnoredPathDto IgnoredPath { get; set; } = new();
+    public LibraryPathPrefixDto IgnoredPath { get; set; } = new();
     public int RemovedPostCount { get; set; }
 }
 
 public class AddLibraryAutoTagExcludedPathResultDto
 {
-    public LibraryAutoTagExcludedPathDto ExcludedPath { get; set; } = new();
+    public LibraryPathPrefixDto ExcludedPath { get; set; } = new();
 }
 
 public class LibraryDto
@@ -75,6 +61,6 @@ public class LibraryDto
     public int PostCount { get; set; }
     public long TotalSizeBytes { get; set; }
     public DateTime? LastImportDate { get; set; }
-    public List<LibraryIgnoredPathDto> IgnoredPaths { get; set; } = [];
-    public List<LibraryAutoTagExcludedPathDto> AutoTagExcludedPaths { get; set; } = [];
+    public List<LibraryPathPrefixDto> IgnoredPaths { get; set; } = [];
+    public List<LibraryPathPrefixDto> AutoTagExcludedPaths { get; set; } = [];
 }

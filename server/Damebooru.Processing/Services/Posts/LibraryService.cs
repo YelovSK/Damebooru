@@ -49,43 +49,8 @@ public class LibraryService
             })
             .ToDictionaryAsync(x => x.LibraryId, cancellationToken);
 
-        var ignoredPathsRaw = await _context.LibraryIgnoredPaths
-            .AsNoTracking()
-            .Select(p => new { p.LibraryId, p.Id, p.RelativePathPrefix, p.CreatedDate })
-            .ToListAsync(cancellationToken);
-
-        var ignoredPathsByLibrary = ignoredPathsRaw
-            .GroupBy(p => p.LibraryId)
-            .ToDictionary(
-                g => g.Key,
-                g => g
-                    .OrderBy(p => p.RelativePathPrefix)
-                    .Select(p => new LibraryIgnoredPathDto
-                    {
-                        Id = p.Id,
-                        Path = p.RelativePathPrefix,
-                        CreatedDate = p.CreatedDate
-                    })
-                    .ToList());
-
-        var autoTagExcludedPathsRaw = await _context.LibraryAutoTagExcludedPaths
-            .AsNoTracking()
-            .Select(p => new { p.LibraryId, p.Id, p.RelativePathPrefix, p.CreatedDate })
-            .ToListAsync(cancellationToken);
-
-        var autoTagExcludedPathsByLibrary = autoTagExcludedPathsRaw
-            .GroupBy(p => p.LibraryId)
-            .ToDictionary(
-                g => g.Key,
-                g => g
-                    .OrderBy(p => p.RelativePathPrefix)
-                    .Select(p => new LibraryAutoTagExcludedPathDto
-                    {
-                        Id = p.Id,
-                        Path = p.RelativePathPrefix,
-                        CreatedDate = p.CreatedDate
-                    })
-                    .ToList());
+        var ignoredPathsByLibrary = await LoadPathPrefixesAsync(_context.LibraryIgnoredPaths, cancellationToken);
+        var autoTagExcludedPathsByLibrary = await LoadPathPrefixesAsync(_context.LibraryAutoTagExcludedPaths, cancellationToken);
 
         return libraries.Select(l =>
         {
@@ -154,173 +119,94 @@ public class LibraryService
         });
     }
 
-    public async Task<Result<List<LibraryIgnoredPathDto>>> GetIgnoredPathsAsync(int libraryId, CancellationToken cancellationToken = default)
+    public async Task<Result<AddLibraryIgnoredPathResultDto>> AddIgnoredPathAsync(int libraryId, AddLibraryPathPrefixDto dto)
     {
-        var libraryExists = await _context.Libraries
-            .AsNoTracking()
-            .AnyAsync(l => l.Id == libraryId, cancellationToken);
-        if (!libraryExists)
+        var added = await AddPathPrefixAsync(_context.LibraryIgnoredPaths, libraryId, dto.Path);
+        if (!added.IsSuccess)
         {
-            return Result<List<LibraryIgnoredPathDto>>.Failure(OperationError.NotFound, "Library not found.");
+            return Result<AddLibraryIgnoredPathResultDto>.Failure(added.Error!.Value, added.Message!);
         }
-
-        var ignoredPaths = await _context.LibraryIgnoredPaths
-            .AsNoTracking()
-            .Where(p => p.LibraryId == libraryId)
-            .OrderBy(p => p.RelativePathPrefix)
-            .Select(p => new LibraryIgnoredPathDto
-            {
-                Id = p.Id,
-                Path = p.RelativePathPrefix,
-                CreatedDate = p.CreatedDate
-            })
-            .ToListAsync(cancellationToken);
-
-        return Result<List<LibraryIgnoredPathDto>>.Success(ignoredPaths);
-    }
-
-    public async Task<Result<List<LibraryAutoTagExcludedPathDto>>> GetAutoTagExcludedPathsAsync(int libraryId, CancellationToken cancellationToken = default)
-    {
-        var libraryExists = await _context.Libraries
-            .AsNoTracking()
-            .AnyAsync(l => l.Id == libraryId, cancellationToken);
-        if (!libraryExists)
-        {
-            return Result<List<LibraryAutoTagExcludedPathDto>>.Failure(OperationError.NotFound, "Library not found.");
-        }
-
-        var excludedPaths = await _context.LibraryAutoTagExcludedPaths
-            .AsNoTracking()
-            .Where(p => p.LibraryId == libraryId)
-            .OrderBy(p => p.RelativePathPrefix)
-            .Select(p => new LibraryAutoTagExcludedPathDto
-            {
-                Id = p.Id,
-                Path = p.RelativePathPrefix,
-                CreatedDate = p.CreatedDate
-            })
-            .ToListAsync(cancellationToken);
-
-        return Result<List<LibraryAutoTagExcludedPathDto>>.Success(excludedPaths);
-    }
-
-    public async Task<Result<AddLibraryIgnoredPathResultDto>> AddIgnoredPathAsync(int libraryId, AddLibraryIgnoredPathDto dto)
-    {
-        var libraryExists = await _context.Libraries.AnyAsync(l => l.Id == libraryId);
-        if (!libraryExists)
-        {
-            return Result<AddLibraryIgnoredPathResultDto>.Failure(OperationError.NotFound, "Library not found.");
-        }
-
-        var normalizedPath = RelativePathMatcher.NormalizePath(dto.Path);
-        if (string.IsNullOrEmpty(normalizedPath))
-        {
-            return Result<AddLibraryIgnoredPathResultDto>.Failure(OperationError.InvalidInput, "Path cannot be empty.");
-        }
-
-        var existingIgnoredPaths = await _context.LibraryIgnoredPaths
-            .Where(p => p.LibraryId == libraryId)
-            .ToListAsync();
-
-        var ignoredPath = existingIgnoredPaths.FirstOrDefault(p =>
-            string.Equals(p.RelativePathPrefix, normalizedPath, StringComparison.OrdinalIgnoreCase));
-
-        if (ignoredPath == null)
-        {
-            ignoredPath = new LibraryIgnoredPath
-            {
-                LibraryId = libraryId,
-                RelativePathPrefix = normalizedPath,
-                CreatedDate = DateTime.UtcNow
-            };
-            _context.LibraryIgnoredPaths.Add(ignoredPath);
-            await _context.SaveChangesAsync();
-        }
-
-        var removedPostCount = await DeletePostsInIgnoredPathAsync(libraryId, normalizedPath);
 
         return Result<AddLibraryIgnoredPathResultDto>.Success(new AddLibraryIgnoredPathResultDto
         {
-            IgnoredPath = new LibraryIgnoredPathDto
-            {
-                Id = ignoredPath.Id,
-                Path = ignoredPath.RelativePathPrefix,
-                CreatedDate = ignoredPath.CreatedDate
-            },
-            RemovedPostCount = removedPostCount
+            IgnoredPath = added.Value!,
+            RemovedPostCount = await DeletePostsInIgnoredPathAsync(libraryId, added.Value!.Path),
         });
     }
 
-    public async Task<Result<AddLibraryAutoTagExcludedPathResultDto>> AddAutoTagExcludedPathAsync(int libraryId, AddLibraryAutoTagExcludedPathDto dto)
+    public async Task<Result<AddLibraryAutoTagExcludedPathResultDto>> AddAutoTagExcludedPathAsync(int libraryId, AddLibraryPathPrefixDto dto)
     {
-        var libraryExists = await _context.Libraries.AnyAsync(l => l.Id == libraryId);
-        if (!libraryExists)
+        var added = await AddPathPrefixAsync(_context.LibraryAutoTagExcludedPaths, libraryId, dto.Path);
+        return added.IsSuccess
+            ? Result<AddLibraryAutoTagExcludedPathResultDto>.Success(new AddLibraryAutoTagExcludedPathResultDto { ExcludedPath = added.Value! })
+            : Result<AddLibraryAutoTagExcludedPathResultDto>.Failure(added.Error!.Value, added.Message!);
+    }
+
+    public Task<Result> DeleteIgnoredPathAsync(int libraryId, int ignoredPathId)
+        => DeletePathPrefixAsync(_context.LibraryIgnoredPaths, libraryId, ignoredPathId, "Ignored path not found.");
+
+    public Task<Result> DeleteAutoTagExcludedPathAsync(int libraryId, int excludedPathId)
+        => DeletePathPrefixAsync(_context.LibraryAutoTagExcludedPaths, libraryId, excludedPathId, "Auto-tag excluded path not found.");
+
+    private static async Task<Dictionary<int, List<LibraryPathPrefixDto>>> LoadPathPrefixesAsync<T>(
+        IQueryable<T> prefixes,
+        CancellationToken cancellationToken)
+        where T : class, ILibraryPathPrefix
+    {
+        var rows = await prefixes
+            .AsNoTracking()
+            .Select(p => new { p.LibraryId, p.Id, p.RelativePathPrefix, p.CreatedDate })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(p => p.LibraryId)
+            .ToDictionary(
+                g => g.Key,
+                g => g
+                    .OrderBy(p => p.RelativePathPrefix)
+                    .Select(p => new LibraryPathPrefixDto { Id = p.Id, Path = p.RelativePathPrefix, CreatedDate = p.CreatedDate })
+                    .ToList());
+    }
+
+    /// <summary>Adds the prefix unless the library already has it, in any letter case.</summary>
+    private async Task<Result<LibraryPathPrefixDto>> AddPathPrefixAsync<T>(DbSet<T> prefixes, int libraryId, string path)
+        where T : class, ILibraryPathPrefix, new()
+    {
+        if (!await _context.Libraries.AnyAsync(l => l.Id == libraryId))
         {
-            return Result<AddLibraryAutoTagExcludedPathResultDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Result<LibraryPathPrefixDto>.Failure(OperationError.NotFound, "Library not found.");
         }
 
-        var normalizedPath = RelativePathMatcher.NormalizePath(dto.Path);
+        var normalizedPath = RelativePathMatcher.NormalizePath(path);
         if (string.IsNullOrEmpty(normalizedPath))
         {
-            return Result<AddLibraryAutoTagExcludedPathResultDto>.Failure(OperationError.InvalidInput, "Path cannot be empty.");
+            return Result<LibraryPathPrefixDto>.Failure(OperationError.InvalidInput, "Path cannot be empty.");
         }
 
-        var existingExcludedPaths = await _context.LibraryAutoTagExcludedPaths
-            .Where(p => p.LibraryId == libraryId)
-            .ToListAsync();
-
-        var excludedPath = existingExcludedPaths.FirstOrDefault(p =>
-            string.Equals(p.RelativePathPrefix, normalizedPath, StringComparison.OrdinalIgnoreCase));
-
-        if (excludedPath == null)
+        var prefix = (await prefixes.Where(p => p.LibraryId == libraryId).ToListAsync())
+            .FirstOrDefault(p => string.Equals(p.RelativePathPrefix, normalizedPath, StringComparison.OrdinalIgnoreCase));
+        if (prefix == null)
         {
-            excludedPath = new LibraryAutoTagExcludedPath
-            {
-                LibraryId = libraryId,
-                RelativePathPrefix = normalizedPath,
-                CreatedDate = DateTime.UtcNow
-            };
-            _context.LibraryAutoTagExcludedPaths.Add(excludedPath);
+            prefix = new T { LibraryId = libraryId, RelativePathPrefix = normalizedPath, CreatedDate = DateTime.UtcNow };
+            prefixes.Add(prefix);
             await _context.SaveChangesAsync();
         }
 
-        return Result<AddLibraryAutoTagExcludedPathResultDto>.Success(new AddLibraryAutoTagExcludedPathResultDto
+        return Result<LibraryPathPrefixDto>.Success(new LibraryPathPrefixDto
         {
-            ExcludedPath = new LibraryAutoTagExcludedPathDto
-            {
-                Id = excludedPath.Id,
-                Path = excludedPath.RelativePathPrefix,
-                CreatedDate = excludedPath.CreatedDate
-            }
+            Id = prefix.Id,
+            Path = prefix.RelativePathPrefix,
+            CreatedDate = prefix.CreatedDate,
         });
     }
 
-    public async Task<Result> DeleteIgnoredPathAsync(int libraryId, int ignoredPathId)
+    private static async Task<Result> DeletePathPrefixAsync<T>(IQueryable<T> prefixes, int libraryId, int id, string notFoundMessage)
+        where T : class, ILibraryPathPrefix
     {
-        var ignoredPath = await _context.LibraryIgnoredPaths
-            .FirstOrDefaultAsync(p => p.Id == ignoredPathId && p.LibraryId == libraryId);
-        if (ignoredPath == null)
-        {
-            return Result.Failure(OperationError.NotFound, "Ignored path not found.");
-        }
-
-        _context.LibraryIgnoredPaths.Remove(ignoredPath);
-        await _context.SaveChangesAsync();
-        return Result.Success();
-    }
-
-    public async Task<Result> DeleteAutoTagExcludedPathAsync(int libraryId, int excludedPathId)
-    {
-        var excludedPath = await _context.LibraryAutoTagExcludedPaths
-            .FirstOrDefaultAsync(p => p.Id == excludedPathId && p.LibraryId == libraryId);
-        if (excludedPath == null)
-        {
-            return Result.Failure(OperationError.NotFound, "Auto-tag excluded path not found.");
-        }
-
-        _context.LibraryAutoTagExcludedPaths.Remove(excludedPath);
-        await _context.SaveChangesAsync();
-        return Result.Success();
+        var deleted = await prefixes
+            .Where(p => p.Id == id && p.LibraryId == libraryId)
+            .ExecuteDeleteAsync();
+        return deleted == 0 ? Result.Failure(OperationError.NotFound, notFoundMessage) : Result.Success();
     }
 
     public async Task<Result<string>> ScanLibraryAsync(int libraryId)
@@ -430,29 +316,12 @@ public class LibraryService
 
     private async Task<LibraryDto> BuildLibraryDtoAsync(Library library, CancellationToken cancellationToken)
     {
-        var ignoredPaths = await _context.LibraryIgnoredPaths
-            .AsNoTracking()
-            .Where(p => p.LibraryId == library.Id)
-            .OrderBy(p => p.RelativePathPrefix)
-            .Select(p => new LibraryIgnoredPathDto
-            {
-                Id = p.Id,
-                Path = p.RelativePathPrefix,
-                CreatedDate = p.CreatedDate
-            })
-            .ToListAsync(cancellationToken);
-
-        var autoTagExcludedPaths = await _context.LibraryAutoTagExcludedPaths
-            .AsNoTracking()
-            .Where(p => p.LibraryId == library.Id)
-            .OrderBy(p => p.RelativePathPrefix)
-            .Select(p => new LibraryAutoTagExcludedPathDto
-            {
-                Id = p.Id,
-                Path = p.RelativePathPrefix,
-                CreatedDate = p.CreatedDate
-            })
-            .ToListAsync(cancellationToken);
+        var ignoredPaths = await LoadPathPrefixesAsync(
+            _context.LibraryIgnoredPaths.Where(p => p.LibraryId == library.Id),
+            cancellationToken);
+        var autoTagExcludedPaths = await LoadPathPrefixesAsync(
+            _context.LibraryAutoTagExcludedPaths.Where(p => p.LibraryId == library.Id),
+            cancellationToken);
 
         return new LibraryDto
         {
@@ -469,8 +338,8 @@ public class LibraryService
             LastImportDate = await _context.Posts
                 .Where(p => p.PostFiles.Any(pf => pf.LibraryId == library.Id))
                 .MaxAsync(p => (DateTime?)p.ImportDate, cancellationToken),
-            IgnoredPaths = ignoredPaths,
-            AutoTagExcludedPaths = autoTagExcludedPaths
+            IgnoredPaths = ignoredPaths.GetValueOrDefault(library.Id) ?? [],
+            AutoTagExcludedPaths = autoTagExcludedPaths.GetValueOrDefault(library.Id) ?? []
         };
     }
 
