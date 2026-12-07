@@ -14,8 +14,6 @@ namespace Damebooru.Processing.Services;
 public class PostReadService
 {
     private const int MaxPageSize = 500;
-    private const int MaxAroundWindowSize = 100;
-    private const int MaxAroundIdWindowSize = 100;
 
     private readonly DamebooruDbContext _context;
     private readonly ILogger<PostReadService> _logger;
@@ -110,64 +108,28 @@ public class PostReadService
         return Result<PostDto>.Success(post);
     }
 
-    public async Task<Result<PostsAroundDto>> GetPostsAroundAsync(
+    public Task<Result<PostsAroundDto>> GetPostsAroundAsync(
         int id,
         string? tags,
         int window,
         int? before,
         int? after,
         CancellationToken cancellationToken)
-    {
-        var beforeSize = NormalizeAroundWindowSize(before ?? window);
-        var afterSize = NormalizeAroundWindowSize(after ?? window);
-        var idWindowSize = Math.Min(Math.Max(beforeSize, afterSize) + 1, MaxAroundIdWindowSize);
-        var idsResult = await GetPostIdsAroundAsync(id, tags, idWindowSize, cancellationToken);
-        if (!idsResult.IsSuccess)
-        {
-            return Result<PostsAroundDto>.Failure(
-                idsResult.Error ?? OperationError.InvalidInput,
-                idsResult.Message ?? "Failed to load surrounding posts.");
-        }
-
-        var ids = idsResult.Value!;
-        var prevIds = ids.PrevIds.Take(beforeSize).ToList();
-        var nextIds = ids.NextIds.Take(afterSize).ToList();
-        var postsById = await PostDtoLoader.LoadPostsByIdAsync(_context, prevIds.Concat([id]).Concat(nextIds), cancellationToken);
-        if (!postsById.TryGetValue(id, out var currentPost))
-        {
-            return Result<PostsAroundDto>.Failure(OperationError.NotFound, "Post not found");
-        }
-
-        var prevItems = prevIds
-            .Where(postsById.ContainsKey)
-            .Select(postId => postsById[postId])
-            .ToList();
-        var nextItems = nextIds
-            .Where(postsById.ContainsKey)
-            .Select(postId => postsById[postId])
-            .ToList();
-        var orderedItems = prevItems
-            .AsEnumerable()
-            .Reverse()
-            .Concat([currentPost])
-            .Concat(nextItems)
-            .ToList();
-
-        return Result<PostsAroundDto>.Success(new PostsAroundDto
-        {
-            Items = orderedItems,
-            HasPrevious = ids.PrevIds.Count > beforeSize,
-            HasNext = ids.NextIds.Count > afterSize,
-        });
-    }
+        => PostsAround.LoadAsync(
+            _context,
+            id,
+            window,
+            before,
+            after,
+            idWindowSize => GetPostIdsAroundAsync(id, tags, idWindowSize, cancellationToken),
+            cancellationToken);
 
     private async Task<Result<AroundPostIds>> GetPostIdsAroundAsync(
         int id,
         string? tags,
-        int window,
+        int windowSize,
         CancellationToken cancellationToken)
     {
-        var windowSize = NormalizeAroundIdWindowSize(window);
         var parsedQuery = QueryParser.Parse(tags ?? string.Empty);
 
         var current = await _context.Posts
@@ -328,14 +290,6 @@ public class PostReadService
             HasMore = hasMore,
         });
     }
-
-    private static int NormalizeAroundWindowSize(int window)
-        => Math.Clamp(window, 1, MaxAroundWindowSize);
-
-    private static int NormalizeAroundIdWindowSize(int window)
-        => Math.Clamp(window, 1, MaxAroundIdWindowSize);
-
-    private sealed record AroundPostIds(IReadOnlyList<int> PrevIds, IReadOnlyList<int> NextIds);
 
     private async Task<IQueryable<Post>> ApplySearchFiltersAsync(IQueryable<Post> query, SearchQuery parsedQuery, CancellationToken cancellationToken)
     {

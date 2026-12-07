@@ -11,8 +11,6 @@ public class LibraryBrowseService
 {
     private const int DefaultPageSize = 80;
     private const int MaxPageSize = 200;
-    private const int MaxAroundWindowSize = 100;
-    private const int MaxAroundIdWindowSize = 100;
 
     private readonly DamebooruDbContext _context;
 
@@ -141,7 +139,7 @@ public class LibraryBrowseService
         return Result<List<LibraryFolderNodeDto>>.Success(folders);
     }
 
-    public async Task<Result<PostsAroundDto>> GetPostsAroundAsync(
+    public Task<Result<PostsAroundDto>> GetPostsAroundAsync(
         int libraryId,
         int postId,
         string? path,
@@ -150,61 +148,23 @@ public class LibraryBrowseService
         int? before,
         int? after,
         CancellationToken cancellationToken = default)
-    {
-        var beforeSize = NormalizeAroundWindowSize(before ?? window);
-        var afterSize = NormalizeAroundWindowSize(after ?? window);
-        var idWindowSize = Math.Min(Math.Max(beforeSize, afterSize) + 1, MaxAroundIdWindowSize);
-        var idsResult = await GetPostIdsAroundAsync(libraryId, postId, path, order, idWindowSize, cancellationToken);
-        if (!idsResult.IsSuccess)
-        {
-            return Result<PostsAroundDto>.Failure(
-                idsResult.Error ?? OperationError.InvalidInput,
-                idsResult.Message ?? "Failed to load surrounding posts.");
-        }
-
-        var ids = idsResult.Value!;
-        var prevIds = ids.PrevIds.Take(beforeSize).ToList();
-        var nextIds = ids.NextIds.Take(afterSize).ToList();
-        var postsById = await PostDtoLoader.LoadPostsByIdAsync(_context, prevIds.Concat([postId]).Concat(nextIds), cancellationToken);
-        if (!postsById.TryGetValue(postId, out var currentPost))
-        {
-            return Result<PostsAroundDto>.Failure(OperationError.NotFound, "Post not found in folder scope.");
-        }
-
-        var prevItems = prevIds
-            .Where(postsById.ContainsKey)
-            .Select(id => postsById[id])
-            .ToList();
-        var nextItems = nextIds
-            .Where(postsById.ContainsKey)
-            .Select(id => postsById[id])
-            .ToList();
-        var orderedItems = prevItems
-            .AsEnumerable()
-            .Reverse()
-            .Concat([currentPost])
-            .Concat(nextItems)
-            .ToList();
-
-        return Result<PostsAroundDto>.Success(new PostsAroundDto
-        {
-            Items = orderedItems,
-            HasPrevious = ids.PrevIds.Count > beforeSize,
-            HasNext = ids.NextIds.Count > afterSize,
-            Offset = ids.Position - prevItems.Count,
-            TotalCount = ids.TotalCount,
-        });
-    }
+        => PostsAround.LoadAsync(
+            _context,
+            postId,
+            window,
+            before,
+            after,
+            idWindowSize => GetPostIdsAroundAsync(libraryId, postId, path, order, idWindowSize, cancellationToken),
+            cancellationToken);
 
     private async Task<Result<AroundPostIds>> GetPostIdsAroundAsync(
         int libraryId,
         int postId,
         string? path,
         FolderPostOrder order,
-        int window,
-        CancellationToken cancellationToken = default)
+        int windowSize,
+        CancellationToken cancellationToken)
     {
-        var windowSize = NormalizeAroundIdWindowSize(window);
         if (!TryNormalizeFolderPath(path, out var normalizedPath))
         {
             return Result<AroundPostIds>.Failure(OperationError.InvalidInput, "Invalid folder path.");
@@ -326,15 +286,6 @@ public class LibraryBrowseService
 
         return name == null || name.Contains('/') ? null : name;
     }
-
-    private static int NormalizeAroundWindowSize(int window)
-        => Math.Clamp(window, 1, MaxAroundWindowSize);
-
-    private static int NormalizeAroundIdWindowSize(int window)
-        => Math.Clamp(window, 1, MaxAroundIdWindowSize);
-
-    /// <param name="Position">Index of the anchor post in the whole scope.</param>
-    private sealed record AroundPostIds(IReadOnlyList<int> PrevIds, IReadOnlyList<int> NextIds, int Position, int TotalCount);
 
     private async Task<List<LibraryFolderNodeDto>> GetFoldersInternalAsync(
         int libraryId,
