@@ -84,6 +84,8 @@ public class ImageHashService : ISimilarityService
                 Width = requestedWidth,
                 Height = requestedHeight,
                 ResizeMode = CropScaleMode.Max,
+                // Flattened copies of transparent art are usually on white, so hash the original the same way.
+                MatteColor = Color.White,
             };
 
             stream.Seek(0, SeekOrigin.Begin);
