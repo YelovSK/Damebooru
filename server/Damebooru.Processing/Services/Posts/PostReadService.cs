@@ -48,8 +48,6 @@ public class PostReadService
             .Select(p => new PostDto
             {
                 Id = p.Id,
-                LibraryId = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.LibraryId).FirstOrDefault(),
-                RelativePath = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.RelativePath).FirstOrDefault() ?? string.Empty,
                 ContentHash = p.ContentHash,
                 SizeBytes = p.SizeBytes,
                 Width = p.Width,
@@ -71,6 +69,14 @@ public class PostReadService
                 Tags = new List<TagDto>(),
             })
             .ToListAsync(cancellationToken);
+
+        foreach (var item in items)
+        {
+            var displayFile = item.PostFiles.FirstOrDefault();
+            item.LibraryId = displayFile?.LibraryId ?? 0;
+            item.RelativePath = displayFile?.RelativePath ?? string.Empty;
+        }
+
         itemsStopwatch.Stop();
         totalStopwatch.Stop();
 

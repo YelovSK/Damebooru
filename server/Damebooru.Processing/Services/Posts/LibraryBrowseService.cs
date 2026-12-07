@@ -71,12 +71,6 @@ public class LibraryBrowseService
                 Id = p.Id,
                 LibraryId = libraryId,
                 LibraryName = library.Name,
-                // Show the copy that lives in the browsed library.
-                RelativePath = p.PostFiles
-                    .Where(pf => pf.LibraryId == libraryId)
-                    .OrderBy(pf => pf.Id)
-                    .Select(pf => pf.RelativePath)
-                    .FirstOrDefault() ?? string.Empty,
                 ContentHash = p.ContentHash,
                 SizeBytes = p.SizeBytes,
                 Width = p.Width,
@@ -98,6 +92,12 @@ public class LibraryBrowseService
                 Tags = new List<TagDto>(),
             })
             .ToListAsync(cancellationToken);
+
+        foreach (var post in posts)
+        {
+            // Show the copy that lives in the browsed library.
+            post.RelativePath = post.PostFiles.FirstOrDefault(pf => pf.LibraryId == libraryId)?.RelativePath ?? string.Empty;
+        }
 
         var childFolders = await GetFoldersInternalAsync(libraryId, normalizedPath, cancellationToken);
 
@@ -292,12 +292,10 @@ public class LibraryBrowseService
         string currentPath,
         CancellationToken cancellationToken)
     {
-        var baseQuery = _context.Posts
+        var baseQuery = _context.PostFiles
             .AsNoTracking()
-            .Where(p => p.PostFiles.Any(pf => pf.LibraryId == libraryId))
-            .SelectMany(p => p.PostFiles
-                .Where(pf => pf.LibraryId == libraryId)
-                .Select(pf => pf.RelativePath));
+            .Where(pf => pf.LibraryId == libraryId)
+            .Select(pf => pf.RelativePath);
 
         if (!string.IsNullOrEmpty(currentPath))
         {
