@@ -266,4 +266,88 @@ public sealed class PostListProjectionTests
         await db.SaveChangesAsync();
         return (primaryLibrary.Id, secondaryLibrary.Id);
     }
+
+    [Theory]
+    [InlineData("sort:new")]
+    [InlineData("sort:old")]
+    [InlineData("sort:import-date:asc")]
+    [InlineData("sort:import-date:desc")]
+    [InlineData("sort:size:asc")]
+    [InlineData("sort:size:desc")]
+    [InlineData("sort:width:asc")]
+    [InlineData("sort:width:desc")]
+    [InlineData("sort:height:asc")]
+    [InlineData("sort:height:desc")]
+    [InlineData("sort:tag-count:asc")]
+    [InlineData("sort:tag-count:desc")]
+    [InlineData("sort:id:asc")]
+    [InlineData("sort:id:desc")]
+    public async Task GetPostsAroundAsync_MatchesGetPostsOrderForEverySort(string sortQuery)
+    {
+        await using var db = await CreateContextAsync();
+        var library = new Library { Name = "Lib", Path = "/lib" };
+        var tagA = new Tag { Name = "tag_a" };
+        var tagB = new Tag { Name = "tag_b" };
+        db.Libraries.Add(library);
+        db.Tags.AddRange(tagA, tagB);
+        await db.SaveChangesAsync();
+
+        var specs = new (int Day, int ImportMinute, long Size, int? Width, int? Height, int TagCount)[]
+        {
+            (10, 5, 300, null, null, 0),
+            (10, 2, 300, null, 100, 1),
+            (12, 4, 100, 200, 100, 1),
+            (11, 1, 500, 200, null, 2),
+            (13, 3, 200, 400, 300, 0),
+            (11, 3, 200, 100, 300, 2),
+        };
+
+        for (var i = 0; i < specs.Length; i++)
+        {
+            var s = specs[i];
+            var fileDate = new DateTime(2026, 5, s.Day, 12, 0, 0, DateTimeKind.Utc);
+            var post = new Post
+            {
+                ImportDate = new DateTime(2026, 5, 20, 12, s.ImportMinute, 0, DateTimeKind.Utc),
+                FileModifiedDate = fileDate,
+                ContentHash = $"hash-{i}",
+                SizeBytes = s.Size,
+                Width = s.Width,
+                Height = s.Height,
+                ContentType = "image/png",
+                PostFiles =
+                {
+                    new PostFile { LibraryId = library.Id, RelativePath = $"{i}.png", FileModifiedDate = fileDate }
+                },
+            };
+
+            if (s.TagCount >= 1) post.PostTags.Add(new PostTag { TagId = tagA.Id, Source = PostTagSource.Manual });
+            if (s.TagCount >= 2) post.PostTags.Add(new PostTag { TagId = tagB.Id, Source = PostTagSource.Manual });
+            db.Posts.Add(post);
+        }
+
+        await db.SaveChangesAsync();
+        var service = new PostReadService(db);
+
+        var listResult = await service.GetPostsAsync(sortQuery, offset: 0, limit: 20, CancellationToken.None);
+        Assert.True(listResult.IsSuccess);
+        var orderedIds = listResult.Value!.Items.Select(p => p.Id).ToList();
+        Assert.Equal(specs.Length, orderedIds.Count);
+
+        const int window = 2;
+        for (var i = 0; i < orderedIds.Count; i++)
+        {
+            var aroundResult = await service.GetPostsAroundAsync(orderedIds[i], sortQuery, window, before: null, after: null, CancellationToken.None);
+            Assert.True(aroundResult.IsSuccess);
+
+            var expectedStart = Math.Max(0, i - window);
+            var expectedEnd = Math.Min(orderedIds.Count - 1, i + window);
+            var expectedSlice = orderedIds.GetRange(expectedStart, expectedEnd - expectedStart + 1);
+            var actualSlice = aroundResult.Value!.Items.Select(p => p.Id).ToList();
+
+            Assert.Equal(expectedSlice, actualSlice);
+            Assert.Equal(expectedStart > 0, aroundResult.Value.HasPrevious);
+            Assert.Equal(expectedEnd < orderedIds.Count - 1, aroundResult.Value.HasNext);
+        }
+    }
 }

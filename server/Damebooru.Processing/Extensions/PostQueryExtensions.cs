@@ -23,8 +23,14 @@ public static class PostQueryExtensions
             .ThenBy(p => p.Id);
 
     public static IOrderedQueryable<Post> ApplySorting(this IQueryable<Post> query, SearchQuery searchQuery)
+        => query.ApplySorting(searchQuery.SortField, searchQuery.SortDirection);
+
+    public static IOrderedQueryable<Post> ApplySorting(
+        this IQueryable<Post> query,
+        SearchSortField sortField,
+        SearchSortDirection sortDirection)
     {
-        return (searchQuery.SortField, searchQuery.SortDirection) switch
+        return (sortField, sortDirection) switch
         {
             (SearchSortField.FileModifiedDate, SearchSortDirection.Asc) => query
                 .OrderBy(p => p.FileModifiedDate)

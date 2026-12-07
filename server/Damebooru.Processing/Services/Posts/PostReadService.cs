@@ -173,11 +173,14 @@ public class PostReadService
         var current = await _context.Posts
             .AsNoTracking()
             .Where(p => p.Id == id)
-            .Select(p => new
-            {
+            .Select(p => new AnchorPost(
                 p.Id,
-                p.FileModifiedDate
-            })
+                p.FileModifiedDate,
+                p.ImportDate,
+                p.Width,
+                p.Height,
+                p.SizeBytes,
+                p.PostTags.Select(pt => pt.TagId).Distinct().Count()))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (current == null)
@@ -185,34 +188,97 @@ public class PostReadService
             return Result<AroundPostIds>.Failure(OperationError.NotFound, "Post not found");
         }
 
-        var currentSortDate = current.FileModifiedDate;
-
         var query = await ApplySearchFiltersAsync(_context.Posts.AsNoTracking(), parsedQuery, cancellationToken);
+        var isAsc = parsedQuery.SortDirection == SearchSortDirection.Asc;
+        var prevQuery = isAsc
+            ? FilterBeforeInAscendingOrder(query, parsedQuery.SortField, current)
+            : FilterAfterInAscendingOrder(query, parsedQuery.SortField, current);
+        var nextQuery = isAsc
+            ? FilterAfterInAscendingOrder(query, parsedQuery.SortField, current)
+            : FilterBeforeInAscendingOrder(query, parsedQuery.SortField, current);
+        var reverseDirection = isAsc ? SearchSortDirection.Desc : SearchSortDirection.Asc;
 
-        var prevIds = await query
-            .Where(p => p.Id != current.Id
-                && (
-                    p.FileModifiedDate > currentSortDate
-                    || (p.FileModifiedDate == currentSortDate && p.Id > current.Id)
-                ))
-            .OrderByOldest()
+        var prevIds = await prevQuery
+            .ApplySorting(parsedQuery.SortField, reverseDirection)
             .Select(p => p.Id)
             .Take(windowSize)
             .ToListAsync(cancellationToken);
 
-        var nextIds = await query
-            .Where(p => p.Id != current.Id
-                && (
-                    p.FileModifiedDate < currentSortDate
-                    || (p.FileModifiedDate == currentSortDate && p.Id < current.Id)
-                ))
-            .OrderByNewest()
+        var nextIds = await nextQuery
+            .ApplySorting(parsedQuery.SortField, parsedQuery.SortDirection)
             .Select(p => p.Id)
             .Take(windowSize)
             .ToListAsync(cancellationToken);
 
         return Result<AroundPostIds>.Success(new AroundPostIds(prevIds, nextIds));
     }
+
+    private static IQueryable<Post> FilterBeforeInAscendingOrder(IQueryable<Post> query, SearchSortField sortField, AnchorPost current)
+    {
+        return sortField switch
+        {
+            SearchSortField.FileModifiedDate => query.Where(p =>
+                p.FileModifiedDate < current.FileModifiedDate
+                || (p.FileModifiedDate == current.FileModifiedDate && p.Id < current.Id)),
+            SearchSortField.ImportDate => query.Where(p =>
+                p.ImportDate < current.ImportDate
+                || (p.ImportDate == current.ImportDate && p.Id < current.Id)),
+            SearchSortField.TagCount => query.Where(p =>
+                p.PostTags.Select(pt => pt.TagId).Distinct().Count() < current.TagCount
+                || (p.PostTags.Select(pt => pt.TagId).Distinct().Count() == current.TagCount && p.Id < current.Id)),
+            SearchSortField.Width => current.Width == null
+                ? query.Where(p => p.Width == null && p.Id < current.Id)
+                : query.Where(p => p.Width == null || p.Width < current.Width || (p.Width == current.Width && p.Id < current.Id)),
+            SearchSortField.Height => current.Height == null
+                ? query.Where(p => p.Height == null && p.Id < current.Id)
+                : query.Where(p => p.Height == null || p.Height < current.Height || (p.Height == current.Height && p.Id < current.Id)),
+            SearchSortField.SizeBytes => query.Where(p =>
+                p.SizeBytes < current.SizeBytes
+                || (p.SizeBytes == current.SizeBytes && p.Id < current.Id)),
+            SearchSortField.Id => query.Where(p => p.Id < current.Id),
+            _ => query.Where(p =>
+                p.FileModifiedDate < current.FileModifiedDate
+                || (p.FileModifiedDate == current.FileModifiedDate && p.Id < current.Id)),
+        };
+    }
+
+    private static IQueryable<Post> FilterAfterInAscendingOrder(IQueryable<Post> query, SearchSortField sortField, AnchorPost current)
+    {
+        return sortField switch
+        {
+            SearchSortField.FileModifiedDate => query.Where(p =>
+                p.FileModifiedDate > current.FileModifiedDate
+                || (p.FileModifiedDate == current.FileModifiedDate && p.Id > current.Id)),
+            SearchSortField.ImportDate => query.Where(p =>
+                p.ImportDate > current.ImportDate
+                || (p.ImportDate == current.ImportDate && p.Id > current.Id)),
+            SearchSortField.TagCount => query.Where(p =>
+                p.PostTags.Select(pt => pt.TagId).Distinct().Count() > current.TagCount
+                || (p.PostTags.Select(pt => pt.TagId).Distinct().Count() == current.TagCount && p.Id > current.Id)),
+            SearchSortField.Width => current.Width == null
+                ? query.Where(p => (p.Width == null && p.Id > current.Id) || p.Width != null)
+                : query.Where(p => p.Width > current.Width || (p.Width == current.Width && p.Id > current.Id)),
+            SearchSortField.Height => current.Height == null
+                ? query.Where(p => (p.Height == null && p.Id > current.Id) || p.Height != null)
+                : query.Where(p => p.Height > current.Height || (p.Height == current.Height && p.Id > current.Id)),
+            SearchSortField.SizeBytes => query.Where(p =>
+                p.SizeBytes > current.SizeBytes
+                || (p.SizeBytes == current.SizeBytes && p.Id > current.Id)),
+            SearchSortField.Id => query.Where(p => p.Id > current.Id),
+            _ => query.Where(p =>
+                p.FileModifiedDate > current.FileModifiedDate
+                || (p.FileModifiedDate == current.FileModifiedDate && p.Id > current.Id)),
+        };
+    }
+
+    private sealed record AnchorPost(
+        int Id,
+        DateTime FileModifiedDate,
+        DateTime ImportDate,
+        int? Width,
+        int? Height,
+        long SizeBytes,
+        int TagCount);
 
     public async Task<Result<PostAuditListDto>> GetPostAuditAsync(int postId, long? beforeId, int take, CancellationToken cancellationToken)
     {
