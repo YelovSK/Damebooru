@@ -138,10 +138,12 @@ var resolvedConnectionString = StoragePathResolver.ResolveSqliteConnectionString
     builder.Configuration.GetConnectionString("DefaultConnection"),
     damebooruConfig.Storage.DatabasePath);
 
+var sqlitePragmaInterceptor = new SqlitePragmaConnectionInterceptor();
 builder.Services.AddDbContextFactory<DamebooruDbContext>(options =>
     options.UseSqlite(
-        resolvedConnectionString,
-        sqliteOptions => sqliteOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+            resolvedConnectionString,
+            sqliteOptions => sqliteOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
+        .AddInterceptors(sqlitePragmaInterceptor));
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IDbContextFactory<DamebooruDbContext>>().CreateDbContext());
 
