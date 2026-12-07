@@ -13,6 +13,7 @@ namespace Damebooru.Processing.Services.Scanning;
 
 public class LibrarySyncService : ILibrarySyncProcessor
 {
+    private const int WriteBatchSize = 500;
     private const int OrphanDeleteBatchSize = 100;
     private const int FolderTagBatchSize = 500;
 
@@ -111,17 +112,27 @@ public class LibrarySyncService : ILibrarySyncProcessor
                 }
             }
 
+            if (changes.Updates.Count > 0 || changes.Moves.Count > 0)
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                dbContext.ChangeTracker.Clear();
+            }
+
             foreach (var move in changes.Moves)
             {
                 _logger.LogInformation("Moved file: {OldPath} -> {NewPath}", move.OldRelativePath, move.Snapshot.RelativePath);
             }
 
-            foreach (var snapshot in changes.NewFiles)
+            foreach (var batch in changes.NewFiles.Chunk(WriteBatchSize))
             {
-                await PostFileWriter.AddAsync(dbContext, library.Id, snapshot, cancellationToken);
-            }
+                foreach (var snapshot in batch)
+                {
+                    await PostFileWriter.AddAsync(dbContext, library.Id, snapshot, cancellationToken);
+                }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                dbContext.ChangeTracker.Clear();
+            }
 
             if (changes.OrphanPostFileIds.Count > 0)
             {
@@ -456,6 +467,7 @@ public class LibrarySyncService : ILibrarySyncProcessor
             lastPostId = postIds[^1];
             await _folderTaggingService.SyncPostFolderTagsAsync(dbContext, postIds, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
+            dbContext.ChangeTracker.Clear();
         }
     }
 
