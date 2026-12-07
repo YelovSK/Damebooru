@@ -1,5 +1,6 @@
 using Damebooru.Core;
 using Damebooru.Core.DTOs;
+using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Results;
 using Damebooru.Data;
@@ -79,31 +80,13 @@ public class DuplicateLookupService
             return Result<DuplicateLookupResponseDto>.Success(response);
         }
 
-        var exactMatchIds = response.ExactMatches
-            .Select(match => match.Id)
-            .ToHashSet();
         var duplicateSettings = await _settingsService.GetAsync(cancellationToken);
 
         var candidates = await _context.Posts
             .AsNoTracking()
             .Where(p => p.ContentType.StartsWith("image/") && !string.IsNullOrEmpty(p.PdqHash256))
             .Where(p => p.ContentHash != contentHash)
-            .Select(p => new
-            {
-                p.Id,
-                DisplayFile = p.PostFiles
-                    .OrderBy(pf => pf.Id)
-                    .Select(pf => new { pf.LibraryId, LibraryName = pf.Library.Name, pf.RelativePath })
-                    .FirstOrDefault(),
-                p.ContentHash,
-                p.Width,
-                p.Height,
-                p.ContentType,
-                p.SizeBytes,
-                p.ImportDate,
-                p.FileModifiedDate,
-                p.PdqHash256,
-            })
+            .Select(p => new { p.Id, PdqHash256 = p.PdqHash256! })
             .ToListAsync(cancellationToken);
 
         if (candidates.Count == 0)
@@ -112,43 +95,29 @@ public class DuplicateLookupService
             return Result<DuplicateLookupResponseDto>.Success(response);
         }
 
-        response.PerceptualMatches = candidates
-            .Where(candidate => !exactMatchIds.Contains(candidate.Id))
-            .Select(candidate =>
-            {
-                if (string.IsNullOrWhiteSpace(candidate.PdqHash256)
-                    || !PdqHashMatchHelper.TryParseHex256(candidate.PdqHash256, out var candidateHash))
-                {
-                    return null;
-                }
-
-                if (!PdqHashMatchHelper.TryComputeSimilarity(
+        var similarityById = new Dictionary<int, int>();
+        foreach (var candidate in candidates)
+        {
+            if (PdqHashMatchHelper.TryParseHex256(candidate.PdqHash256, out var candidateHash)
+                && PdqHashMatchHelper.TryComputeSimilarity(
                     uploadHashWords,
                     candidateHash,
                     duplicateSettings.PerceptualSimilarityThresholdPercent,
                     out var similarityPercent))
-                {
-                    return null;
-                }
+            {
+                similarityById[candidate.Id] = similarityPercent;
+            }
+        }
 
-                return new DuplicateLookupMatchDto
-                {
-                    Id = candidate.Id,
-                    LibraryId = candidate.DisplayFile == null ? 0 : candidate.DisplayFile.LibraryId,
-                    LibraryName = candidate.DisplayFile == null ? string.Empty : candidate.DisplayFile.LibraryName,
-                    RelativePath = candidate.DisplayFile == null ? string.Empty : candidate.DisplayFile.RelativePath,
-                    ContentHash = candidate.ContentHash,
-                    Width = candidate.Width,
-                    Height = candidate.Height,
-                    ContentType = candidate.ContentType,
-                    SizeBytes = candidate.SizeBytes,
-                    ImportDate = candidate.ImportDate,
-                    FileModifiedDate = candidate.FileModifiedDate,
-                    SimilarityPercent = similarityPercent,
-                };
-            })
-            .Where(match => match != null)
-            .Select(match => match!)
+        var matchIds = similarityById.Keys.ToList();
+        var matches = await ProjectMatches(_context.Posts.Where(p => matchIds.Contains(p.Id)))
+            .ToListAsync(cancellationToken);
+        foreach (var match in matches)
+        {
+            match.SimilarityPercent = similarityById[match.Id];
+        }
+
+        response.PerceptualMatches = matches
             .OrderByDescending(match => match.SimilarityPercent)
             .ThenByDescending(match => match.Width * match.Height)
             .ThenByDescending(match => match.SizeBytes)
@@ -196,27 +165,28 @@ public class DuplicateLookupService
             ContentType = contentType,
             SizeBytes = sizeBytes,
             ContentHash = contentHash,
-            ExactMatches = await _context.Posts
-                .AsNoTracking()
-                .Where(p => p.ContentHash == contentHash)
-                .Select(p => new DuplicateLookupMatchDto
-                {
-                    Id = p.Id,
-                    LibraryId = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.LibraryId).FirstOrDefault(),
-                    LibraryName = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.Library.Name).FirstOrDefault() ?? string.Empty,
-                    RelativePath = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.RelativePath).FirstOrDefault() ?? string.Empty,
-                    ContentHash = p.ContentHash,
-                    Width = p.Width,
-                    Height = p.Height,
-                    ContentType = p.ContentType,
-                    SizeBytes = p.SizeBytes,
-                    ImportDate = p.ImportDate,
-                    FileModifiedDate = p.FileModifiedDate,
-                    SimilarityPercent = null,
-                })
+            ExactMatches = await ProjectMatches(_context.Posts.Where(p => p.ContentHash == contentHash))
                 .ToListAsync(cancellationToken),
         };
     }
+
+    private static IQueryable<DuplicateLookupMatchDto> ProjectMatches(IQueryable<Post> posts)
+        => posts
+            .AsNoTracking()
+            .Select(p => new DuplicateLookupMatchDto
+            {
+                Id = p.Id,
+                LibraryId = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.LibraryId).FirstOrDefault(),
+                LibraryName = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.Library.Name).FirstOrDefault() ?? string.Empty,
+                RelativePath = p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.RelativePath).FirstOrDefault() ?? string.Empty,
+                ContentHash = p.ContentHash,
+                Width = p.Width,
+                Height = p.Height,
+                ContentType = p.ContentType,
+                SizeBytes = p.SizeBytes,
+                ImportDate = p.ImportDate,
+                FileModifiedDate = p.FileModifiedDate,
+            });
 
     private static bool IsImageLike(string fileName, string contentType)
     {
