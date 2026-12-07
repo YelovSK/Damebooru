@@ -36,20 +36,22 @@ internal static class PdqHashMatchHelper
         out int similarityPercent)
     {
         var distance = Distance(left, right);
-
-        // Unrelated images differ in about half of the 256 bits, so 128 differing bits maps to 0%, not 50%.
-        var similarity = Math.Max(0, 1.0 - (double)distance / 128);
-        var threshold = similarityThresholdPercent / 100.0;
-
-        if (similarity < threshold)
+        if (distance > MaxDistance(similarityThresholdPercent))
         {
             similarityPercent = 0;
             return false;
         }
 
-        similarityPercent = (int)Math.Round(similarity * 100);
+        similarityPercent = ToSimilarityPercent(distance);
         return true;
     }
+
+    // Unrelated images differ in about half of the 256 bits, so 128 differing bits maps to 0%, not 50%.
+    internal static int ToSimilarityPercent(int distance)
+        => (int)Math.Round(Math.Max(0, 1.0 - distance / 128.0) * 100);
+
+    internal static int MaxDistance(int similarityThresholdPercent)
+        => similarityThresholdPercent <= 0 ? int.MaxValue : 128 * (100 - similarityThresholdPercent) / 100;
 
     internal static int Distance(PdqHashWords left, PdqHashWords right)
         => BitOperations.PopCount(left.W0 ^ right.W0)

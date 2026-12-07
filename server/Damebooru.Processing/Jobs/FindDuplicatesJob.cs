@@ -13,12 +13,7 @@ public class FindDuplicatesJob : IScheduledJob
     public static readonly JobKey JobKey = JobKeys.FindDuplicates;
     public const string JobName = "Find Duplicates";
 
-    private readonly record struct HashPost(
-        int Id,
-        ulong W0, ulong W1, ulong W2, ulong W3,
-        string ContentType);
-
-    private sealed record DuplicatePostCandidate(int Id, string? PdqHash256, string ContentType);
+    internal sealed record DuplicatePostCandidate(int Id, string? PdqHash256, string ContentType);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<FindDuplicatesJob> _logger;
@@ -90,7 +85,7 @@ public class FindDuplicatesJob : IScheduledJob
         return $"Found {newGroups.Count} duplicate groups ({totalEntries} posts).";
     }
 
-    private static List<DuplicateGroup> BuildPerceptualGroups(
+    internal static List<DuplicateGroup> BuildPerceptualGroups(
         IReadOnlyCollection<DuplicatePostCandidate> posts,
         ISet<string> resolvedGroupSignatures,
         int combinedSimilarityThresholdPercent,
@@ -98,209 +93,104 @@ public class FindDuplicatesJob : IScheduledJob
         Action<int> reportPercent,
         CancellationToken cancellationToken)
     {
-        var hashPosts = new List<HashPost>();
+        var postIds = new List<int>();
+        var hashList = new List<PdqHashWords>();
         foreach (var p in posts)
         {
             if (p.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(p.PdqHash256)
                 && PdqHashMatchHelper.TryParseHex256(p.PdqHash256, out var words))
             {
-                hashPosts.Add(new HashPost(p.Id, words.W0, words.W1, words.W2, words.W3, p.ContentType));
+                postIds.Add(p.Id);
+                hashList.Add(words);
             }
         }
 
-        var neighbors = new Dictionary<int, HashSet<int>>();
-        var pairSimilarity = new Dictionary<long, int>();
-
-        long totalComparisons = (long)hashPosts.Count * (hashPosts.Count - 1) / 2;
+        var hashes = hashList.ToArray();
+        var maxDistance = PdqHashMatchHelper.MaxDistance(combinedSimilarityThresholdPercent);
+        long totalComparisons = (long)hashes.Length * (hashes.Length - 1) / 2;
         long comparedSoFar = 0;
         var lastReportedPercent = -1;
+        var progressLock = new object();
 
-        for (int i = 0; i < hashPosts.Count; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            for (int j = i + 1; j < hashPosts.Count; j++)
+        var pairs = ParallelEnumerable.Range(0, hashes.Length)
+            // Leaves a core for the web app and other jobs.
+            .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount - 1))
+            .WithCancellation(cancellationToken)
+            .SelectMany(i =>
             {
-                if (TryComputeSimilarity(
-                    hashPosts[i],
-                    hashPosts[j],
-                    combinedSimilarityThresholdPercent,
-                    out var similarity))
+                var matches = new List<(int A, int B, int Similarity)>();
+                for (int j = i + 1; j < hashes.Length; j++)
                 {
-                    var idA = hashPosts[i].Id;
-                    var idB = hashPosts[j].Id;
-                    AddEdge(neighbors, idA, idB);
-                    pairSimilarity[GetPairKey(idA, idB)] = similarity;
+                    var distance = PdqHashMatchHelper.Distance(hashes[i], hashes[j]);
+                    if (distance <= maxDistance)
+                    {
+                        matches.Add((i, j, PdqHashMatchHelper.ToSimilarityPercent(distance)));
+                    }
                 }
-            }
 
-            comparedSoFar += hashPosts.Count - 1 - i;
-            var percent = (int)(comparedSoFar * 100 / Math.Max(1, totalComparisons));
-            if (percent != lastReportedPercent)
-            {
-                lastReportedPercent = percent;
-                reportPercent(percent);
-            }
+                lock (progressLock)
+                {
+                    comparedSoFar += hashes.Length - 1 - i;
+                    var percent = (int)(comparedSoFar * 100 / Math.Max(1, totalComparisons));
+                    if (percent != lastReportedPercent)
+                    {
+                        lastReportedPercent = percent;
+                        reportPercent(percent);
+                    }
+                }
+
+                return matches;
+            })
+            .ToList();
+
+        var parent = Enumerable.Range(0, hashes.Length).ToArray();
+        foreach (var (a, b, _) in pairs)
+        {
+            parent[FindRoot(parent, a)] = FindRoot(parent, b);
+        }
+
+        // A group spans whole chains of similar pairs, so it is only as similar as its weakest pair.
+        var weakestSimilarityByRoot = new Dictionary<int, int>();
+        foreach (var (index, _, similarity) in pairs)
+        {
+            var root = FindRoot(parent, index);
+            weakestSimilarityByRoot[root] = Math.Min(similarity, weakestSimilarityByRoot.GetValueOrDefault(root, similarity));
         }
 
         var groups = new List<DuplicateGroup>();
-        var remaining = new HashSet<int>(neighbors.Keys);
-
-        while (remaining.Count > 0)
+        foreach (var component in Enumerable.Range(0, hashes.Length).GroupBy(index => FindRoot(parent, index)))
         {
-            var seed = remaining
-                .OrderByDescending(id => GetRemainingDegree(id, remaining, neighbors))
-                .ThenBy(id => id)
-                .First();
-
-            var groupMembers = BuildCliqueGroup(seed, remaining, neighbors, pairSimilarity);
-            if (groupMembers.Count < 2)
+            if (!weakestSimilarityByRoot.TryGetValue(component.Key, out var groupSimilarity))
             {
-                remaining.Remove(seed);
                 continue;
             }
 
-            var postIds = groupMembers.OrderBy(id => id).ToList();
-            var signature = string.Join(",", postIds);
-            if (resolvedGroupSignatures.Contains(signature))
+            var groupPostIds = component.Select(index => postIds[index]).Order().ToList();
+            if (resolvedGroupSignatures.Contains(string.Join(",", groupPostIds)))
             {
-                foreach (var member in groupMembers)
-                {
-                    remaining.Remove(member);
-                }
                 continue;
             }
 
             groups.Add(new DuplicateGroup
             {
-                SimilarityPercent = CalculateGroupSimilarity(groupMembers, pairSimilarity),
+                SimilarityPercent = groupSimilarity,
                 DetectedDate = detectedAtUtc,
-                Entries = postIds.Select(id => new DuplicateGroupEntry { PostId = id }).ToList()
+                Entries = groupPostIds.Select(id => new DuplicateGroupEntry { PostId = id }).ToList()
             });
-
-            foreach (var member in groupMembers)
-            {
-                remaining.Remove(member);
-            }
         }
 
         return groups;
     }
 
-    private static bool TryComputeSimilarity(
-        HashPost a,
-        HashPost b,
-        int combinedSimilarityThresholdPercent,
-        out int similarityPercent)
+    private static int FindRoot(int[] parent, int index)
     {
-        return PdqHashMatchHelper.TryComputeSimilarity(
-            new PdqHashWords(a.W0, a.W1, a.W2, a.W3),
-            new PdqHashWords(b.W0, b.W1, b.W2, b.W3),
-            combinedSimilarityThresholdPercent,
-            out similarityPercent);
-    }
-
-    private static void AddEdge(Dictionary<int, HashSet<int>> neighbors, int a, int b)
-    {
-        if (!neighbors.TryGetValue(a, out var setA))
+        while (parent[index] != index)
         {
-            setA = [];
-            neighbors[a] = setA;
+            parent[index] = parent[parent[index]];
+            index = parent[index];
         }
 
-        if (!neighbors.TryGetValue(b, out var setB))
-        {
-            setB = [];
-            neighbors[b] = setB;
-        }
-
-        setA.Add(b);
-        setB.Add(a);
-    }
-
-    private static long GetPairKey(int a, int b)
-    {
-        var min = Math.Min(a, b);
-        var max = Math.Max(a, b);
-        return ((long)min << 32) | (uint)max;
-    }
-
-    private static int GetRemainingDegree(int id, HashSet<int> remaining, Dictionary<int, HashSet<int>> neighbors)
-    {
-        if (!neighbors.TryGetValue(id, out var set))
-        {
-            return 0;
-        }
-
-        var degree = 0;
-        foreach (var neighbor in set)
-        {
-            if (remaining.Contains(neighbor))
-            {
-                degree++;
-            }
-        }
-
-        return degree;
-    }
-
-    private static List<int> BuildCliqueGroup(
-        int seed,
-        HashSet<int> remaining,
-        Dictionary<int, HashSet<int>> neighbors,
-        Dictionary<long, int> pairSimilarity)
-    {
-        var group = new List<int> { seed };
-
-        if (!neighbors.TryGetValue(seed, out var seedNeighbors))
-        {
-            return group;
-        }
-
-        var candidates = seedNeighbors
-            .Where(remaining.Contains)
-            .OrderByDescending(id => pairSimilarity.GetValueOrDefault(GetPairKey(seed, id), 0))
-            .ThenBy(id => id)
-            .ToList();
-
-        foreach (var candidate in candidates)
-        {
-            var connectedToAll = group
-                .Where(member => member != candidate)
-                .All(member => pairSimilarity.ContainsKey(GetPairKey(member, candidate)));
-
-            if (connectedToAll)
-            {
-                group.Add(candidate);
-            }
-        }
-
-        return group;
-    }
-
-    private static int CalculateGroupSimilarity(List<int> groupMembers, Dictionary<long, int> pairSimilarity)
-    {
-        var values = new List<int>();
-
-        for (int i = 0; i < groupMembers.Count; i++)
-        {
-            for (int j = i + 1; j < groupMembers.Count; j++)
-            {
-                var key = GetPairKey(groupMembers[i], groupMembers[j]);
-                if (pairSimilarity.TryGetValue(key, out var similarity))
-                {
-                    values.Add(similarity);
-                }
-            }
-        }
-
-        if (values.Count == 0)
-        {
-            return 100;
-        }
-
-        values.Sort();
-        return values[values.Count / 2];
+        return index;
     }
 }
