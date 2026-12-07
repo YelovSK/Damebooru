@@ -426,7 +426,7 @@ public sealed class LibrarySyncServiceTests
             => _hasher.ComputeContentHashAsync(FullPath(relativePath));
 
         public List<string> FolderTagsFor(string relativePath)
-            => new FolderTaggingService().BuildPlan(relativePath).FolderTags.Order().ToList();
+            => FolderTaggingService.GetFolderTags(relativePath).Order().ToList();
 
         public Task<List<PostFile>> GetFilesAsync()
             => QueryAsync(db => db.PostFiles.AsNoTracking().Include(f => f.Post).OrderBy(f => f.RelativePath).ToListAsync());

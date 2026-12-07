@@ -5,41 +5,9 @@ using System.Text.RegularExpressions;
 
 namespace Damebooru.Processing.Services;
 
-public sealed class FolderTaggingPlan
-{
-    public IReadOnlyList<string> FolderTags { get; init; } = [];
-    public IReadOnlyList<string> TagsToAdd { get; init; } = [];
-}
-
 public class FolderTaggingService
 {
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
-
-    public FolderTaggingPlan BuildPlan(string relativePath, IEnumerable<string>? existingTagNames = null)
-    {
-        var folderTags = GetFolderTags(relativePath);
-        if (folderTags.Count == 0)
-        {
-            return new FolderTaggingPlan
-            {
-                FolderTags = [],
-                TagsToAdd = []
-            };
-        }
-
-        var existing = (existingTagNames ?? [])
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var tagsToAdd = folderTags
-            .Where(tag => !existing.Contains(tag))
-            .ToList();
-
-        return new FolderTaggingPlan
-        {
-            FolderTags = folderTags,
-            TagsToAdd = tagsToAdd
-        };
-    }
 
     public async Task SyncPostFolderTagsAsync(
         DamebooruDbContext dbContext,
@@ -166,7 +134,7 @@ public class FolderTaggingService
         }
     }
 
-    private static List<string> GetFolderTags(string relativePath)
+    internal static List<string> GetFolderTags(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath))
         {

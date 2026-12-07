@@ -185,19 +185,15 @@ public class TagService
 
     public async Task<Result> DeleteTagAsync(int id)
     {
-        var tag = await _context.Tags.FirstOrDefaultAsync(t => t.Id == id);
-        if (tag == null)
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.PostTags.Where(pt => pt.TagId == id).ExecuteDeleteAsync();
+        var deleted = await _context.Tags.Where(t => t.Id == id).ExecuteDeleteAsync();
+        if (deleted == 0)
         {
             return Result.Failure(OperationError.NotFound, "Tag not found.");
         }
 
-        var links = await _context.PostTags
-            .Where(pt => pt.TagId == id)
-            .ToListAsync();
-
-        _context.PostTags.RemoveRange(links);
-        _context.Tags.Remove(tag);
-        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Result.Success();
     }
 

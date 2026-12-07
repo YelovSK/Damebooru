@@ -34,43 +34,23 @@ public class DuplicateWriteService
 
     public async Task<Result> MarkUnresolvedAsync(int groupId, CancellationToken cancellationToken = default)
     {
-        var group = await _context.DuplicateGroups
-            .Include(g => g.Entries)
-            .FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
-
-        if (group == null)
+        var exists = await _context.DuplicateGroups.AnyAsync(g => g.Id == groupId, cancellationToken);
+        if (!exists)
         {
             return Result.Failure(OperationError.NotFound, "Group not found.");
         }
 
-        if (!group.IsResolved)
-        {
-            return Result.Success();
-        }
-
-        group.IsResolved = false;
-        await _context.SaveChangesAsync(cancellationToken);
+        await _context.DuplicateGroups
+            .Where(g => g.Id == groupId)
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.IsResolved, false), cancellationToken);
         return Result.Success();
     }
 
     public async Task<MarkAllUnresolvedResponseDto> MarkAllUnresolvedAsync(CancellationToken cancellationToken = default)
     {
-        var groups = await _context.DuplicateGroups
+        var changed = await _context.DuplicateGroups
             .Where(g => g.IsResolved)
-            .Include(g => g.Entries)
-            .ToListAsync(cancellationToken);
-
-        var changed = 0;
-        foreach (var group in groups)
-        {
-            group.IsResolved = false;
-            changed++;
-        }
-
-        if (changed > 0)
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.IsResolved, false), cancellationToken);
 
         return new MarkAllUnresolvedResponseDto { Unresolved = changed };
     }

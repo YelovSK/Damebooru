@@ -119,18 +119,6 @@ if (trustForwardedHeaders)
     });
 }
 
-// CORS
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowAngular",
-        policy =>
-        {
-            policy.WithOrigins("http://localhost:4200")
-                  .AllowAnyHeader()
-                  .AllowAnyMethod()
-                  .AllowCredentials(); // Required for SignalR
-        });
-});
 
 // Database
 var resolvedConnectionString = StoragePathResolver.ResolveSqliteConnectionString(
@@ -189,8 +177,6 @@ using (var scope = app.Services.CreateScope())
         app.Logger.LogWarning("Reconciled {Count} stale running job execution(s) on startup.", staleRunningExecutions.Count);
     }
 }
-
-app.UseCors("AllowAngular");
 
 if (trustForwardedHeaders)
 {

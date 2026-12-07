@@ -465,7 +465,7 @@ public static class QueryParser
             return token;
         }
 
-        Span<char> buffer = stackalloc char[token.Length];
+        Span<char> buffer = token.Length <= 256 ? stackalloc char[token.Length] : new char[token.Length];
         var writeIndex = 0;
         var escaped = false;
 
