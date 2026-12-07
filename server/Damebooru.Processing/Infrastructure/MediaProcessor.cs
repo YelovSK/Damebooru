@@ -168,42 +168,29 @@ public class MediaProcessor : IMediaFileProcessor
 
     public async Task<MediaMetadata> GetMetadataAsync(string filePath, CancellationToken cancellationToken = default)
     {
-        try
+        var extension = Path.GetExtension(filePath);
+        if (SupportedMedia.IsImage(extension))
         {
-            var extension = Path.GetExtension(filePath);
-            if (SupportedMedia.IsImage(extension))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var info = await Task.Run(() => ImageFileInfo.Load(filePath), cancellationToken);
-                var hasFrame = info.Frames.Count > 0;
-                var frame = hasFrame ? info.Frames[0] : default;
-
-                return new MediaMetadata
-                {
-                    Width = hasFrame ? frame.Width : 0,
-                    Height = hasFrame ? frame.Height : 0,
-                    Format = string.IsNullOrWhiteSpace(info.MimeType) ? "Unknown" : info.MimeType,
-                };
-            }
-
-            var analysis = await FFProbe.AnalyseAsync(filePath, null, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var info = await Task.Run(() => ImageFileInfo.Load(filePath), cancellationToken);
+            var hasFrame = info.Frames.Count > 0;
+            var frame = hasFrame ? info.Frames[0] : default;
 
             return new MediaMetadata
             {
-                Width = analysis.PrimaryVideoStream?.Width ?? 0,
-                Height = analysis.PrimaryVideoStream?.Height ?? 0,
-                Format = analysis.Format.FormatName,
+                Width = hasFrame ? frame.Width : 0,
+                Height = hasFrame ? frame.Height : 0,
+                Format = string.IsNullOrWhiteSpace(info.MimeType) ? "Unknown" : info.MimeType,
             };
         }
-        catch (Exception ex)
+
+        var analysis = await FFProbe.AnalyseAsync(filePath, null, cancellationToken);
+
+        return new MediaMetadata
         {
-            _logger.LogWarning(ex, "Failed to read metadata for {Path}", filePath);
-            return new MediaMetadata
-            {
-                Width = 0,
-                Height = 0,
-                Format = "Unknown",
-            };
-        }
+            Width = analysis.PrimaryVideoStream?.Width ?? 0,
+            Height = analysis.PrimaryVideoStream?.Height ?? 0,
+            Format = analysis.Format.FormatName,
+        };
     }
 }
