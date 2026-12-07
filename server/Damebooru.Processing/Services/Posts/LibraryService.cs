@@ -4,6 +4,7 @@ using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
 using Damebooru.Core.Results;
 using Damebooru.Data;
+using Damebooru.Processing.Services.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,15 +12,23 @@ namespace Damebooru.Processing.Services;
 
 public class LibraryService
 {
+    private const int BatchSize = 500;
+
     private readonly DamebooruDbContext _context;
     private readonly IJobService _jobService;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly FolderTaggingService _folderTaggingService;
 
-    public LibraryService(DamebooruDbContext context, IJobService jobService, IServiceScopeFactory scopeFactory)
+    public LibraryService(
+        DamebooruDbContext context,
+        IJobService jobService,
+        IServiceScopeFactory scopeFactory,
+        FolderTaggingService folderTaggingService)
     {
         _context = context;
         _jobService = jobService;
         _scopeFactory = scopeFactory;
+        _folderTaggingService = folderTaggingService;
     }
 
     public async Task<List<LibraryDto>> GetLibrariesAsync(CancellationToken cancellationToken = default)
@@ -353,8 +362,21 @@ public class LibraryService
             return Result.Failure(OperationError.NotFound, "Library not found.");
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        var sharedPostIds = await _context.PostFiles
+            .AsNoTracking()
+            .Where(pf => pf.LibraryId == id && pf.Post.PostFiles.Any(other => other.LibraryId != id))
+            .Select(pf => pf.PostId)
+            .Distinct()
+            .ToListAsync();
+
         _context.Libraries.Remove(library);
         await _context.SaveChangesAsync();
+        await PostFileWriter.DeleteEmptyPostsAsync(_context, CancellationToken.None);
+        await ReconcileSurvivingFolderTagsAsync(sharedPostIds);
+        await transaction.CommitAsync();
+
         return Result.Success();
     }
 
@@ -454,28 +476,62 @@ public class LibraryService
 
     private async Task<int> DeletePostsInIgnoredPathAsync(int libraryId, string normalizedPathPrefix)
     {
-        var postCandidates = await _context.PostFiles
+        var postFiles = await _context.PostFiles
             .AsNoTracking()
             .Where(pf => pf.LibraryId == libraryId)
-            .Select(pf => new { pf.PostId, pf.RelativePath })
+            .Select(pf => new { pf.Id, pf.PostId, pf.RelativePath })
             .ToListAsync();
 
-        var idsToDelete = postCandidates
-            .Where(p => RelativePathMatcher.IsWithinPrefix(p.RelativePath, normalizedPathPrefix))
-            .Select(p => p.PostId)
-            .Distinct()
+        var matchingFiles = postFiles
+            .Where(pf => RelativePathMatcher.IsWithinPrefix(pf.RelativePath, normalizedPathPrefix))
             .ToList();
-
-        var removed = 0;
-        const int batchSize = 500;
-        for (var i = 0; i < idsToDelete.Count; i += batchSize)
+        if (matchingFiles.Count == 0)
         {
-            var batch = idsToDelete.Skip(i).Take(batchSize).ToList();
-            removed += await _context.Posts
-                .Where(p => batch.Contains(p.Id))
+            return 0;
+        }
+
+        var fileIdsToDelete = matchingFiles.Select(pf => pf.Id).ToList();
+        var affectedPostIds = matchingFiles.Select(pf => pf.PostId).Distinct().ToList();
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        foreach (var batch in fileIdsToDelete.Chunk(BatchSize))
+        {
+            await _context.PostFiles
+                .Where(pf => batch.Contains(pf.Id))
                 .ExecuteDeleteAsync();
         }
 
-        return removed;
+        var removedPosts = await PostFileWriter.DeleteEmptyPostsAsync(_context, CancellationToken.None);
+        await ReconcileSurvivingFolderTagsAsync(affectedPostIds);
+        await transaction.CommitAsync();
+
+        return removedPosts;
+    }
+
+    private async Task ReconcileSurvivingFolderTagsAsync(IReadOnlyCollection<int> affectedPostIds)
+    {
+        if (affectedPostIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var batch in affectedPostIds.Chunk(BatchSize))
+        {
+            var survivingPostIds = await _context.Posts
+                .AsNoTracking()
+                .Where(p => batch.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToListAsync();
+
+            if (survivingPostIds.Count == 0)
+            {
+                continue;
+            }
+
+            await _folderTaggingService.SyncPostFolderTagsAsync(_context, survivingPostIds);
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+        }
     }
 }
