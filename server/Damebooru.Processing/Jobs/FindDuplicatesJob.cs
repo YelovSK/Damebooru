@@ -5,7 +5,6 @@ using Damebooru.Processing.Services.Duplicates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using System.Numerics;
 
 namespace Damebooru.Processing.Jobs;
 
@@ -20,7 +19,6 @@ public class FindDuplicatesJob : IScheduledJob
         string ContentType);
 
     private sealed record DuplicatePostCandidate(int Id, string? PdqHash256, string ContentType);
-    private sealed record PerceptualResult(List<DuplicateGroup> Groups, int TotalComparisons);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<FindDuplicatesJob> _logger;
@@ -54,11 +52,9 @@ public class FindDuplicatesJob : IScheduledJob
         _logger.LogInformation("Loaded {Count} posts for duplicate analysis", posts.Count);
 
         context.Reporter.Report("Clearing old unresolved groups...");
-        var oldGroups = await db.DuplicateGroups
+        await db.DuplicateGroups
             .Where(g => !g.IsResolved)
-            .ToListAsync(context.CancellationToken);
-        db.DuplicateGroups.RemoveRange(oldGroups);
-        await db.SaveChangesAsync(context.CancellationToken);
+            .ExecuteDeleteAsync(context.CancellationToken);
 
         context.Reporter.Report("Loading resolved groups...");
         var resolvedGroups = await db.DuplicateGroups
@@ -71,18 +67,18 @@ public class FindDuplicatesJob : IScheduledJob
 
         context.Reporter.Report("Comparing PDQ hashes...");
 
-        var perceptual = BuildPerceptualGroups(
+        var newGroups = BuildPerceptualGroups(
             posts,
             resolvedGroupSignatures,
             duplicateSettings.PerceptualSimilarityThresholdPercent,
             DateTime.UtcNow,
-            (current, total) => context.Reporter.Report("Comparing PDQ hashes...", current, total));
+            percent => context.Reporter.Report("Comparing PDQ hashes...", percent, 100),
+            context.CancellationToken);
 
-        _logger.LogInformation("Found {Count} perceptual duplicate groups", perceptual.Groups.Count);
+        _logger.LogInformation("Found {Count} perceptual duplicate groups", newGroups.Count);
 
         context.Reporter.Report("Saving duplicate groups...");
 
-        var newGroups = perceptual.Groups;
         if (newGroups.Count > 0)
         {
             db.DuplicateGroups.AddRange(newGroups);
@@ -94,12 +90,13 @@ public class FindDuplicatesJob : IScheduledJob
         return $"Found {newGroups.Count} duplicate groups ({totalEntries} posts).";
     }
 
-    private static PerceptualResult BuildPerceptualGroups(
+    private static List<DuplicateGroup> BuildPerceptualGroups(
         IReadOnlyCollection<DuplicatePostCandidate> posts,
         ISet<string> resolvedGroupSignatures,
         int combinedSimilarityThresholdPercent,
         DateTime detectedAtUtc,
-        Action<int, int>? progress)
+        Action<int> reportPercent,
+        CancellationToken cancellationToken)
     {
         var hashPosts = new List<HashPost>();
         foreach (var p in posts)
@@ -115,16 +112,16 @@ public class FindDuplicatesJob : IScheduledJob
         var neighbors = new Dictionary<int, HashSet<int>>();
         var pairSimilarity = new Dictionary<long, int>();
 
-        int totalComparisons = hashPosts.Count * (hashPosts.Count - 1) / 2;
-        int comparedSoFar = 0;
-        int lastReportedPercent = 30;
+        long totalComparisons = (long)hashPosts.Count * (hashPosts.Count - 1) / 2;
+        long comparedSoFar = 0;
+        var lastReportedPercent = -1;
 
         for (int i = 0; i < hashPosts.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             for (int j = i + 1; j < hashPosts.Count; j++)
             {
-                comparedSoFar++;
-
                 if (TryComputeSimilarity(
                     hashPosts[i],
                     hashPosts[j],
@@ -136,16 +133,14 @@ public class FindDuplicatesJob : IScheduledJob
                     AddEdge(neighbors, idA, idB);
                     pairSimilarity[GetPairKey(idA, idB)] = similarity;
                 }
+            }
 
-                if (totalComparisons > 0)
-                {
-                    int percent = 30 + (int)((double)comparedSoFar / totalComparisons * 60);
-                    if (percent > lastReportedPercent + 2)
-                    {
-                        lastReportedPercent = percent;
-                        progress?.Invoke(comparedSoFar, totalComparisons);
-                    }
-                }
+            comparedSoFar += hashPosts.Count - 1 - i;
+            var percent = (int)(comparedSoFar * 100 / Math.Max(1, totalComparisons));
+            if (percent != lastReportedPercent)
+            {
+                lastReportedPercent = percent;
+                reportPercent(percent);
             }
         }
 
@@ -190,7 +185,7 @@ public class FindDuplicatesJob : IScheduledJob
             }
         }
 
-        return new PerceptualResult(groups, totalComparisons);
+        return groups;
     }
 
     private static bool TryComputeSimilarity(
