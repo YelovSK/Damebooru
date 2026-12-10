@@ -384,7 +384,9 @@ public class PostReadService
             query = query.Where(p => p.IsFavorite == isFavorite);
         }
 
-        query = parsedQuery.InboxFilter ? query.WhereInInbox() : query.WhereSorted();
+        query = parsedQuery.InboxFilter
+            ? query.WhereInInbox()
+            : await query.WhereSortedAsync(_context, cancellationToken);
 
         foreach (var filename in includedFilenames)
         {

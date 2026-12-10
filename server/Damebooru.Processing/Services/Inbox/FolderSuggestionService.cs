@@ -60,9 +60,10 @@ public partial class FolderSuggestionService
     /// </summary>
     public async Task<FolderSuggestionEvaluationDto> EvaluateAsync(int sampleSize, CancellationToken cancellationToken)
     {
-        var postIds = await _context.Posts
+        var sortedPosts = await _context.Posts
             .AsNoTracking()
-            .WhereSorted()
+            .WhereSortedAsync(_context, cancellationToken);
+        var postIds = await sortedPosts
             .Where(p => p.PostTags.Any(pt => pt.Source != PostTagSource.Folder && NamedCategories.Contains(pt.Tag.Category)))
             .OrderBy(_ => EF.Functions.Random())
             .Select(p => p.Id)

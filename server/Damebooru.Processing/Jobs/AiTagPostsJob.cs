@@ -101,9 +101,10 @@ public sealed class AiTagPostsJob : IScheduledJob
         CancellationToken cancellationToken)
     {
         // Inbox posts only get predictions, so sorting doesn't carry AI tags into the library.
-        var imagePosts = db.Posts
+        var sortedPosts = await db.Posts
             .AsNoTracking()
-            .WhereSorted()
+            .WhereSortedAsync(db, cancellationToken);
+        var imagePosts = sortedPosts
             .Where(p => EF.Functions.Like(p.ContentType, "image/%"));
 
         var candidatePostIds = mode == JobMode.All

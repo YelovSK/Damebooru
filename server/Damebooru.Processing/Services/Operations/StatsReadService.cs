@@ -19,7 +19,7 @@ public class StatsReadService
 
     public async Task<StatsOverviewDto> GetOverviewAsync(CancellationToken cancellationToken = default)
     {
-        var sortedPosts = _dbContext.Posts.AsNoTracking().WhereSorted();
+        var sortedPosts = await _dbContext.Posts.AsNoTracking().WhereSortedAsync(_dbContext, cancellationToken);
         var sortedFiles = _dbContext.PostFiles.AsNoTracking().Where(pf => pf.Library.Kind != LibraryKind.Inbox);
         var postCount = await sortedPosts.CountAsync(cancellationToken);
         var unsortedPostCount = await _dbContext.Posts.AsNoTracking().WhereInboxOnly().CountAsync(cancellationToken);
@@ -135,9 +135,10 @@ public class StatsReadService
     public async Task<StatsTagsDto> GetTagsAsync(CancellationToken cancellationToken = default)
     {
         var totalTags = await _dbContext.Tags.AsNoTracking().CountAsync(cancellationToken);
-        var tagCountHistogram = await _dbContext.Posts
+        var sortedPosts = await _dbContext.Posts
             .AsNoTracking()
-            .WhereSorted()
+            .WhereSortedAsync(_dbContext, cancellationToken);
+        var tagCountHistogram = await sortedPosts
             .Select(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count())
             .GroupBy(tagCount => tagCount)
             .Select(g => new TagCountFrequency(g.Key, g.Count()))
@@ -266,7 +267,7 @@ public class StatsReadService
 
     private async Task<List<MonthlyTotals>> GetMonthlyTotalsAsync(StatsGrowthDateKind dateKind, CancellationToken cancellationToken)
     {
-        var posts = _dbContext.Posts.AsNoTracking().WhereSorted();
+        var posts = await _dbContext.Posts.AsNoTracking().WhereSortedAsync(_dbContext, cancellationToken);
         var byMonth = dateKind == StatsGrowthDateKind.FileModified
             ? posts.GroupBy(p => new { p.FileModifiedDate.Year, p.FileModifiedDate.Month })
             : posts.GroupBy(p => new { p.ImportDate.Year, p.ImportDate.Month });

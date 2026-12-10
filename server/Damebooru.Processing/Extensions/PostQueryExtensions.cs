@@ -1,12 +1,38 @@
 using Damebooru.Core.Entities;
+using Damebooru.Data;
 using Damebooru.Processing.Pipeline;
+using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Processing.Extensions;
 
 public static class PostQueryExtensions
 {
-    public static IQueryable<Post> WhereSorted(this IQueryable<Post> query)
-        => query.Where(p => p.PostFiles.Any(pf => pf.Library.Kind != LibraryKind.Inbox));
+    public static async Task<IQueryable<Post>> WhereSortedAsync(
+        this IQueryable<Post> query,
+        DamebooruDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var inboxLibraryIds = await context.Libraries
+            .AsNoTracking()
+            .Where(l => l.Kind == LibraryKind.Inbox)
+            .Select(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        if (inboxLibraryIds.Count == 0)
+        {
+            return query;
+        }
+
+        // Excluding inbox-only posts lets SQLite materialize the small inbox set once instead of
+        // probing PostFiles for every post. Relies on the invariant that every post has a file.
+        var inboxOnlyPostIds = context.PostFiles
+            .Where(pf => inboxLibraryIds.Contains(pf.LibraryId))
+            .Select(pf => pf.PostId)
+            .Distinct()
+            .Where(postId => !context.PostFiles.Any(pf => pf.PostId == postId && !inboxLibraryIds.Contains(pf.LibraryId)));
+
+        return query.Where(p => !inboxOnlyPostIds.Contains(p.Id));
+    }
 
     public static IQueryable<Post> WhereInInbox(this IQueryable<Post> query)
         => query.Where(p => p.PostFiles.Any(pf => pf.Library.Kind == LibraryKind.Inbox));
