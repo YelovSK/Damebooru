@@ -24,12 +24,12 @@ public class DuplicateWriteService
         var group = await _context.DuplicateGroups.FindAsync(new object[] { groupId });
         if (group == null)
         {
-            return Result.Failure(OperationError.NotFound, "Group not found.");
+            return Error.NotFound("Group not found.");
         }
 
         group.IsResolved = true;
         await _context.SaveChangesAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> MarkUnresolvedAsync(int groupId, CancellationToken cancellationToken = default)
@@ -37,13 +37,13 @@ public class DuplicateWriteService
         var exists = await _context.DuplicateGroups.AnyAsync(g => g.Id == groupId, cancellationToken);
         if (!exists)
         {
-            return Result.Failure(OperationError.NotFound, "Group not found.");
+            return Error.NotFound("Group not found.");
         }
 
         await _context.DuplicateGroups
             .Where(g => g.Id == groupId)
             .ExecuteUpdateAsync(s => s.SetProperty(g => g.IsResolved, false), cancellationToken);
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<MarkAllUnresolvedResponseDto> MarkAllUnresolvedAsync(CancellationToken cancellationToken = default)
@@ -72,17 +72,17 @@ public class DuplicateWriteService
 
         if (group == null)
         {
-            return Result.Failure(OperationError.NotFound, "Group not found.");
+            return Error.NotFound("Group not found.");
         }
 
         var keptEntry = group.Entries.FirstOrDefault(e => e.PostId == postId);
         if (keptEntry == null)
         {
-            return Result.Failure(OperationError.InvalidInput, "Post is not a member of this group.");
+            return Error.InvalidInput("Post is not a member of this group.");
         }
 
         await ResolveGroupKeepingPostAsync(group, postId);
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> AutoResolveGroupAsync(int groupId, CancellationToken cancellationToken = default)
@@ -103,19 +103,19 @@ public class DuplicateWriteService
 
         if (group == null)
         {
-            return Result.Failure(OperationError.NotFound, "Duplicate group not found.");
+            return Error.NotFound("Duplicate group not found.");
         }
 
         if (group.Entries.Count < 2)
         {
             _context.DuplicateGroups.Remove(group);
             await _context.SaveChangesAsync(cancellationToken);
-            return Result.Success();
+            return new Ok();
         }
 
         var keepPostId = SelectBestQualityPostId(group.Entries.Select(e => e.Post));
         await ResolveGroupKeepingPostAsync(group, keepPostId);
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> ExcludeExactDuplicateFileAsync(int postFileId, CancellationToken cancellationToken = default)
@@ -128,12 +128,12 @@ public class DuplicateWriteService
 
         if (postFile == null)
         {
-            return Result.Failure(OperationError.NotFound, "Duplicate file not found.");
+            return Error.NotFound("Duplicate file not found.");
         }
 
         if (postFile.Post.PostFiles.Count <= 1)
         {
-            return Result.Failure(OperationError.InvalidInput, "Cannot exclude the last remaining file on a post.");
+            return Error.InvalidInput("Cannot exclude the last remaining file on a post.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
@@ -161,7 +161,7 @@ public class DuplicateWriteService
         await _context.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> DeleteExactDuplicateFileAsync(int postFileId, CancellationToken cancellationToken = default)
@@ -174,12 +174,12 @@ public class DuplicateWriteService
 
         if (postFile == null)
         {
-            return Result.Failure(OperationError.NotFound, "Duplicate file not found.");
+            return Error.NotFound("Duplicate file not found.");
         }
 
         if (!SafeSubpathResolver.TryResolve(postFile.Library.Path, postFile.RelativePath, out var fullPath))
         {
-            return Result.Failure(OperationError.InvalidInput, "Invalid file path.");
+            return Error.InvalidInput("Invalid file path.");
         }
 
         try
@@ -191,7 +191,7 @@ public class DuplicateWriteService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(OperationError.Conflict, $"Failed to delete file from disk: {ex.Message}");
+            return Error.Conflict($"Failed to delete file from disk: {ex.Message}");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
@@ -223,7 +223,7 @@ public class DuplicateWriteService
         await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
 
         await transaction.CommitAsync(CancellationToken.None);
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> ExcludeDuplicatePostAsync(int groupId, int postId, CancellationToken cancellationToken = default)
@@ -237,24 +237,24 @@ public class DuplicateWriteService
 
         if (group == null)
         {
-            return Result.Failure(OperationError.NotFound, "Duplicate group not found.");
+            return Error.NotFound("Duplicate group not found.");
         }
 
         var entryToExclude = group.Entries.FirstOrDefault(e => e.PostId == postId);
         if (entryToExclude == null)
         {
-            return Result.Failure(OperationError.NotFound, "Post is not in this duplicate group.");
+            return Error.NotFound("Post is not in this duplicate group.");
         }
 
         if (group.Entries.Count < 2)
         {
-            return Result.Failure(OperationError.InvalidInput, "Cannot exclude the last remaining post in a duplicate group.");
+            return Error.InvalidInput("Cannot exclude the last remaining post in a duplicate group.");
         }
 
         var postToExclude = entryToExclude.Post;
         if (postToExclude.PostFiles.Count == 0)
         {
-            return Result.Failure(OperationError.InvalidInput, "Post has no files.");
+            return Error.InvalidInput("Post has no files.");
         }
 
         var affectedGroupIds = await CollectAffectedGroupIdsAsync([postId], cancellationToken);
@@ -268,7 +268,7 @@ public class DuplicateWriteService
         await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> DeleteDuplicatePostAsync(int groupId, int postId, CancellationToken cancellationToken = default)
@@ -282,25 +282,25 @@ public class DuplicateWriteService
 
         if (group == null)
         {
-            return Result.Failure(OperationError.NotFound, "Duplicate group not found.");
+            return Error.NotFound("Duplicate group not found.");
         }
 
         var entryToDelete = group.Entries.FirstOrDefault(e => e.PostId == postId);
         if (entryToDelete == null)
         {
-            return Result.Failure(OperationError.NotFound, "Post is not in this duplicate group.");
+            return Error.NotFound("Post is not in this duplicate group.");
         }
 
         if (group.Entries.Count < 2)
         {
-            return Result.Failure(OperationError.InvalidInput, "Cannot delete the last remaining post in a duplicate group.");
+            return Error.InvalidInput("Cannot delete the last remaining post in a duplicate group.");
         }
 
         var postToDelete = entryToDelete.Post;
         var filesToDelete = postToDelete.PostFiles.ToList();
         if (filesToDelete.Count == 0)
         {
-            return Result.Failure(OperationError.InvalidInput, "Post has no files.");
+            return Error.InvalidInput("Post has no files.");
         }
 
         var resolvedFiles = new List<(PostFile File, string FullPath)>();
@@ -308,7 +308,7 @@ public class DuplicateWriteService
         {
             if (!SafeSubpathResolver.TryResolve(file.Library.Path, file.RelativePath, out var fullPath))
             {
-                return Result.Failure(OperationError.InvalidInput, "Invalid file path.");
+                return Error.InvalidInput("Invalid file path.");
             }
 
             resolvedFiles.Add((file, fullPath));
@@ -326,7 +326,7 @@ public class DuplicateWriteService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(OperationError.Conflict, $"Failed to delete file from disk: {ex.Message}");
+            return Error.Conflict($"Failed to delete file from disk: {ex.Message}");
         }
 
         var affectedGroupIds = await CollectAffectedGroupIdsAsync([postId], cancellationToken);
@@ -346,7 +346,7 @@ public class DuplicateWriteService
         await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> UnexcludeFileAsync(int excludedFileId)
@@ -354,12 +354,12 @@ public class DuplicateWriteService
         var entry = await _context.ExcludedFiles.FindAsync(new object[] { excludedFileId });
         if (entry == null)
         {
-            return Result.Failure(OperationError.NotFound, "Excluded file not found.");
+            return Error.NotFound("Excluded file not found.");
         }
 
         _context.ExcludedFiles.Remove(entry);
         await _context.SaveChangesAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<int> UnexcludeAllFilesAsync(CancellationToken cancellationToken = default)

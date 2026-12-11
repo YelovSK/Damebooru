@@ -57,7 +57,7 @@ public class DuplicateLookupService
         if (!IsImageLike(fileName, normalizedContentType))
         {
             response.PerceptualUnavailableReason = "Perceptual matching is only available for image uploads.";
-            return Result<DuplicateLookupResponseDto>.Success(response);
+            return response;
         }
 
         PdqHashWords uploadHashWords;
@@ -68,7 +68,7 @@ public class DuplicateLookupService
             if (!PdqHashMatchHelper.TryParseHex256(hashes.PdqHash256, out uploadHashWords))
             {
                 response.PerceptualUnavailableReason = "Could not parse the uploaded image hash.";
-                return Result<DuplicateLookupResponseDto>.Success(response);
+                return response;
             }
 
             response.PerceptualHashComputed = true;
@@ -77,7 +77,7 @@ public class DuplicateLookupService
         {
             _logger.LogWarning(ex, "Failed to compute perceptual hash for uploaded file {FileName}", fileName);
             response.PerceptualUnavailableReason = "Could not compute a perceptual hash for this upload.";
-            return Result<DuplicateLookupResponseDto>.Success(response);
+            return response;
         }
 
         var duplicateSettings = await _settingsService.GetAsync(cancellationToken);
@@ -92,7 +92,7 @@ public class DuplicateLookupService
         if (candidates.Count == 0)
         {
             response.PerceptualUnavailableReason = "No stored perceptual hashes are available. Run the Compute Similarity job first.";
-            return Result<DuplicateLookupResponseDto>.Success(response);
+            return response;
         }
 
         var similarityById = new Dictionary<int, int>();
@@ -126,7 +126,7 @@ public class DuplicateLookupService
             .Take(MaxPerceptualMatches)
             .ToList();
 
-        return Result<DuplicateLookupResponseDto>.Success(response);
+        return response;
     }
 
     public async Task<Result<DuplicateLookupResponseDto>> LookupExactByHashAsync(
@@ -135,7 +135,7 @@ public class DuplicateLookupService
     {
         if (string.IsNullOrWhiteSpace(request.ContentHash))
         {
-            return Result<DuplicateLookupResponseDto>.Failure(OperationError.InvalidInput, "Content hash is required.");
+            return Error.InvalidInput("Content hash is required.");
         }
 
         var normalizedContentType = string.IsNullOrWhiteSpace(request.ContentType)
@@ -149,7 +149,7 @@ public class DuplicateLookupService
             request.ContentHash.Trim(),
             cancellationToken);
         response.PerceptualUnavailableReason = "Perceptual matching is only available for image uploads.";
-        return Result<DuplicateLookupResponseDto>.Success(response);
+        return response;
     }
 
     private async Task<DuplicateLookupResponseDto> CreateExactLookupResponseAsync(

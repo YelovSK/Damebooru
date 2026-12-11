@@ -27,13 +27,13 @@ public class SimilarPostsService
             .FirstOrDefaultAsync(cancellationToken);
         if (target == null)
         {
-            return Result<List<SimilarPostDto>>.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         if (string.IsNullOrWhiteSpace(target.PdqHash256)
             || !PdqHashMatchHelper.TryParseHex256(target.PdqHash256, out var targetHash))
         {
-            return Result<List<SimilarPostDto>>.Success([]);
+            return new List<SimilarPostDto>();
         }
 
         var candidates = await _context.Posts
@@ -60,7 +60,7 @@ public class SimilarPostsService
             .ToList();
         if (matchIds.Count == 0)
         {
-            return Result<List<SimilarPostDto>>.Success([]);
+            return new List<SimilarPostDto>();
         }
 
         var duplicateIds = (await _context.DuplicateGroupEntries
@@ -98,6 +98,6 @@ public class SimilarPostsService
             })
             .ToList();
 
-        return Result<List<SimilarPostDto>>.Success(result);
+        return result;
     }
 }

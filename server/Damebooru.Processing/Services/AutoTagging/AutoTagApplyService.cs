@@ -1,4 +1,5 @@
 using Damebooru.Core.Entities;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,21 +14,27 @@ public sealed class AutoTagApplyService
         _db = db;
     }
 
-    public async Task<AutoTagApplyResult> ApplyScanAsync(int postId, CancellationToken cancellationToken = default)
+    public async Task<Result<AutoTagApplyResult>> ApplyScanAsync(int postId, CancellationToken cancellationToken = default)
     {
         var scan = await _db.PostAutoTagScans
             .Include(s => s.Steps)
             .Include(s => s.Sources)
             .Include(s => s.Tags)
-            .FirstOrDefaultAsync(s => s.PostId == postId, cancellationToken)
-            ?? throw new InvalidOperationException($"No auto-tag scan exists for post {postId}.");
+            .FirstOrDefaultAsync(s => s.PostId == postId, cancellationToken);
+        if (scan == null)
+        {
+            return Error.NotFound($"No auto-tag scan exists for post {postId}.");
+        }
 
         var post = await _db.Posts
             .Include(p => p.Sources)
             .Include(p => p.PostTags)
                 .ThenInclude(pt => pt.Tag)
-            .FirstOrDefaultAsync(p => p.Id == postId, cancellationToken)
-            ?? throw new InvalidOperationException($"Post {postId} was not found.");
+            .FirstOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post == null)
+        {
+            return Error.NotFound($"Post {postId} was not found.");
+        }
 
         var result = new MutableApplyResult();
 

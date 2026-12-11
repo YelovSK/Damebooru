@@ -1,4 +1,5 @@
 using Damebooru.Core.DTOs;
+using Damebooru.Core.Results;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.AiTagging;
 using Damebooru.Server.Extensions;
@@ -31,10 +32,9 @@ public class InboxController : ControllerBase
     [HttpPost("posts/{postId}/predict")]
     public async Task<IActionResult> Predict(int postId, CancellationToken cancellationToken = default)
     {
-        var prediction = await _aiTaggingService.PredictAsync(postId, cancellationToken);
-        if (!prediction.IsSuccess)
+        if (await _aiTaggingService.PredictAsync(postId, cancellationToken) is Error error)
         {
-            return prediction.ToHttpResult();
+            return error.ToErrorResult();
         }
 
         return Ok((await _folderSuggestionService.SuggestAsync([postId], cancellationToken)).Single());

@@ -102,7 +102,7 @@ public class PostsController : ControllerBase
     [HttpGet("{id}/sources")]
     public async Task<IActionResult> GetSources(int id, CancellationToken cancellationToken = default)
     {
-        return await _postReadService.GetPostAsync(id, cancellationToken).ToHttpResult(post => Ok(post?.Sources ?? []));
+        return await _postReadService.GetPostAsync(id, cancellationToken).ToHttpResult(post => Ok(post.Sources));
     }
 
     [HttpPut("{id}/sources")]
@@ -116,7 +116,7 @@ public class PostsController : ControllerBase
     {
         return await _postContentService
             .GetPostContentAsync(id, cancellationToken)
-            .ToHttpResult(descriptor => PhysicalFile(descriptor!.FullPath, descriptor.ContentType, enableRangeProcessing: true));
+            .ToHttpResult(descriptor => PhysicalFile(descriptor.FullPath, descriptor.ContentType, enableRangeProcessing: true));
     }
 
     [HttpGet("{id}/audit")]

@@ -1,5 +1,6 @@
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -63,33 +64,33 @@ public class JobService : IJobService
 
     public bool IsRunning(JobKey jobKey) => _runningJobKeys.ContainsKey(jobKey);
 
-    public Task<string> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing)
+    public async Task<Result<string>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing)
     {
         if (!_registeredJobsByKey.TryGetValue(jobKey, out var job))
         {
-            throw new ArgumentException($"Job '{jobKey.Value}' not found.", nameof(jobKey));
+            return Error.NotFound($"Job '{jobKey.Value}' not found.");
         }
 
         if (mode == JobMode.All && !job.SupportsAllMode)
         {
-            throw new InvalidOperationException($"Job '{job.Name}' does not support mode 'all'.");
+            return Error.InvalidInput($"Job '{job.Name}' does not support mode 'all'.");
         }
 
-        return StartJobInternalAsync(job.Key, job.Name, ctx =>
+        return await StartJobInternalAsync(job.Key, job.Name, ctx =>
         {
             ctx.Mode = mode;
             return job.ExecuteAsync(ctx);
         });
     }
 
-    public Task<string> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute)
+    public Task<Result<string>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute)
         => StartJobInternalAsync(jobKey, jobKey.Value, execute);
 
-    private async Task<string> StartJobInternalAsync(JobKey jobKey, string jobName, Func<JobContext, Task<string>> execute)
+    private async Task<Result<string>> StartJobInternalAsync(JobKey jobKey, string jobName, Func<JobContext, Task<string>> execute)
     {
         if (!_runningJobKeys.TryAdd(jobKey, 0))
         {
-            throw new InvalidOperationException($"Job '{jobName}' is already running.");
+            return Error.Conflict($"Job '{jobName}' is already running.");
         }
 
         var jobId = Guid.NewGuid().ToString();

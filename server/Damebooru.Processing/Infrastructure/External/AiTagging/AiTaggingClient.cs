@@ -2,11 +2,13 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Damebooru.Core.Config;
 using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Processing.Infrastructure.External.Shared;
 
 namespace Damebooru.Processing.Infrastructure.External.AiTagging;
@@ -42,52 +44,69 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
     private readonly HttpClient _httpClient = httpClient;
     private readonly AiTaggingConfig _config = config.AiTagging;
 
-    public async Task<AiTaggingResult> TagAsync(
+    public async Task<Result<AiTaggingResult>> TagAsync(
         Stream fileStream,
         string fileName,
-        string? contentType = null,
-        decimal? threshold = null,
+        string? contentType,
+        decimal threshold,
         decimal? minConfidence = null,
         int? topK = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fileStream);
 
-        if (!_config.Enabled)
+        PreparedUploadStream preparedUpload;
+        try
         {
-            throw new InvalidOperationException("AI tagging is not enabled.");
+            preparedUpload = await ImageUploadPreparer.PrepareAsync(fileStream, fileName, contentType, UploadPreparationOptions, cancellationToken);
+        }
+        catch (ImageUploadPreparationException ex)
+        {
+            return Error.InvalidInput($"AI tagging upload preparation failed: {ex.Message}");
         }
 
-        await using var preparedUpload = await PrepareUploadAsync(fileStream, fileName, contentType, cancellationToken);
+        await using var upload = preparedUpload;
         using var formData = new MultipartFormDataContent();
-        var fileContent = new StreamContent(preparedUpload.Stream);
-        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(preparedUpload.ContentType);
-        formData.Add(fileContent, "file", preparedUpload.FileName);
-        if (threshold == null)
-        {
-            throw new InvalidOperationException("AI tagging threshold is required.");
-        }
-
-        formData.Add(new StringContent(ToInvariantString(threshold.Value)), "threshold");
+        var fileContent = new StreamContent(upload.Stream);
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(upload.ContentType);
+        formData.Add(fileContent, "file", upload.FileName);
+        formData.Add(new StringContent(ToInvariantString(threshold)), "threshold");
         formData.Add(new StringContent(ToInvariantString(minConfidence ?? _config.MinConfidence)), "min_confidence");
         formData.Add(new StringContent((topK ?? _config.TopK).ToString(CultureInfo.InvariantCulture)), "top_k");
 
-        using var response = await _httpClient.PostAsync("/tag", formData, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
+        AiTaggingResponseDto? payload;
+        try
         {
-            throw new InvalidOperationException("AI tagging service is not ready.");
+            using var response = await _httpClient.PostAsync("/tag", formData, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                return Error.ServiceUnavailable("AI tagging service is not ready.");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                return Error.ServiceUnavailable($"AI tagging request failed with HTTP {(int)response.StatusCode}: {content}");
+            }
+
+            payload = await response.Content.ReadFromJsonAsync<AiTaggingResponseDto>(cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            return Error.ServiceUnavailable($"AI tagging service is unavailable: {ex.Message}");
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Error.ServiceUnavailable($"AI tagging service timed out: {ex.Message}");
+        }
+        catch (JsonException ex)
+        {
+            return Error.ServiceUnavailable($"Could not deserialize AI tagging response: {ex.Message}");
         }
 
-        if (!response.IsSuccessStatusCode)
-        {
-            var content = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"AI tagging request failed with HTTP {(int)response.StatusCode}: {content}");
-        }
-
-        var payload = await response.Content.ReadFromJsonAsync<AiTaggingResponseDto>(cancellationToken);
         if (payload is null)
         {
-            throw new InvalidOperationException("Could not deserialize AI tagging response.");
+            return Error.ServiceUnavailable("Could not deserialize AI tagging response.");
         }
 
         return new AiTaggingResult(
@@ -149,21 +168,5 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
 
         [JsonPropertyName("category")]
         public string Category { get; set; } = "general";
-    }
-
-    private static async Task<PreparedUploadStream> PrepareUploadAsync(
-        Stream fileStream,
-        string fileName,
-        string? contentType,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await ImageUploadPreparer.PrepareAsync(fileStream, fileName, contentType, UploadPreparationOptions, cancellationToken);
-        }
-        catch (ImageUploadPreparationException ex)
-        {
-            throw new InvalidOperationException($"AI tagging upload preparation failed: {ex.Message}", ex);
-        }
     }
 }

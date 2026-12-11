@@ -16,15 +16,13 @@ public sealed class PostWriteServiceTagNormalizationTests
         var post = await SeedPostAsync(db);
         var service = new PostWriteService(db);
 
-        var addResult = await service.AddTagAsync(post.Id, "  Artist:John_Doe  ");
+        var addResult = ResultAssert.Success(await service.AddTagAsync(post.Id, "  Artist:John_Doe  "));
 
-        Assert.True(addResult.IsSuccess);
         var tag = await db.Tags.SingleAsync();
         Assert.Equal("artist_john_doe", tag.Name);
 
-        var removeResult = await service.RemoveTagAsync(post.Id, "ARTIST:JOHN_DOE");
+        var removeResult = ResultAssert.Success(await service.RemoveTagAsync(post.Id, "ARTIST:JOHN_DOE"));
 
-        Assert.True(removeResult.IsSuccess);
         Assert.Empty(await db.PostTags.ToListAsync());
     }
 
@@ -35,7 +33,7 @@ public sealed class PostWriteServiceTagNormalizationTests
         var post = await SeedPostAsync(db);
         var service = new PostWriteService(db);
 
-        var result = await service.UpdateMetadataAsync(
+        var result = ResultAssert.Success(await service.UpdateMetadataAsync(
             post.Id,
             new UpdatePostMetadataDto
             {
@@ -44,9 +42,8 @@ public sealed class PostWriteServiceTagNormalizationTests
                     new UpdatePostTagDto { Name = "A::B", Source = PostTagSource.Manual },
                     new UpdatePostTagDto { Name = "a_b", Source = PostTagSource.Manual },
                 ],
-            });
+            }));
 
-        Assert.True(result.IsSuccess);
         var tag = await db.Tags.SingleAsync();
         Assert.Equal("a_b", tag.Name);
         var postTag = await db.PostTags.SingleAsync();

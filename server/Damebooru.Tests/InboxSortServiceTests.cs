@@ -242,7 +242,7 @@ public sealed class InboxSortServiceTests
         {
             await using var scope = _provider.CreateAsyncScope();
             var service = scope.ServiceProvider.GetRequiredService<InboxSortService>();
-            var result = await service.SortAsync(new SortInboxPostsDto
+            return ResultAssert.Success(await service.SortAsync(new SortInboxPostsDto
             {
                 Posts =
                 [
@@ -254,9 +254,7 @@ public sealed class InboxSortServiceTests
                             .ToList(),
                     },
                 ],
-            }, CancellationToken.None);
-            Assert.True(result.IsSuccess, result.Message);
-            return result.Value!;
+            }, CancellationToken.None));
         }
 
         public async Task<List<InboxPostResultDto>> DiscardAsync(params int[] postIds)
@@ -356,8 +354,8 @@ public sealed class InboxSortServiceTests
         public Task<(List<JobExecution> Items, int Total)> GetJobHistoryAsync(int pageSize = 20, int page = 1, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public IEnumerable<JobDefinition> GetAvailableJobs() => [];
         public bool IsRunning(JobKey jobKey) => false;
-        public Task<string> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing) => throw new NotSupportedException();
-        public Task<string> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute) => throw new NotSupportedException();
+        public Task<Result<string>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing) => throw new NotSupportedException();
+        public Task<Result<string>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute) => throw new NotSupportedException();
         public void CancelJob(string jobId) => throw new NotSupportedException();
     }
 

@@ -1,5 +1,6 @@
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -102,7 +103,11 @@ public class SchedulerService : BackgroundService
 
             try
             {
-                await jobService.StartJobAsync(scheduledKey);
+                if (await jobService.StartJobAsync(scheduledKey) is Error error)
+                {
+                    _logger.LogError("Failed to trigger scheduled job {Key}: {Message}", scheduledKey, error.Message);
+                    continue;
+                }
 
                 scheduledJob.LastRun = DateTime.UtcNow;
                 scheduledJob.NextRun = JobCron.GetNextRun(scheduledJob.CronExpression);

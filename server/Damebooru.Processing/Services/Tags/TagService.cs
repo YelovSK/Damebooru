@@ -63,13 +63,13 @@ public class TagService
         var name = Tag.NormalizeName(dto.Name);
         if (string.IsNullOrWhiteSpace(name))
         {
-            return Result<TagDto>.Failure(OperationError.InvalidInput, "Tag name cannot be empty.");
+            return Error.InvalidInput("Tag name cannot be empty.");
         }
 
         var exists = await _context.Tags.AnyAsync(t => t.Name == name);
         if (exists)
         {
-            return Result<TagDto>.Failure(OperationError.Conflict, "Tag already exists.");
+            return Error.Conflict("Tag already exists.");
         }
 
         var tag = new Tag
@@ -81,13 +81,13 @@ public class TagService
         _context.Tags.Add(tag);
         await _context.SaveChangesAsync();
 
-        return Result<TagDto>.Success(new TagDto
+        return new TagDto
         {
             Id = tag.Id,
             Name = tag.Name,
             Category = tag.Category,
             Usages = 0
-        });
+        };
     }
 
     public async Task<Result<TagDto>> UpdateTagAsync(int id, UpdateTagDto dto)
@@ -95,19 +95,19 @@ public class TagService
         var tag = await _context.Tags.FirstOrDefaultAsync(t => t.Id == id);
         if (tag == null)
         {
-            return Result<TagDto>.Failure(OperationError.NotFound, "Tag not found.");
+            return Error.NotFound("Tag not found.");
         }
 
         var name = Tag.NormalizeName(dto.Name);
         if (string.IsNullOrWhiteSpace(name))
         {
-            return Result<TagDto>.Failure(OperationError.InvalidInput, "Tag name cannot be empty.");
+            return Error.InvalidInput("Tag name cannot be empty.");
         }
 
         var duplicate = await _context.Tags.AnyAsync(t => t.Id != id && t.Name == name);
         if (duplicate)
         {
-            return Result<TagDto>.Failure(OperationError.Conflict, "Another tag with this name already exists.");
+            return Error.Conflict("Another tag with this name already exists.");
         }
 
         tag.Name = name;
@@ -125,26 +125,26 @@ public class TagService
             })
             .FirstAsync();
 
-        return Result<TagDto>.Success(updated);
+        return updated;
     }
 
     public async Task<Result> MergeTagAsync(int sourceTagId, int targetTagId)
     {
         if (sourceTagId == targetTagId)
         {
-            return Result.Failure(OperationError.InvalidInput, "Cannot merge a tag into itself.");
+            return Error.InvalidInput("Cannot merge a tag into itself.");
         }
 
         var source = await _context.Tags.FirstOrDefaultAsync(t => t.Id == sourceTagId);
         if (source == null)
         {
-            return Result.Failure(OperationError.NotFound, "Source tag not found.");
+            return Error.NotFound("Source tag not found.");
         }
 
         var target = await _context.Tags.FirstOrDefaultAsync(t => t.Id == targetTagId);
         if (target == null)
         {
-            return Result.Failure(OperationError.NotFound, "Target tag not found.");
+            return Error.NotFound("Target tag not found.");
         }
 
         var targetAssignments = await _context.PostTags
@@ -180,7 +180,7 @@ public class TagService
 
         _context.Tags.Remove(source);
         await _context.SaveChangesAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> DeleteTagAsync(int id)
@@ -190,11 +190,11 @@ public class TagService
         var deleted = await _context.Tags.Where(t => t.Id == id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return Result.Failure(OperationError.NotFound, "Tag not found.");
+            return Error.NotFound("Tag not found.");
         }
 
         await transaction.CommitAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     private static string NormalizeSearchTerm(string? query)

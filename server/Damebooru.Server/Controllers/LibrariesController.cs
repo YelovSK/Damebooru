@@ -47,7 +47,7 @@ public class LibrariesController : ControllerBase
     {
         return await _libraryService
             .CreateLibraryAsync(dto)
-            .ToHttpResult(library => CreatedAtAction(nameof(GetLibrary), new { id = library!.Id }, library));
+            .ToHttpResult(library => CreatedAtAction(nameof(GetLibrary), new { id = library.Id }, library));
     }
 
     [HttpPost("{id}/ignored-paths")]

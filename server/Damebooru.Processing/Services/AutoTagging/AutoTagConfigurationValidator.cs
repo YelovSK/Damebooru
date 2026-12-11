@@ -1,4 +1,5 @@
 using Damebooru.Core.Config;
+using Damebooru.Core.Results;
 
 namespace Damebooru.Processing.Services.AutoTagging;
 
@@ -13,13 +14,13 @@ public sealed class AutoTagConfigurationValidator
         _discoverySettingsService = discoverySettingsService;
     }
 
-    public async Task EnsureConfiguredAsync(CancellationToken cancellationToken = default)
+    public async Task<Result> ValidateAsync(CancellationToken cancellationToken = default)
     {
         var missing = new List<string>();
         var enabledDiscoveryProviders = await _discoverySettingsService.GetEnabledDiscoveryProvidersAsync(cancellationToken);
         if (enabledDiscoveryProviders.Length == 0)
         {
-            return;
+            return new Ok();
         }
 
         if (enabledDiscoveryProviders.Contains(Damebooru.Core.Entities.AutoTagProvider.SauceNao)
@@ -48,9 +49,8 @@ public sealed class AutoTagConfigurationValidator
             missing.Add("Damebooru:ExternalApis:Gelbooru:ApiKey");
         }
 
-        if (missing.Count > 0)
-        {
-            throw new InvalidOperationException($"Auto-tagging is not configured. Missing: {string.Join(", ", missing)}.");
-        }
+        return missing.Count > 0
+            ? Error.InvalidInput($"Auto-tagging is not configured. Missing: {string.Join(", ", missing)}.")
+            : new Ok();
     }
 }

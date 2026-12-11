@@ -15,10 +15,9 @@ public sealed class PostListProjectionTests
         var seed = await SeedPostWithFilesAsync(db);
         var service = new PostReadService(db);
 
-        var result = await service.GetPostsAsync(null, offset: 0, limit: 20, CancellationToken.None);
+        var result = ResultAssert.Success(await service.GetPostsAsync(null, offset: 0, limit: 20, CancellationToken.None));
 
-        Assert.True(result.IsSuccess);
-        var post = Assert.Single(result.Value!.Items);
+        var post = Assert.Single(result.Items);
         Assert.Equal(seed.PrimaryLibraryId, post.LibraryId);
         Assert.Equal("root/a.png", post.RelativePath);
         Assert.Equal("hash-a", post.ContentHash);
@@ -63,13 +62,12 @@ public sealed class PostListProjectionTests
         await db.SaveChangesAsync();
         var service = new PostReadService(db);
 
-        var result = await service.GetPostsAsync(null, offset: 1, limit: 1, CancellationToken.None);
+        var result = ResultAssert.Success(await service.GetPostsAsync(null, offset: 1, limit: 1, CancellationToken.None));
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(3, result.Value!.TotalCount);
-        Assert.Equal(1, result.Value.Offset);
-        Assert.Equal(1, result.Value.Limit);
-        var post = Assert.Single(result.Value.Items);
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(1, result.Offset);
+        Assert.Equal(1, result.Limit);
+        var post = Assert.Single(result.Items);
         Assert.Equal("root/1.png", post.RelativePath);
     }
 
@@ -135,16 +133,15 @@ public sealed class PostListProjectionTests
         var seed = await SeedPostWithFilesAsync(db);
         var service = new LibraryBrowseService(db);
 
-        var result = await service.BrowseAsync(
+        var result = ResultAssert.Success(await service.BrowseAsync(
             seed.SecondaryLibraryId,
             "folder",
             recursive: false,
             page: 1,
             pageSize: 20,
-            CancellationToken.None);
+            CancellationToken.None));
 
-        Assert.True(result.IsSuccess);
-        var post = Assert.Single(result.Value!.Posts);
+        var post = Assert.Single(result.Posts);
         Assert.Equal(seed.SecondaryLibraryId, post.LibraryId);
         Assert.Equal("Library B", post.LibraryName);
         Assert.Equal("folder/b.png", post.RelativePath);
@@ -167,10 +164,9 @@ public sealed class PostListProjectionTests
         await db.SaveChangesAsync();
         var service = new PostReadService(db);
 
-        var result = await service.GetPostsAsync(query, offset: 0, limit: 20, CancellationToken.None);
+        var result = ResultAssert.Success(await service.GetPostsAsync(query, offset: 0, limit: 20, CancellationToken.None));
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(expectedHashes, result.Value!.Items.Select(p => p.ContentHash).Order());
+        Assert.Equal(expectedHashes, result.Items.Select(p => p.ContentHash).Order());
     }
 
     private static void AddPost(DamebooruDbContext db, string contentHash, params Library[] libraries)
@@ -329,25 +325,23 @@ public sealed class PostListProjectionTests
         await db.SaveChangesAsync();
         var service = new PostReadService(db);
 
-        var listResult = await service.GetPostsAsync(sortQuery, offset: 0, limit: 20, CancellationToken.None);
-        Assert.True(listResult.IsSuccess);
-        var orderedIds = listResult.Value!.Items.Select(p => p.Id).ToList();
+        var listResult = ResultAssert.Success(await service.GetPostsAsync(sortQuery, offset: 0, limit: 20, CancellationToken.None));
+        var orderedIds = listResult.Items.Select(p => p.Id).ToList();
         Assert.Equal(specs.Length, orderedIds.Count);
 
         const int window = 2;
         for (var i = 0; i < orderedIds.Count; i++)
         {
-            var aroundResult = await service.GetPostsAroundAsync(orderedIds[i], sortQuery, window, before: null, after: null, CancellationToken.None);
-            Assert.True(aroundResult.IsSuccess);
+            var aroundResult = ResultAssert.Success(await service.GetPostsAroundAsync(orderedIds[i], sortQuery, window, before: null, after: null, CancellationToken.None));
 
             var expectedStart = Math.Max(0, i - window);
             var expectedEnd = Math.Min(orderedIds.Count - 1, i + window);
             var expectedSlice = orderedIds.GetRange(expectedStart, expectedEnd - expectedStart + 1);
-            var actualSlice = aroundResult.Value!.Items.Select(p => p.Id).ToList();
+            var actualSlice = aroundResult.Items.Select(p => p.Id).ToList();
 
             Assert.Equal(expectedSlice, actualSlice);
-            Assert.Equal(expectedStart > 0, aroundResult.Value.HasPrevious);
-            Assert.Equal(expectedEnd < orderedIds.Count - 1, aroundResult.Value.HasNext);
+            Assert.Equal(expectedStart > 0, aroundResult.HasPrevious);
+            Assert.Equal(expectedEnd < orderedIds.Count - 1, aroundResult.HasNext);
         }
     }
 }

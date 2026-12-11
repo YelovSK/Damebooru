@@ -2,6 +2,7 @@ using Damebooru.Core.Config;
 using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.AiTagging;
@@ -48,9 +49,8 @@ public sealed class AiTaggingServiceTests
                 new PostReadService(db),
                 new AiTaggingSettingsService(db));
 
-            var result = await service.ApplyAsync(post.Id);
+            var result = ResultAssert.Success(await service.ApplyAsync(post.Id));
 
-            Assert.True(result.IsSuccess, result.Message);
             Assert.Equal("a.png", client.TaggedFileName);
             Assert.True(await db.PostTags.AnyAsync(pt => pt.PostId == post.Id && pt.Tag.Name == "ai_tag"));
         }
@@ -97,9 +97,9 @@ public sealed class AiTaggingServiceTests
                 new PostReadService(db),
                 new AiTaggingSettingsService(db));
 
-            Assert.True((await service.ApplyAsync(post.Id)).IsSuccess);
+            ResultAssert.Success(await service.ApplyAsync(post.Id));
             client.Tags = [new AiTagData("rem_(re:zero)", 0.8m, TagCategoryKind.Character, "character")];
-            Assert.True((await service.ApplyAsync(post.Id)).IsSuccess);
+            ResultAssert.Success(await service.ApplyAsync(post.Id));
 
             var prediction = Assert.Single(await db.PostAiPredictions.AsNoTracking().ToListAsync());
             Assert.Equal("rem_(re_zero)", prediction.TagName);
@@ -146,7 +146,7 @@ public sealed class AiTaggingServiceTests
                 new PostReadService(db),
                 new AiTaggingSettingsService(db));
 
-            Assert.True((await service.PredictAsync(post.Id)).IsSuccess);
+            ResultAssert.Success(await service.PredictAsync(post.Id));
 
             Assert.Equal(["rem_(re_zero)"], await db.PostAiPredictions.Select(p => p.TagName).ToListAsync());
             Assert.False(await db.PostTags.AnyAsync());
@@ -173,21 +173,21 @@ public sealed class AiTaggingServiceTests
         public int Calls { get; private set; }
         public List<AiTagData> Tags { get; set; } = [new AiTagData("ai_tag", 0.99m, TagCategoryKind.General, "general")];
 
-        public Task<AiTaggingResult> TagAsync(
+        public Task<Result<AiTaggingResult>> TagAsync(
             Stream fileStream,
             string fileName,
-            string? contentType = null,
-            decimal? threshold = null,
+            string? contentType,
+            decimal threshold,
             decimal? minConfidence = null,
             int? topK = null,
             CancellationToken cancellationToken = default)
         {
             TaggedFileName = fileName;
             Calls++;
-            return Task.FromResult(new AiTaggingResult(
+            return Task.FromResult<Result<AiTaggingResult>>(new AiTaggingResult(
                 "model",
                 "cpu",
-                threshold ?? 0,
+                threshold,
                 0.01m,
                 1,
                 Tags));

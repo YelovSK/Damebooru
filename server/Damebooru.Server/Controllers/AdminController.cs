@@ -1,4 +1,5 @@
 using Damebooru.Core.Interfaces;
+using Damebooru.Server.Extensions;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Damebooru.Server.Controllers;
@@ -21,18 +22,8 @@ public class AdminController : ControllerBase
     }
 
     [HttpPost("jobs/scan-all")]
-    public async Task<IActionResult> ScanAll()
-    {
-        try
-        {
-            var jobId = await _jobService.StartJobAsync(JobKeys.ScanAllLibraries);
-            return Accepted(new { JobId = jobId });
-        }
-        catch (ArgumentException ex)
-        {
-            return NotFound(ex.Message);
-        }
-    }
+    public Task<IActionResult> ScanAll()
+        => _jobService.StartJobAsync(JobKeys.ScanAllLibraries).ToHttpResult(jobId => Accepted(new { JobId = jobId }));
 
     [HttpDelete("jobs/{jobId}")]
     public IActionResult CancelJob(string jobId)

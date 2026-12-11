@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Damebooru.Core.Results;
 
 public enum OperationError
@@ -8,42 +10,31 @@ public enum OperationError
     ServiceUnavailable
 }
 
-public readonly record struct Result
+public readonly record struct Error(OperationError Kind, string Message)
 {
-    public bool IsSuccess { get; init; }
-    public OperationError? Error { get; init; }
-    public string? Message { get; init; }
-
-    public static Result Success() => new()
-    {
-        IsSuccess = true
-    };
-
-    public static Result Failure(OperationError error, string message) => new()
-    {
-        IsSuccess = false,
-        Error = error,
-        Message = message
-    };
+    public static Error NotFound(string message) => new(OperationError.NotFound, message);
+    public static Error InvalidInput(string message) => new(OperationError.InvalidInput, message);
+    public static Error Conflict(string message) => new(OperationError.Conflict, message);
+    public static Error ServiceUnavailable(string message) => new(OperationError.ServiceUnavailable, message);
 }
 
-public readonly record struct Result<T>
+public readonly record struct Ok;
+
+public union Result(Ok, Error);
+
+public union Result<T>(T, Error) where T : notnull
 {
-    public bool IsSuccess { get; init; }
-    public T? Value { get; init; }
-    public OperationError? Error { get; init; }
-    public string? Message { get; init; }
-
-    public static Result<T> Success(T value) => new()
+    public bool IsSuccess([MaybeNullWhen(false)] out T value, out Error error)
     {
-        IsSuccess = true,
-        Value = value
-    };
+        if (Value is T success)
+        {
+            value = success;
+            error = default;
+            return true;
+        }
 
-    public static Result<T> Failure(OperationError error, string message) => new()
-    {
-        IsSuccess = false,
-        Error = error,
-        Message = message
-    };
+        value = default;
+        error = (Error)Value!;
+        return false;
+    }
 }

@@ -32,14 +32,14 @@ public sealed class DuplicateDetectionSettingsService
         var validationError = Validate(dto);
         if (validationError != null)
         {
-            return Result<DuplicateDetectionSettingsDto>.Failure(OperationError.InvalidInput, validationError);
+            return Error.InvalidInput(validationError);
         }
 
         var settings = await GetOrCreateEntityAsync(cancellationToken);
         settings.PerceptualSimilarityThresholdPercent = dto.PerceptualSimilarityThresholdPercent;
 
         await _db.SaveChangesAsync(cancellationToken);
-        return Result<DuplicateDetectionSettingsDto>.Success(ToDto(settings));
+        return ToDto(settings);
     }
 
     private async Task<DuplicateDetectionSettings> GetOrCreateEntityAsync(CancellationToken cancellationToken)

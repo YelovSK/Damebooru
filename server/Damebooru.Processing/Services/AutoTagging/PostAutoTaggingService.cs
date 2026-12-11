@@ -38,7 +38,7 @@ public sealed class PostAutoTaggingService
             .AnyAsync(p => p.Id == postId, cancellationToken);
         if (!postExists)
         {
-            return Result<PostAutoTagStatusDto>.Failure(OperationError.NotFound, "Post not found.");
+            return Error.NotFound("Post not found.");
         }
 
         var enabledDiscoveryProviders = (await _discoverySettingsService.GetEnabledDiscoveryProvidersAsync(cancellationToken)).ToHashSet();
@@ -52,7 +52,7 @@ public sealed class PostAutoTaggingService
 
         if (scan == null)
         {
-            return Result<PostAutoTagStatusDto>.Success(new PostAutoTagStatusDto
+            return new PostAutoTagStatusDto
             {
                 HasScan = false,
                 DiscoveryProviders = AutoTagDiscoveryPlan.OrderedDiscoveryProviders
@@ -61,10 +61,10 @@ public sealed class PostAutoTaggingService
                 MetadataProviders = AutoTagDiscoveryPlan.MetadataProviders
                     .Select(provider => CreateMissingProviderStatus(provider, AutoTagScanStepKind.Metadata, isEnabled: true))
                     .ToList()
-            });
+            };
         }
 
-        return Result<PostAutoTagStatusDto>.Success(new PostAutoTagStatusDto
+        return new PostAutoTagStatusDto
         {
             HasScan = true,
             ScanStatus = scan.Status,
@@ -87,38 +87,46 @@ public sealed class PostAutoTaggingService
                     CanonicalUrl = candidate.CanonicalUrl
                 })
                 .ToList()
-        });
+        };
     }
 
     public async Task<Result<AutoTagPostResultDto>> AutoTagAsync(int postId, CancellationToken cancellationToken = default)
     {
-        try
+        if (await _configurationValidator.ValidateAsync(cancellationToken) is Error configError)
         {
-            await _configurationValidator.EnsureConfiguredAsync(cancellationToken);
-            var scanResult = await _scanService.ScanPostAsync(postId, forceRefresh: true, cancellationToken);
-            var applyResult = scanResult.ShouldApply
-                ? await _applyService.ApplyScanAsync(postId, cancellationToken)
-                : AutoTagApplyResult.Empty;
-            var postResult = await _postReadService.GetPostAsync(postId, cancellationToken);
-            if (!postResult.IsSuccess || postResult.Value == null)
-            {
-                return Result<AutoTagPostResultDto>.Failure(OperationError.NotFound, "Post not found after auto-tagging.");
-            }
+            return configError;
+        }
 
-            return Result<AutoTagPostResultDto>.Success(new AutoTagPostResultDto
-            {
-                ScanStatus = scanResult.Status,
-                AddedTags = applyResult.AddedTags,
-                RemovedTags = applyResult.RemovedTags,
-                UpdatedTagCategories = applyResult.UpdatedTagCategories,
-                AddedSources = applyResult.AddedSources,
-                Post = postResult.Value
-            });
-        }
-        catch (InvalidOperationException ex)
+        var scan = await _scanService.ScanPostAsync(postId, forceRefresh: true, cancellationToken);
+        if (!scan.IsSuccess(out var scanResult, out var error))
         {
-            return Result<AutoTagPostResultDto>.Failure(OperationError.InvalidInput, ex.Message);
+            return error;
         }
+
+        var applyResult = AutoTagApplyResult.Empty;
+        if (scanResult.ShouldApply)
+        {
+            var apply = await _applyService.ApplyScanAsync(postId, cancellationToken);
+            if (!apply.IsSuccess(out applyResult, out error))
+            {
+                return error;
+            }
+        }
+
+        if (await _postReadService.GetPostAsync(postId, cancellationToken) is not PostDto post)
+        {
+            return Error.NotFound("Post not found after auto-tagging.");
+        }
+
+        return new AutoTagPostResultDto
+        {
+            ScanStatus = scanResult.Status,
+            AddedTags = applyResult.AddedTags,
+            RemovedTags = applyResult.RemovedTags,
+            UpdatedTagCategories = applyResult.UpdatedTagCategories,
+            AddedSources = applyResult.AddedSources,
+            Post = post
+        };
     }
 
     private static PostAutoTagProviderStatusDto CreateMissingProviderStatus(AutoTagProvider provider, AutoTagScanStepKind kind, bool isEnabled)

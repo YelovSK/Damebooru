@@ -30,7 +30,7 @@ public sealed class AiTaggingSettingsService
         var validationError = Validate(dto);
         if (validationError != null)
         {
-            return Result<AiTaggingSettingsDto>.Failure(OperationError.InvalidInput, validationError);
+            return Error.InvalidInput(validationError);
         }
 
         var settings = await GetOrCreateEntityAsync(cancellationToken);
@@ -38,7 +38,7 @@ public sealed class AiTaggingSettingsService
         settings.ApplyThreshold = dto.ApplyThreshold;
 
         await _db.SaveChangesAsync(cancellationToken);
-        return Result<AiTaggingSettingsDto>.Success(ToDto(settings));
+        return ToDto(settings);
     }
 
     internal async Task<AiTaggingSettings> GetOrCreateEntityAsync(CancellationToken cancellationToken)

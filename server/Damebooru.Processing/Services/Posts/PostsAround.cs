@@ -27,32 +27,29 @@ internal static class PostsAround
 
         // One extra ID per side tells whether there is more beyond the window.
         var idsResult = await loadIds(Math.Max(beforeSize, afterSize) + 1);
-        if (!idsResult.IsSuccess)
+        if (!idsResult.IsSuccess(out var ids, out var error))
         {
-            return Result<PostsAroundDto>.Failure(
-                idsResult.Error ?? OperationError.InvalidInput,
-                idsResult.Message ?? "Failed to load surrounding posts.");
+            return error;
         }
 
-        var ids = idsResult.Value!;
         var prevIds = ids.PrevIds.Take(beforeSize).ToList();
         var nextIds = ids.NextIds.Take(afterSize).ToList();
         var postsById = await PostDtoLoader.LoadPostsByIdAsync(dbContext, prevIds.Concat([postId]).Concat(nextIds), cancellationToken);
         if (!postsById.TryGetValue(postId, out var currentPost))
         {
-            return Result<PostsAroundDto>.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         var prevItems = prevIds.Where(postsById.ContainsKey).Select(id => postsById[id]).ToList();
         var nextItems = nextIds.Where(postsById.ContainsKey).Select(id => postsById[id]).ToList();
 
-        return Result<PostsAroundDto>.Success(new PostsAroundDto
+        return new PostsAroundDto
         {
             Items = [.. Enumerable.Reverse(prevItems), currentPost, .. nextItems],
             HasPrevious = ids.PrevIds.Count > beforeSize,
             HasNext = ids.NextIds.Count > afterSize,
             Offset = ids.Position - prevItems.Count,
             TotalCount = ids.TotalCount,
-        });
+        };
     }
 }

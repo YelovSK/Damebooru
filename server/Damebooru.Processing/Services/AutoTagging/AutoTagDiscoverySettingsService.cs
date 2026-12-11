@@ -35,7 +35,7 @@ public sealed class AutoTagDiscoverySettingsService
         settings.GelbooruEnabled = dto.GelbooruEnabled;
 
         await _db.SaveChangesAsync(cancellationToken);
-        return Result<AutoTagDiscoverySettingsDto>.Success(ToDto(settings));
+        return ToDto(settings);
     }
 
     public async Task<AutoTagProvider[]> GetEnabledDiscoveryProvidersAsync(CancellationToken cancellationToken = default)
@@ -54,11 +54,11 @@ public sealed class AutoTagDiscoverySettingsService
             await using var prepared = await SauceNaoPrivacyImagePreparer.PrepareAsync(fileStream, fileName, cancellationToken);
             using var copy = new MemoryStream();
             await prepared.Stream.CopyToAsync(copy, cancellationToken);
-            return Result<byte[]>.Success(copy.ToArray());
+            return copy.ToArray();
         }
         catch (ImageUploadPreparationException ex)
         {
-            return Result<byte[]>.Failure(OperationError.InvalidInput, ex.Message);
+            return Error.InvalidInput(ex.Message);
         }
     }
 

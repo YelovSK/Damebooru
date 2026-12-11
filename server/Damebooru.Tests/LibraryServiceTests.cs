@@ -31,10 +31,9 @@ public class LibraryServiceTests
         db.ChangeTracker.Clear();
 
         var service = new LibraryService(db, jobService: null!, scopeFactory: null!, folderTagging);
-        var result = await service.AddIgnoredPathAsync(libA.Id, new AddLibraryPathPrefixDto { Path = "ignored" });
+        var result = ResultAssert.Success(await service.AddIgnoredPathAsync(libA.Id, new AddLibraryPathPrefixDto { Path = "ignored" }));
 
-        Assert.True(result.IsSuccess, result.Message);
-        Assert.Equal(1, result.Value!.RemovedPostCount);
+        Assert.Equal(1, result.RemovedPostCount);
 
         Assert.False(await db.Posts.AnyAsync(p => p.Id == ignoredOnly.Id));
         Assert.True(await db.Posts.AnyAsync(p => p.Id == shared.Id));
@@ -78,9 +77,8 @@ public class LibraryServiceTests
         db.ChangeTracker.Clear();
 
         var service = new LibraryService(db, jobService: null!, scopeFactory: null!, folderTagging);
-        var result = await service.DeleteLibraryAsync(libA.Id);
+        var result = ResultAssert.Success(await service.DeleteLibraryAsync(libA.Id));
 
-        Assert.True(result.IsSuccess, result.Message);
         Assert.False(await db.Libraries.AnyAsync(l => l.Id == libA.Id));
         Assert.False(await db.Posts.AnyAsync(p => p.Id == onlyInA.Id));
         Assert.True(await db.Posts.AnyAsync(p => p.Id == shared.Id));

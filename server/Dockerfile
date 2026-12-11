@@ -1,7 +1,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY Damebooru.sln ./
+COPY Damebooru.sln Directory.Build.props ./
+COPY Damebooru.Analyzers/Damebooru.Analyzers.csproj Damebooru.Analyzers/
 COPY Damebooru.Core/Damebooru.Core.csproj Damebooru.Core/
 COPY Damebooru.Data/Damebooru.Data.csproj Damebooru.Data/
 COPY Damebooru.Processing/Damebooru.Processing.csproj Damebooru.Processing/

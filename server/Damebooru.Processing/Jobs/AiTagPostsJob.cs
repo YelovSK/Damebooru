@@ -66,20 +66,17 @@ public sealed class AiTagPostsJob : IScheduledJob
             try
             {
                 var result = await aiTaggingService.ApplyAsync(postId, context.CancellationToken);
-                if (result.IsSuccess && result.Value != null)
+                if (result.IsSuccess(out var applied, out var error))
                 {
                     completed++;
-                    tagsAdded += result.Value.AddedTags;
-                    tagsRemoved += result.Value.RemovedTags;
-                    categoriesUpdated += result.Value.UpdatedTagCategories;
+                    tagsAdded += applied.AddedTags;
+                    tagsRemoved += applied.RemovedTags;
+                    categoriesUpdated += applied.UpdatedTagCategories;
                 }
                 else
                 {
                     failed++;
-                    _logger.LogWarning(
-                        "AI tagging failed for post {PostId}: {Message}",
-                        postId,
-                        result.Message ?? "Unknown error.");
+                    _logger.LogWarning("AI tagging failed for post {PostId}: {Message}", postId, error.Message);
                 }
             }
             catch (Exception ex)

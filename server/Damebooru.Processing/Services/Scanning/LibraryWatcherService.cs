@@ -331,18 +331,13 @@ public sealed class LibraryWatcherService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var libraryService = scope.ServiceProvider.GetRequiredService<LibraryService>();
-            var result = await libraryService.ScanLibraryAsync(library.Id);
-            if (result.IsSuccess)
+            if (await libraryService.ScanLibraryAsync(library.Id) is string jobId)
             {
                 _logger.LogInformation(
                     "Triggered rescan for library {Library} after watcher error (job {JobId}).",
                     library.Name,
-                    result.Value);
+                    jobId);
             }
-        }
-        catch (InvalidOperationException)
-        {
-            // A scan started concurrently.
         }
         catch (Exception ex)
         {

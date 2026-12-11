@@ -36,7 +36,7 @@ public class PostContentService
 
         if (post == null)
         {
-            return Result<PostContentDescriptor>.Failure(OperationError.NotFound, "Post not found.");
+            return Error.NotFound("Post not found.");
         }
 
         // Every file holds the same content, so any copy that still exists will do.
@@ -44,14 +44,14 @@ public class PostContentService
         {
             if (SafeSubpathResolver.TryResolve(file.LibraryPath, file.RelativePath, out var fullPath) && File.Exists(fullPath))
             {
-                return Result<PostContentDescriptor>.Success(new PostContentDescriptor
+                return new PostContentDescriptor
                 {
                     FullPath = fullPath,
                     ContentType = post.ContentType
-                });
+                };
             }
         }
 
-        return Result<PostContentDescriptor>.Failure(OperationError.NotFound, "File not found on disk");
+        return Error.NotFound("File not found on disk");
     }
 }

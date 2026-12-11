@@ -49,9 +49,9 @@ public sealed class AiTaggingService
     {
         var settings = await _settingsService.GetOrCreateEntityAsync(cancellationToken);
         var previewResult = await GeneratePreviewAsync(postId, settings.SuggestionThreshold, settings.ApplyThreshold, cancellationToken);
-        if (previewResult.IsSuccess && previewResult.Value != null)
+        if (previewResult is AiTagPreviewDto preview)
         {
-            await ReplacePredictionsAsync(postId, previewResult.Value.Tags, cancellationToken);
+            await ReplacePredictionsAsync(postId, preview.Tags, cancellationToken);
             var post = await _db.Posts.FindAsync([postId], cancellationToken);
             post!.AiPredictionDate = DateTime.UtcNow;
             await _db.SaveChangesAsync(cancellationToken);
@@ -66,9 +66,9 @@ public sealed class AiTaggingService
     public async Task<Result<AiTagPostResultDto>> ApplyAsync(int postId, CancellationToken cancellationToken = default)
     {
         var previewResult = await PredictAsync(postId, cancellationToken);
-        if (!previewResult.IsSuccess || previewResult.Value == null)
+        if (!previewResult.IsSuccess(out var preview, out var error))
         {
-            return Result<AiTagPostResultDto>.Failure(previewResult.Error ?? OperationError.ServiceUnavailable, previewResult.Message ?? "AI tagging failed.");
+            return error;
         }
 
         var post = await _db.Posts
@@ -78,33 +78,32 @@ public sealed class AiTaggingService
 
         if (post == null)
         {
-            return Result<AiTagPostResultDto>.Failure(OperationError.NotFound, "Post not found.");
+            return Error.NotFound("Post not found.");
         }
 
         var result = await PostTagReconciler.ReconcileAsync(
             _db,
             post,
             PostTagSource.Ai,
-            previewResult.Value.Tags
+            preview.Tags
                 .Where(tag => tag.MeetsApplyThreshold)
                 .Select(tag => new PostTagReconciliationTarget(tag.Name, tag.Category)),
             cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        var postResult = await _postReadService.GetPostAsync(postId, cancellationToken);
-        if (!postResult.IsSuccess || postResult.Value == null)
+        if (await _postReadService.GetPostAsync(postId, cancellationToken) is not PostDto updatedPost)
         {
-            return Result<AiTagPostResultDto>.Failure(OperationError.NotFound, "Post not found after AI tagging.");
+            return Error.NotFound("Post not found after AI tagging.");
         }
 
-        return Result<AiTagPostResultDto>.Success(new AiTagPostResultDto
+        return new AiTagPostResultDto
         {
             AddedTags = result.AddedTags,
             RemovedTags = result.RemovedTags,
             UpdatedTagCategories = result.UpdatedTagCategories,
-            Preview = previewResult.Value,
-            Post = postResult.Value
-        });
+            Preview = preview,
+            Post = updatedPost
+        };
     }
 
     private static readonly TagCategoryKind[] PredictedCategories = [TagCategoryKind.Character, TagCategoryKind.Copyright, TagCategoryKind.Artist];
@@ -146,7 +145,7 @@ public sealed class AiTaggingService
     {
         if (!_config.AiTagging.Enabled)
         {
-            return Result<AiTagPreviewDto>.Failure(OperationError.InvalidInput, "AI tagging is not enabled.");
+            return Error.InvalidInput("AI tagging is not enabled.");
         }
 
         var candidate = await _db.PostFiles
@@ -166,64 +165,53 @@ public sealed class AiTaggingService
                 .AnyAsync(p => p.Id == postId, cancellationToken);
 
             return postExists
-                ? Result<AiTagPreviewDto>.Failure(OperationError.InvalidInput, "Post has no image file for AI tagging.")
-                : Result<AiTagPreviewDto>.Failure(OperationError.NotFound, "Post not found.");
+                ? Error.InvalidInput("Post has no image file for AI tagging.")
+                : Error.NotFound("Post not found.");
         }
 
         if (!SafeSubpathResolver.TryResolve(candidate.LibraryPath, candidate.RelativePath, out var fullPath))
         {
-            return Result<AiTagPreviewDto>.Failure(OperationError.InvalidInput, "Invalid file path.");
+            return Error.InvalidInput("Invalid file path.");
         }
 
         if (!File.Exists(fullPath))
         {
-            return Result<AiTagPreviewDto>.Failure(OperationError.NotFound, "File not found on disk.");
+            return Error.NotFound("File not found on disk.");
         }
 
-        try
+        await using var fileStream = File.OpenRead(fullPath);
+        var tagResult = await _client.TagAsync(
+            fileStream,
+            Path.GetFileName(fullPath),
+            candidate.ContentType,
+            suggestionThreshold,
+            cancellationToken: cancellationToken);
+        if (!tagResult.IsSuccess(out var result, out var error))
         {
-            await using var fileStream = File.OpenRead(fullPath);
-            var result = await _client.TagAsync(
-                fileStream,
-                Path.GetFileName(fullPath),
-                candidate.ContentType,
-                threshold: suggestionThreshold,
-                cancellationToken: cancellationToken);
+            return error;
+        }
 
-            return Result<AiTagPreviewDto>.Success(new AiTagPreviewDto
-            {
-                Enabled = true,
-                Ready = true,
-                Model = result.Model,
-                Provider = result.Provider,
-                Threshold = result.Threshold,
-                ApplyThreshold = applyThreshold,
-                MinConfidence = result.MinConfidence,
-                ElapsedMilliseconds = result.ElapsedMilliseconds,
-                Tags = result.Tags
-                    .Select(tag => new AiTagSuggestionDto
-                    {
-                        Name = tag.Name,
-                        Score = tag.Score,
-                        Category = tag.Category,
-                        RawCategory = tag.RawCategory,
-                        MeetsApplyThreshold = tag.Score >= applyThreshold
-                    })
-                    .ToList()
-            });
-        }
-        catch (HttpRequestException ex)
+        return new AiTagPreviewDto
         {
-            return Result<AiTagPreviewDto>.Failure(OperationError.ServiceUnavailable, $"AI tagging service is unavailable: {ex.Message}");
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            return Result<AiTagPreviewDto>.Failure(OperationError.ServiceUnavailable, $"AI tagging service timed out: {ex.Message}");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Result<AiTagPreviewDto>.Failure(OperationError.ServiceUnavailable, ex.Message);
-        }
+            Enabled = true,
+            Ready = true,
+            Model = result.Model,
+            Provider = result.Provider,
+            Threshold = result.Threshold,
+            ApplyThreshold = applyThreshold,
+            MinConfidence = result.MinConfidence,
+            ElapsedMilliseconds = result.ElapsedMilliseconds,
+            Tags = result.Tags
+                .Select(tag => new AiTagSuggestionDto
+                {
+                    Name = tag.Name,
+                    Score = tag.Score,
+                    Category = tag.Category,
+                    RawCategory = tag.RawCategory,
+                    MeetsApplyThreshold = tag.Score >= applyThreshold
+                })
+                .ToList()
+        };
     }
 
 }

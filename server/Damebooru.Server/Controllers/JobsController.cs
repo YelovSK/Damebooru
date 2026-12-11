@@ -51,34 +51,23 @@ public class JobsController : ControllerBase
     }
 
     [HttpPost("{key}/start")]
-    public async Task<ActionResult<StartJobResponseDto>> StartJob(
+    public async Task<IActionResult> StartJob(
         string key,
         [FromQuery]
         [RegularExpression("^(missing|all)$", ErrorMessage = "Mode must be either 'missing' or 'all'.")]
         string mode = "missing")
     {
-        try
-        {
-            var jobMode = mode.Equals("all", StringComparison.OrdinalIgnoreCase) 
-                ? JobMode.All 
-                : JobMode.Missing;
+        var jobMode = mode.Equals("all", StringComparison.OrdinalIgnoreCase)
+            ? JobMode.All
+            : JobMode.Missing;
 
-            if (!JobKey.TryParse(key, out var parsedKey))
-            {
-                return BadRequest("Invalid job key format.");
-            }
+        if (!JobKey.TryParse(key, out var parsedKey))
+        {
+            return BadRequest("Invalid job key format.");
+        }
 
-            var jobId = await _jobService.StartJobAsync(parsedKey, jobMode);
-            return Ok(new StartJobResponseDto { JobId = jobId });
-        }
-        catch (ArgumentException ex)
-        {
-            return NotFound(ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return await _jobService.StartJobAsync(parsedKey, jobMode)
+            .ToHttpResult(jobId => Ok(new StartJobResponseDto { JobId = jobId }));
     }
 
     [HttpPost("{id}/cancel")]

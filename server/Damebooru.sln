@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Damebooru.Processing", "Dam
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Damebooru.Tests", "Damebooru.Tests\Damebooru.Tests.csproj", "{3CAFC0BD-450D-4D83-9762-955831CD9199}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Damebooru.Analyzers", "Damebooru.Analyzers\Damebooru.Analyzers.csproj", "{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,6 +85,18 @@ Global
 		{3CAFC0BD-450D-4D83-9762-955831CD9199}.Release|x64.Build.0 = Release|Any CPU
 		{3CAFC0BD-450D-4D83-9762-955831CD9199}.Release|x86.ActiveCfg = Release|Any CPU
 		{3CAFC0BD-450D-4D83-9762-955831CD9199}.Release|x86.Build.0 = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|x64.Build.0 = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Debug|x86.Build.0 = Debug|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|Any CPU.Build.0 = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|x64.ActiveCfg = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|x64.Build.0 = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|x86.ActiveCfg = Release|Any CPU
+		{431F2D7E-E595-41BB-AE2A-ACB7C3DA4F63}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

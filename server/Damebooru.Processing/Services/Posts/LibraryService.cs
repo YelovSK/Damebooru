@@ -78,17 +78,17 @@ public class LibraryService
         var library = await _context.Libraries.FindAsync(new object[] { id }, cancellationToken);
         if (library == null)
         {
-            return Result<LibraryDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
-        return Result<LibraryDto>.Success(await BuildLibraryDtoAsync(library, cancellationToken));
+        return await BuildLibraryDtoAsync(library, cancellationToken);
     }
 
     public async Task<Result<LibraryDto>> CreateLibraryAsync(CreateLibraryDto dto)
     {
         if (!Directory.Exists(dto.Path))
         {
-            return Result<LibraryDto>.Failure(OperationError.InvalidInput, $"Directory specified does not exist: {dto.Path}");
+            return Error.InvalidInput($"Directory specified does not exist: {dto.Path}");
         }
 
         var library = new Library
@@ -104,7 +104,7 @@ public class LibraryService
         _context.Libraries.Add(library);
         await _context.SaveChangesAsync();
 
-        return Result<LibraryDto>.Success(new LibraryDto
+        return new LibraryDto
         {
             Id = library.Id,
             Name = library.Name,
@@ -116,31 +116,30 @@ public class LibraryService
             LastImportDate = null,
             IgnoredPaths = [],
             AutoTagExcludedPaths = []
-        });
+        };
     }
 
     public async Task<Result<AddLibraryIgnoredPathResultDto>> AddIgnoredPathAsync(int libraryId, AddLibraryPathPrefixDto dto)
     {
-        var added = await AddPathPrefixAsync(_context.LibraryIgnoredPaths, libraryId, dto.Path);
-        if (!added.IsSuccess)
+        var addResult = await AddPathPrefixAsync(_context.LibraryIgnoredPaths, libraryId, dto.Path);
+        if (!addResult.IsSuccess(out var added, out var error))
         {
-            return Result<AddLibraryIgnoredPathResultDto>.Failure(added.Error!.Value, added.Message!);
+            return error;
         }
 
-        return Result<AddLibraryIgnoredPathResultDto>.Success(new AddLibraryIgnoredPathResultDto
+        return new AddLibraryIgnoredPathResultDto
         {
-            IgnoredPath = added.Value!,
-            RemovedPostCount = await DeletePostsInIgnoredPathAsync(libraryId, added.Value!.Path),
-        });
+            IgnoredPath = added,
+            RemovedPostCount = await DeletePostsInIgnoredPathAsync(libraryId, added.Path),
+        };
     }
 
     public async Task<Result<AddLibraryAutoTagExcludedPathResultDto>> AddAutoTagExcludedPathAsync(int libraryId, AddLibraryPathPrefixDto dto)
-    {
-        var added = await AddPathPrefixAsync(_context.LibraryAutoTagExcludedPaths, libraryId, dto.Path);
-        return added.IsSuccess
-            ? Result<AddLibraryAutoTagExcludedPathResultDto>.Success(new AddLibraryAutoTagExcludedPathResultDto { ExcludedPath = added.Value! })
-            : Result<AddLibraryAutoTagExcludedPathResultDto>.Failure(added.Error!.Value, added.Message!);
-    }
+        => await AddPathPrefixAsync(_context.LibraryAutoTagExcludedPaths, libraryId, dto.Path) switch
+        {
+            LibraryPathPrefixDto added => new AddLibraryAutoTagExcludedPathResultDto { ExcludedPath = added },
+            Error error => error
+        };
 
     public Task<Result> DeleteIgnoredPathAsync(int libraryId, int ignoredPathId)
         => DeletePathPrefixAsync(_context.LibraryIgnoredPaths, libraryId, ignoredPathId, "Ignored path not found.");
@@ -174,13 +173,13 @@ public class LibraryService
     {
         if (!await _context.Libraries.AnyAsync(l => l.Id == libraryId))
         {
-            return Result<LibraryPathPrefixDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         var normalizedPath = RelativePathMatcher.NormalizePath(path);
         if (string.IsNullOrEmpty(normalizedPath))
         {
-            return Result<LibraryPathPrefixDto>.Failure(OperationError.InvalidInput, "Path cannot be empty.");
+            return Error.InvalidInput("Path cannot be empty.");
         }
 
         var prefix = (await prefixes.Where(p => p.LibraryId == libraryId).ToListAsync())
@@ -192,12 +191,12 @@ public class LibraryService
             await _context.SaveChangesAsync();
         }
 
-        return Result<LibraryPathPrefixDto>.Success(new LibraryPathPrefixDto
+        return new LibraryPathPrefixDto
         {
             Id = prefix.Id,
             Path = prefix.RelativePathPrefix,
             CreatedDate = prefix.CreatedDate,
-        });
+        };
     }
 
     private static async Task<Result> DeletePathPrefixAsync<T>(IQueryable<T> prefixes, int libraryId, int id, string notFoundMessage)
@@ -206,7 +205,7 @@ public class LibraryService
         var deleted = await prefixes
             .Where(p => p.Id == id && p.LibraryId == libraryId)
             .ExecuteDeleteAsync();
-        return deleted == 0 ? Result.Failure(OperationError.NotFound, notFoundMessage) : Result.Success();
+        return deleted == 0 ? Error.NotFound(notFoundMessage) : new Ok();
     }
 
     public async Task<Result<string>> ScanLibraryAsync(int libraryId)
@@ -214,12 +213,11 @@ public class LibraryService
         var libraryExists = await _context.Libraries.AnyAsync(l => l.Id == libraryId);
         if (!libraryExists)
         {
-            return Result<string>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
-        var jobKey = JobKeys.ScanLibrary(libraryId);
-        var jobId = await _jobService.StartJobAsync(
-            jobKey,
+        return await _jobService.StartJobAsync(
+            JobKeys.ScanLibrary(libraryId),
             async ctx =>
             {
                 using var scope = _scopeFactory.CreateScope();
@@ -236,8 +234,6 @@ public class LibraryService
                 var enrichmentPasses = scope.ServiceProvider.GetRequiredService<Jobs.PostEnrichmentPasses>();
                 return $"{result.Summary} {await enrichmentPasses.RunMissingAsync(ctx)}";
             });
-
-        return Result<string>.Success(jobId);
     }
 
     public async Task<Result> DeleteLibraryAsync(int id)
@@ -245,7 +241,7 @@ public class LibraryService
         var library = await _context.Libraries.FindAsync(new object[] { id });
         if (library == null)
         {
-            return Result.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -263,7 +259,7 @@ public class LibraryService
         await ReconcileSurvivingFolderTagsAsync(sharedPostIds);
         await transaction.CommitAsync();
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result<LibraryDto>> RenameLibraryAsync(int id, RenameLibraryDto dto)
@@ -271,13 +267,13 @@ public class LibraryService
         var library = await _context.Libraries.FindAsync(new object[] { id });
         if (library == null)
         {
-            return Result<LibraryDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         library.Name = dto.Name.Trim();
         await _context.SaveChangesAsync();
 
-        return Result<LibraryDto>.Success(await BuildLibraryDtoAsync(library, CancellationToken.None));
+        return await BuildLibraryDtoAsync(library, CancellationToken.None);
     }
 
     public async Task<Result<LibraryDto>> SetLibraryKindAsync(int id, SetLibraryKindDto dto)
@@ -285,7 +281,7 @@ public class LibraryService
         var library = await _context.Libraries.FindAsync(new object[] { id });
         if (library == null)
         {
-            return Result<LibraryDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         if (library.Kind != dto.Kind)
@@ -293,13 +289,13 @@ public class LibraryService
             var reconcileJobKey = JobKey.Parse($"reconcile-folder-tags-{id}");
             if (_jobService.IsRunning(reconcileJobKey))
             {
-                return Result<LibraryDto>.Failure(OperationError.Conflict, "Folder tags are still updating for this library.");
+                return Error.Conflict("Folder tags are still updating for this library.");
             }
 
             library.Kind = dto.Kind;
             await _context.SaveChangesAsync();
 
-            await _jobService.StartJobAsync(
+            var started = await _jobService.StartJobAsync(
                 reconcileJobKey,
                 async ctx =>
                 {
@@ -309,9 +305,13 @@ public class LibraryService
                     await syncService.ReconcileLibraryFolderTagsAsync(id, ctx.CancellationToken);
                     return "Folder tags reconciled.";
                 });
+            if (started is Error error)
+            {
+                return error;
+            }
         }
 
-        return Result<LibraryDto>.Success(await BuildLibraryDtoAsync(library, CancellationToken.None));
+        return await BuildLibraryDtoAsync(library, CancellationToken.None);
     }
 
     private async Task<LibraryDto> BuildLibraryDtoAsync(Library library, CancellationToken cancellationToken)

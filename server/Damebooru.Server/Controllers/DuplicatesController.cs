@@ -175,11 +175,11 @@ public class DuplicatesController : ControllerBase
             .ToHttpResult(fullPath =>
             {
                 var provider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-                if (!provider.TryGetContentType(fullPath!, out var contentType))
+                if (!provider.TryGetContentType(fullPath, out var contentType))
                 {
                     contentType = "application/octet-stream";
                 }
-                return PhysicalFile(fullPath!, contentType, enableRangeProcessing: true);
+                return PhysicalFile(fullPath, contentType, enableRangeProcessing: true);
             });
     }
 }

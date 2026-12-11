@@ -47,7 +47,7 @@ public class InboxSortService
         var libraryIds = await _context.Libraries.Select(l => l.Id).ToListAsync(cancellationToken);
         if (_jobService.IsRunning(JobKeys.ScanAllLibraries) || libraryIds.Any(id => _jobService.IsRunning(JobKeys.ScanLibrary(id))))
         {
-            return Result<List<SortInboxPostResultDto>>.Failure(OperationError.Conflict, "A library scan is running. Try again when it finishes.");
+            return Error.Conflict("A library scan is running. Try again when it finishes.");
         }
 
         var results = new List<SortInboxPostResultDto>(dto.Posts.Count);
@@ -57,7 +57,7 @@ public class InboxSortService
             results.Add(await SortPostAsync(post, cancellationToken));
         }
 
-        return Result<List<SortInboxPostResultDto>>.Success(results);
+        return results;
     }
 
     /// <summary>
@@ -139,20 +139,20 @@ public class InboxSortService
 
         var postFile = source.PostFile;
         var sourcePath = source.FullPath;
-        var targets = await PlanTargetsAsync(dto.Destinations, Path.GetFileName(sourcePath), cancellationToken);
-        if (!targets.IsSuccess)
+        var plan = await PlanTargetsAsync(dto.Destinations, Path.GetFileName(sourcePath), cancellationToken);
+        if (!plan.IsSuccess(out var targets, out var planError))
         {
-            result.Error = targets.Message;
+            result.Error = planError.Message;
             return result;
         }
 
         try
         {
-            StageFiles(sourcePath, targets.Value!);
+            StageFiles(sourcePath, targets);
         }
         catch (Exception ex)
         {
-            DeleteQuietly(targets.Value!.Select(t => t.StagedPath));
+            DeleteQuietly(targets.Select(t => t.StagedPath));
             _logger.LogWarning(ex, "Failed to stage {Path} for sorting", sourcePath);
             result.Error = $"Failed to copy the file: {ex.Message}";
             return result;
@@ -162,11 +162,11 @@ public class InboxSortService
         List<PostFile> copies;
         try
         {
-            copies = await SavePostFilesAsync(postFile, targets.Value!);
+            copies = await SavePostFilesAsync(postFile, targets);
         }
         catch (Exception ex)
         {
-            DeleteQuietly(targets.Value!.Select(t => t.StagedPath));
+            DeleteQuietly(targets.Select(t => t.StagedPath));
             // Unsaved changes would otherwise be saved along with the next post in the batch.
             _context.ChangeTracker.Clear();
             _logger.LogWarning(ex, "Failed to save sorted post files for {Path}", sourcePath);
@@ -177,7 +177,7 @@ public class InboxSortService
         var placed = new List<Target>();
         try
         {
-            foreach (var target in targets.Value!)
+            foreach (var target in targets)
             {
                 File.Move(target.StagedPath, target.FullPath, overwrite: false);
                 placed.Add(target);
@@ -186,7 +186,7 @@ public class InboxSortService
         catch (Exception ex)
         {
             DeleteQuietly(placed.Select(t => t.FullPath));
-            DeleteQuietly(targets.Value!.Except(placed).Select(t => t.StagedPath));
+            DeleteQuietly(targets.Except(placed).Select(t => t.StagedPath));
             (postFile.LibraryId, postFile.RelativePath, postFile.FileIdentityDevice, postFile.FileIdentityValue, postFile.FileModifiedDate) = original;
             _context.PostFiles.RemoveRange(copies);
             await _context.SaveChangesAsync(CancellationToken.None);
@@ -217,7 +217,7 @@ public class InboxSortService
         }
 
         result.Warning = warnings.Count > 0 ? string.Join(" ", warnings) : null;
-        result.Locations = targets.Value!
+        result.Locations = targets
             .Select(t => new SortedFileLocationDto { LibraryId = t.Library.Id, RelativePath = t.RelativePath })
             .ToList();
         return result;
@@ -287,7 +287,7 @@ public class InboxSortService
             .ToList();
         if (distinct.Count == 0)
         {
-            return Result<List<Target>>.Failure(OperationError.InvalidInput, "No destinations given.");
+            return Error.InvalidInput("No destinations given.");
         }
 
         var libraryIds = distinct.Select(d => d.LibraryId).Distinct().ToList();
@@ -301,17 +301,17 @@ public class InboxSortService
         {
             if (!libraries.TryGetValue(libraryId, out var library))
             {
-                return Result<List<Target>>.Failure(OperationError.NotFound, $"Library {libraryId} not found.");
+                return Error.NotFound($"Library {libraryId} not found.");
             }
 
             if (library.Kind != LibraryKind.Library)
             {
-                return Result<List<Target>>.Failure(OperationError.InvalidInput, $"\"{library.Name}\" is an inbox, not a library.");
+                return Error.InvalidInput($"\"{library.Name}\" is an inbox, not a library.");
             }
 
             if (!SafeSubpathResolver.TryResolve(library.Path, folder, out var directoryPath))
             {
-                return Result<List<Target>>.Failure(OperationError.InvalidInput, $"Folder \"{folder}\" is outside \"{library.Name}\".");
+                return Error.InvalidInput($"Folder \"{folder}\" is outside \"{library.Name}\".");
             }
 
             var relativePath = await PickFreeRelativePathAsync(library, folder, directoryPath, fileName, cancellationToken);
@@ -322,7 +322,7 @@ public class InboxSortService
                 Path.Combine(directoryPath, $".damebooru-sort-{Guid.NewGuid():N}.tmp")));
         }
 
-        return Result<List<Target>>.Success(targets);
+        return targets;
     }
 
     private async Task<string> PickFreeRelativePathAsync(

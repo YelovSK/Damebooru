@@ -1,14 +1,15 @@
 using Damebooru.Core.External;
+using Damebooru.Core.Results;
 
 namespace Damebooru.Core.Interfaces;
 
 public interface IAiTaggingClient
 {
-    Task<AiTaggingResult> TagAsync(
+    Task<Result<AiTaggingResult>> TagAsync(
         Stream fileStream,
         string fileName,
-        string? contentType = null,
-        decimal? threshold = null,
+        string? contentType,
+        decimal threshold,
         decimal? minConfidence = null,
         int? topK = null,
         CancellationToken cancellationToken = default);

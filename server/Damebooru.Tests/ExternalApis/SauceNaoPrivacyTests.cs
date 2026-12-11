@@ -101,17 +101,14 @@ public sealed class SauceNaoPrivacyTests
         var service = new AutoTagDiscoverySettingsService(null!);
 
         await using var sourcePng = CreateRgbPng(width: 64, height: 64, (x, y) => ((byte)(x * 4), (byte)(y * 4), 128));
-        var success = await service.PrepareSauceNaoPrivacyPreviewAsync(sourcePng, "test.png", CancellationToken.None);
+        var png = ResultAssert.Success(await service.PrepareSauceNaoPrivacyPreviewAsync(sourcePng, "test.png", CancellationToken.None));
 
-        Assert.True(success.IsSuccess);
-        Assert.NotNull(success.Value);
-        Assert.True(success.Value!.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }));
+        Assert.True(png.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }));
 
         await using var invalid = new MemoryStream("not an image"u8.ToArray());
-        var failure = await service.PrepareSauceNaoPrivacyPreviewAsync(invalid, "bad.txt", CancellationToken.None);
+        var failure = ResultAssert.Failure(await service.PrepareSauceNaoPrivacyPreviewAsync(invalid, "bad.txt", CancellationToken.None));
 
-        Assert.False(failure.IsSuccess);
-        Assert.Equal(Damebooru.Core.Results.OperationError.InvalidInput, failure.Error);
+        Assert.Equal(Damebooru.Core.Results.OperationError.InvalidInput, failure.Kind);
     }
 
     [Fact]
@@ -219,7 +216,7 @@ public sealed class SauceNaoPrivacyTests
             settings.IqdbEnabled = false;
             settings.DanbooruEnabled = false;
             settings.GelbooruEnabled = false;
-            await settingsService.UpdateAsync(settings);
+            ResultAssert.Success(await settingsService.UpdateAsync(settings));
 
             var capturingDiscovery = new CapturingDiscoveryClient();
             var scanService = new AutoTagScanService(
@@ -230,7 +227,7 @@ public sealed class SauceNaoPrivacyTests
                 new DamebooruConfig { ExternalApis = { SauceNao = { MinimumSimilarity = 75m } } },
                 NullLogger<AutoTagScanService>.Instance);
 
-            await scanService.ScanPostAsync(post.Id);
+            ResultAssert.Success(await scanService.ScanPostAsync(post.Id));
 
             Assert.True(capturingDiscovery.LastContext?.SauceNaoPrivacyMode);
             var scan = await db.PostAutoTagScans.AsNoTracking().SingleAsync(s => s.PostId == post.Id);
@@ -238,9 +235,9 @@ public sealed class SauceNaoPrivacyTests
 
             // Toggling privacy mode off must not reset an existing scan.
             settings.SauceNaoPrivacyMode = false;
-            await settingsService.UpdateAsync(settings);
+            ResultAssert.Success(await settingsService.UpdateAsync(settings));
 
-            await scanService.ScanPostAsync(post.Id);
+            ResultAssert.Success(await scanService.ScanPostAsync(post.Id));
             Assert.Equal(1, capturingDiscovery.Calls);
             scan = await db.PostAutoTagScans.AsNoTracking().SingleAsync(s => s.PostId == post.Id);
             Assert.True(scan.SauceNaoPrivacyMode);

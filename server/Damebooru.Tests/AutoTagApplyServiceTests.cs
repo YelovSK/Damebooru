@@ -44,7 +44,7 @@ public sealed class AutoTagApplyServiceTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var result = await new AutoTagApplyService(db).ApplyScanAsync(post.Id);
+        var result = ResultAssert.Success(await new AutoTagApplyService(db).ApplyScanAsync(post.Id));
 
         Assert.Equal(0, result.RemovedTags);
         Assert.True(await db.PostTags.AnyAsync(pt => pt.PostId == post.Id && pt.TagId == tag.Id));

@@ -50,7 +50,7 @@ public sealed class SettingsController : ControllerBase
         await using var stream = file.OpenReadStream();
         return await _autoTagDiscoverySettingsService
             .PrepareSauceNaoPrivacyPreviewAsync(stream, file.FileName, cancellationToken)
-            .ToHttpResult(bytes => File(bytes!, "image/png"));
+            .ToHttpResult(bytes => File(bytes, "image/png"));
     }
 
     [HttpGet("ai-tagging")]

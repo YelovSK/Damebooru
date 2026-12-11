@@ -3,6 +3,7 @@ using Damebooru.Core.Config;
 using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
@@ -37,10 +38,10 @@ public sealed class AutoTagScanService
         _logger = logger;
     }
 
-    public async Task<AutoTagScanResult> ScanPostAsync(int postId, CancellationToken cancellationToken = default)
+    public async Task<Result<AutoTagScanResult>> ScanPostAsync(int postId, CancellationToken cancellationToken = default)
         => await ScanPostAsync(postId, forceRefresh: false, cancellationToken);
 
-    public async Task<AutoTagScanResult> ScanPostAsync(int postId, bool forceRefresh, CancellationToken cancellationToken = default)
+    public async Task<Result<AutoTagScanResult>> ScanPostAsync(int postId, bool forceRefresh, CancellationToken cancellationToken = default)
     {
         var post = await _db.Posts
             .AsNoTracking()
@@ -51,12 +52,15 @@ public sealed class AutoTagScanService
                 p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.RelativePath).FirstOrDefault() ?? string.Empty,
                 p.ContentHash,
                 p.ContentType))
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Post {postId} was not found.");
+            .FirstOrDefaultAsync(cancellationToken);
+        if (post == null)
+        {
+            return Error.NotFound($"Post {postId} was not found.");
+        }
 
         if (!CanAutoTag(post))
         {
-            throw new InvalidOperationException($"Post {postId} is not eligible for auto-tagging. Only image posts are supported.");
+            return Error.InvalidInput($"Post {postId} is not eligible for auto-tagging. Only image posts are supported.");
         }
 
         var scan = await _db.PostAutoTagScans

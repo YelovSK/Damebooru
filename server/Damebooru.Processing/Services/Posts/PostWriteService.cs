@@ -18,10 +18,10 @@ public class PostWriteService
     public async Task<Result> AddTagAsync(int postId, string tagName)
     {
         var postExists = await _context.Posts.AnyAsync(p => p.Id == postId);
-        if (!postExists) return Result.Failure(OperationError.NotFound, "Post not found");
+        if (!postExists) return Error.NotFound("Post not found");
 
         tagName = Tag.NormalizeName(tagName);
-        if (string.IsNullOrEmpty(tagName)) return Result.Failure(OperationError.InvalidInput, "Tag name cannot be empty");
+        if (string.IsNullOrEmpty(tagName)) return Error.InvalidInput("Tag name cannot be empty");
 
         var tag = await _context.Tags.FirstOrDefaultAsync(t => t.Name == tagName);
         if (tag == null)
@@ -37,7 +37,7 @@ public class PostWriteService
             && pt.Source == PostTagSource.Manual);
         if (alreadyAssigned)
         {
-            return Result.Failure(OperationError.Conflict, "Tag already assigned");
+            return Error.Conflict("Tag already assigned");
         }
 
         _context.PostTags.Add(new PostTag
@@ -48,16 +48,16 @@ public class PostWriteService
         });
         await _context.SaveChangesAsync();
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> RemoveTagAsync(int postId, string tagName)
     {
         var postExists = await _context.Posts.AnyAsync(p => p.Id == postId);
-        if (!postExists) return Result.Failure(OperationError.NotFound, "Post not found");
+        if (!postExists) return Error.NotFound("Post not found");
 
         tagName = Tag.NormalizeName(tagName);
-        if (string.IsNullOrEmpty(tagName)) return Result.Failure(OperationError.InvalidInput, "Tag name cannot be empty");
+        if (string.IsNullOrEmpty(tagName)) return Error.InvalidInput("Tag name cannot be empty");
 
         var postTag = await _context.PostTags
             .Where(pt =>
@@ -65,11 +65,11 @@ public class PostWriteService
                 && pt.Source == PostTagSource.Manual
                 && pt.Tag.Name == tagName)
             .FirstOrDefaultAsync();
-        if (postTag == null) return Result.Failure(OperationError.NotFound, "Tag not found on post");
+        if (postTag == null) return Error.NotFound("Tag not found on post");
 
         _context.PostTags.Remove(postTag);
         await _context.SaveChangesAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> FavoriteAsync(int postId)
@@ -77,7 +77,7 @@ public class PostWriteService
         var post = await _context.Posts.FindAsync(postId);
         if (post == null)
         {
-            return Result.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         if (!post.IsFavorite)
@@ -86,7 +86,7 @@ public class PostWriteService
             await _context.SaveChangesAsync();
         }
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> UnfavoriteAsync(int postId)
@@ -94,7 +94,7 @@ public class PostWriteService
         var post = await _context.Posts.FindAsync(postId);
         if (post == null)
         {
-            return Result.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         if (post.IsFavorite)
@@ -103,7 +103,7 @@ public class PostWriteService
             await _context.SaveChangesAsync();
         }
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> SetSourcesAsync(int postId, IEnumerable<string> sources)
@@ -111,7 +111,7 @@ public class PostWriteService
         var postExists = await _context.Posts.AnyAsync(p => p.Id == postId);
         if (!postExists)
         {
-            return Result.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         var normalizedSources = NormalizeSources(sources);
@@ -135,25 +135,25 @@ public class PostWriteService
             await _context.SaveChangesAsync();
         }
 
-        return Result.Success();
+        return new Ok();
     }
 
     public async Task<Result> UpdateMetadataAsync(int postId, UpdatePostMetadataDto? metadata)
     {
         if (metadata == null)
         {
-            return Result.Failure(OperationError.InvalidInput, "Request body is required");
+            return Error.InvalidInput("Request body is required");
         }
 
         var postExists = await _context.Posts.AnyAsync(p => p.Id == postId);
         if (!postExists)
         {
-            return Result.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         if (metadata.TagsWithSources == null && metadata.Sources == null)
         {
-            return Result.Success();
+            return new Ok();
         }
 
         if (metadata.TagsWithSources is { } tagsWithSources)
@@ -161,7 +161,7 @@ public class PostWriteService
             var invalidTag = tagsWithSources.FirstOrDefault(tag => !Enum.IsDefined(tag.Source));
             if (invalidTag != null)
             {
-                return Result.Failure(OperationError.InvalidInput, $"Invalid post tag source '{invalidTag.Source}'.");
+                return Error.InvalidInput($"Invalid post tag source '{invalidTag.Source}'.");
             }
 
             var desiredTagLinks = tagsWithSources
@@ -249,7 +249,7 @@ public class PostWriteService
         }
 
         await _context.SaveChangesAsync();
-        return Result.Success();
+        return new Ok();
     }
 
     private static List<string> NormalizeSources(IEnumerable<string> sources)

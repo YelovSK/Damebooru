@@ -23,8 +23,8 @@ public sealed class AutoTagScanServiceTests : IDisposable
         var iqdb = new FakeDiscoveryClient(AutoTagProvider.Iqdb);
         var service = CreateService(db, sauceNao, iqdb);
 
-        await service.ScanPostAsync(postId);
-        await service.ScanPostAsync(postId);
+        ResultAssert.Success(await service.ScanPostAsync(postId));
+        ResultAssert.Success(await service.ScanPostAsync(postId));
 
         Assert.Equal(1, sauceNao.Calls);
         Assert.Equal(1, iqdb.Calls);
@@ -41,7 +41,7 @@ public sealed class AutoTagScanServiceTests : IDisposable
         var postId = await SeedPostAsync(db);
         var service = CreateService(db, new FakeDiscoveryClient(AutoTagProvider.SauceNao, failure));
 
-        await service.ScanPostAsync(postId);
+        ResultAssert.Success(await service.ScanPostAsync(postId));
 
         var step = await db.PostAutoTagScanSteps.SingleAsync(step => step.Provider == AutoTagProvider.SauceNao && step.Kind == AutoTagScanStepKind.Discovery);
         Assert.Equal(AutoTagScanStepStatus.RetryableFailure, step.Status);

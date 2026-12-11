@@ -41,7 +41,7 @@ public class JobScheduleService
         var schedule = await _context.ScheduledJobs.FindAsync(new object[] { id });
         if (schedule == null)
         {
-            return Result<ScheduledJobDto>.Failure(OperationError.NotFound, "Schedule not found.");
+            return Error.NotFound("Schedule not found.");
         }
 
         try
@@ -50,7 +50,7 @@ public class JobScheduleService
         }
         catch (CronFormatException)
         {
-            return Result<ScheduledJobDto>.Failure(OperationError.InvalidInput, $"Invalid cron expression: '{update.CronExpression}'");
+            return Error.InvalidInput($"Invalid cron expression: '{update.CronExpression}'");
         }
 
         schedule.CronExpression = update.CronExpression;
@@ -58,7 +58,7 @@ public class JobScheduleService
 
         await _context.SaveChangesAsync();
 
-        return Result<ScheduledJobDto>.Success(ToDto(schedule));
+        return ToDto(schedule);
     }
 
     private ScheduledJobDto ToDto(ScheduledJob schedule)

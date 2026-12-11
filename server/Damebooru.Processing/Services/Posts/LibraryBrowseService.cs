@@ -35,12 +35,12 @@ public class LibraryBrowseService
 
         if (library == null)
         {
-            return Result<LibraryBrowseResponseDto>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         if (!TryNormalizeFolderPath(path, out var normalizedPath))
         {
-            return Result<LibraryBrowseResponseDto>.Failure(OperationError.InvalidInput, "Invalid folder path.");
+            return Error.InvalidInput("Invalid folder path.");
         }
 
         if (page < 1)
@@ -101,7 +101,7 @@ public class LibraryBrowseService
 
         var childFolders = await GetFoldersInternalAsync(libraryId, normalizedPath, cancellationToken);
 
-        return Result<LibraryBrowseResponseDto>.Success(new LibraryBrowseResponseDto
+        return new LibraryBrowseResponseDto
         {
             LibraryId = library.Id,
             LibraryName = library.Name,
@@ -113,7 +113,7 @@ public class LibraryBrowseService
             Breadcrumbs = BuildBreadcrumbs(library.Name, normalizedPath),
             ChildFolders = childFolders,
             Posts = posts,
-        });
+        };
     }
 
     public async Task<Result<List<LibraryFolderNodeDto>>> GetFoldersAsync(
@@ -127,16 +127,16 @@ public class LibraryBrowseService
 
         if (!libraryExists)
         {
-            return Result<List<LibraryFolderNodeDto>>.Failure(OperationError.NotFound, "Library not found.");
+            return Error.NotFound("Library not found.");
         }
 
         if (!TryNormalizeFolderPath(path, out var normalizedPath))
         {
-            return Result<List<LibraryFolderNodeDto>>.Failure(OperationError.InvalidInput, "Invalid folder path.");
+            return Error.InvalidInput("Invalid folder path.");
         }
 
         var folders = await GetFoldersInternalAsync(libraryId, normalizedPath, cancellationToken);
-        return Result<List<LibraryFolderNodeDto>>.Success(folders);
+        return folders;
     }
 
     public Task<Result<PostsAroundDto>> GetPostsAroundAsync(
@@ -167,7 +167,7 @@ public class LibraryBrowseService
     {
         if (!TryNormalizeFolderPath(path, out var normalizedPath))
         {
-            return Result<AroundPostIds>.Failure(OperationError.InvalidInput, "Invalid folder path.");
+            return Error.InvalidInput("Invalid folder path.");
         }
 
         var scopedQuery = ApplyFolderScope(_context.Posts.AsNoTracking(), libraryId, normalizedPath, recursive: false);
@@ -176,8 +176,8 @@ public class LibraryBrowseService
             : await GetDateOrderedIdsAroundAsync(scopedQuery, postId, windowSize, cancellationToken);
 
         return ids == null
-            ? Result<AroundPostIds>.Failure(OperationError.NotFound, "Post not found in folder scope.")
-            : Result<AroundPostIds>.Success(ids);
+            ? Error.NotFound("Post not found in folder scope.")
+            : ids;
     }
 
     private static async Task<AroundPostIds?> GetDateOrderedIdsAroundAsync(

@@ -94,13 +94,13 @@ public class PostReadService
             parsedQuery.SortField,
             parsedQuery.SortDirection);
 
-        return Result<PostListDto>.Success(new PostListDto
+        return new PostListDto
         {
             Items = items,
             TotalCount = totalCount,
             Offset = offset,
             Limit = limit
-        });
+        };
     }
 
     public async Task<Result<PostDto>> GetPostAsync(int id, CancellationToken cancellationToken)
@@ -108,10 +108,10 @@ public class PostReadService
         var post = await PostDtoLoader.LoadPostAsync(_context, id, cancellationToken);
         if (post == null)
         {
-            return Result<PostDto>.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
-        return Result<PostDto>.Success(post);
+        return post;
     }
 
     public Task<Result<PostsAroundDto>> GetPostsAroundAsync(
@@ -153,7 +153,7 @@ public class PostReadService
 
         if (current == null)
         {
-            return Result<AroundPostIds>.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         var query = await ApplySearchFiltersAsync(_context.Posts.AsNoTracking(), parsedQuery, cancellationToken);
@@ -178,7 +178,7 @@ public class PostReadService
             .Take(windowSize)
             .ToListAsync(cancellationToken);
 
-        return Result<AroundPostIds>.Success(new AroundPostIds(prevIds, nextIds));
+        return new AroundPostIds(prevIds, nextIds);
     }
 
     private static IQueryable<Post> FilterBeforeInAscendingOrder(IQueryable<Post> query, SearchSortField sortField, AnchorPost current)
@@ -255,7 +255,7 @@ public class PostReadService
             .AnyAsync(p => p.Id == postId, cancellationToken);
         if (!postExists)
         {
-            return Result<PostAuditListDto>.Failure(OperationError.NotFound, "Post not found");
+            return Error.NotFound("Post not found");
         }
 
         var normalizedTake = Math.Clamp(take, 1, 200);
@@ -290,11 +290,11 @@ public class PostReadService
             items.RemoveAt(items.Count - 1);
         }
 
-        return Result<PostAuditListDto>.Success(new PostAuditListDto
+        return new PostAuditListDto
         {
             Items = items,
             HasMore = hasMore,
-        });
+        };
     }
 
     private async Task<IQueryable<Post>> ApplySearchFiltersAsync(IQueryable<Post> query, SearchQuery parsedQuery, CancellationToken cancellationToken)

@@ -186,20 +186,20 @@ public class DuplicateReadService
 
         if (entry == null)
         {
-            return Result<string>.Failure(OperationError.NotFound, "Excluded file not found.");
+            return Error.NotFound("Excluded file not found.");
         }
 
         if (!SafeSubpathResolver.TryResolve(entry.LibraryPath, entry.RelativePath, out var fullPath))
         {
-            return Result<string>.Failure(OperationError.InvalidInput, "Invalid file path.");
+            return Error.InvalidInput("Invalid file path.");
         }
 
         if (!File.Exists(fullPath))
         {
-            return Result<string>.Failure(OperationError.NotFound, "File not found on disk.");
+            return Error.NotFound("File not found on disk.");
         }
 
-        return Result<string>.Success(fullPath);
+        return fullPath;
     }
 
 }

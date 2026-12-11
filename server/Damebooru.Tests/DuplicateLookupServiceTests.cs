@@ -24,17 +24,15 @@ public class DuplicateLookupServiceTests
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
-        var result = await service.LookupAsync(
+        var result = ResultAssert.Success(await service.LookupAsync(
             () => new MemoryStream([1, 2, 3], writable: false),
             "upload.png",
-            "image/png");
+            "image/png"));
 
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Single(result.Value!.ExactMatches);
-        Assert.Single(result.Value.PerceptualMatches);
-        Assert.DoesNotContain(result.Value.PerceptualMatches, match => match.ContentHash == "exact-hash");
-        Assert.All(result.Value.ExactMatches, match => Assert.Null(match.SimilarityPercent));
+        Assert.Single(result.ExactMatches);
+        Assert.Single(result.PerceptualMatches);
+        Assert.DoesNotContain(result.PerceptualMatches, match => match.ContentHash == "exact-hash");
+        Assert.All(result.ExactMatches, match => Assert.Null(match.SimilarityPercent));
     }
 
     [Fact]
@@ -50,16 +48,14 @@ public class DuplicateLookupServiceTests
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
-        var result = await service.LookupAsync(
+        var result = ResultAssert.Success(await service.LookupAsync(
             () => new MemoryStream([9, 9, 9], writable: false),
             "clip.mp4",
-            "video/mp4");
+            "video/mp4"));
 
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Equal("Perceptual matching is only available for image uploads.", result.Value!.PerceptualUnavailableReason);
-        Assert.False(result.Value.PerceptualHashComputed);
-        Assert.Empty(result.Value.PerceptualMatches);
+        Assert.Equal("Perceptual matching is only available for image uploads.", result.PerceptualUnavailableReason);
+        Assert.False(result.PerceptualHashComputed);
+        Assert.Empty(result.PerceptualMatches);
     }
 
     [Fact]
@@ -75,15 +71,13 @@ public class DuplicateLookupServiceTests
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
-        var result = await service.LookupAsync(
+        var result = ResultAssert.Success(await service.LookupAsync(
             () => new MemoryStream([4, 5, 6], writable: false),
             "upload.png",
-            "image/png");
+            "image/png"));
 
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Equal("No stored perceptual hashes are available. Run the Compute Similarity job first.", result.Value!.PerceptualUnavailableReason);
-        Assert.Empty(result.Value.PerceptualMatches);
+        Assert.Equal("No stored perceptual hashes are available. Run the Compute Similarity job first.", result.PerceptualUnavailableReason);
+        Assert.Empty(result.PerceptualMatches);
     }
 
     private static async Task<DamebooruDbContext> CreateContextAsync()
