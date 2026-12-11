@@ -424,6 +424,17 @@ export class DamebooruService {
     return this.http.put<AutoTagDiscoverySettings>(`${this.baseUrl}/settings/auto-tagging`, settings);
   }
 
+  previewSauceNaoPrivacyImage(file: File): Observable<Blob> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return this.http.post(
+      `${this.baseUrl}/settings/auto-tagging/saucenao-privacy-preview`,
+      formData,
+      { responseType: 'blob' },
+    );
+  }
+
   getAiTaggingSettings(): Observable<AiTaggingSettings> {
     return this.http.get<AiTaggingSettings>(`${this.baseUrl}/settings/ai-tagging`);
   }

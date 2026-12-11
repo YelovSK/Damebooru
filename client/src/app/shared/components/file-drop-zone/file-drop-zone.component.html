@@ -1,0 +1,13 @@
+<label
+  class="flex cursor-pointer flex-col gap-4 rounded-xl border border-dashed p-4 transition-colors sm:flex-row sm:items-center"
+  [class.border-accent]="dropActive()"
+  [class.bg-accent/5]="dropActive()"
+  [class.border-line-strong]="!dropActive()"
+  [class.bg-surface]="!dropActive()"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  <input type="file" class="hidden" [attr.accept]="accept()" (change)="onFileInputChange($event)">
+  <ng-content />
+</label>

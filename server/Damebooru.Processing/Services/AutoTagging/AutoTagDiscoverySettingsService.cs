@@ -2,6 +2,8 @@ using Damebooru.Core.DTOs;
 using Damebooru.Core.Entities;
 using Damebooru.Core.Results;
 using Damebooru.Data;
+using Damebooru.Processing.Infrastructure.External.SauceNao;
+using Damebooru.Processing.Infrastructure.External.Shared;
 using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Processing.Services.AutoTagging;
@@ -40,6 +42,24 @@ public sealed class AutoTagDiscoverySettingsService
     {
         var settings = await GetAsync(cancellationToken);
         return GetEnabledDiscoveryProviders(settings);
+    }
+
+    public async Task<Result<byte[]>> PrepareSauceNaoPrivacyPreviewAsync(
+        Stream fileStream,
+        string fileName,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var prepared = await SauceNaoPrivacyImagePreparer.PrepareAsync(fileStream, fileName, cancellationToken);
+            using var copy = new MemoryStream();
+            await prepared.Stream.CopyToAsync(copy, cancellationToken);
+            return Result<byte[]>.Success(copy.ToArray());
+        }
+        catch (ImageUploadPreparationException ex)
+        {
+            return Result<byte[]>.Failure(OperationError.InvalidInput, ex.Message);
+        }
     }
 
     public static AutoTagProvider[] GetEnabledDiscoveryProviders(AutoTagDiscoverySettingsDto settings)

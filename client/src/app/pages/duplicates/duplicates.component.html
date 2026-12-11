@@ -195,17 +195,7 @@
                 Check whether a file already exists. Any file is matched exactly; images are also matched by similarity. You can also paste an image.
             </p>
 
-            <label
-                class="flex cursor-pointer flex-col gap-4 rounded-xl border border-dashed p-4 transition-colors sm:flex-row sm:items-center"
-                [class.border-accent]="lookupDropActive()"
-                [class.bg-accent/5]="lookupDropActive()"
-                [class.border-line-strong]="!lookupDropActive()"
-                [class.bg-surface]="!lookupDropActive()"
-                (dragover)="onLookupDragOver($event)"
-                (dragleave)="onLookupDragLeave($event)"
-                (drop)="onLookupDrop($event)">
-                <input type="file" class="hidden" (change)="onLookupFileInputChange($event)">
-
+            <app-file-drop-zone [pasteEnabled]="isLookupTabActive()" (fileSelected)="onLookupFileSelected($event)">
                 @if (lookupSelectedFile(); as file) {
                     <div class="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-sunken">
                         @if (hasLookupImagePreview()) {
@@ -226,7 +216,7 @@
                         <span class="text-accent">browse</span>
                     </div>
                 }
-            </label>
+            </app-file-drop-zone>
 
             <div class="mt-3 flex flex-wrap items-center gap-2">
                 <button appButton type="button" variant="primary" [disabled]="!lookupSelectedFile() || lookupLoading()" (click)="runLookup()">

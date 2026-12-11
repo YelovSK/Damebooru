@@ -96,6 +96,25 @@ public sealed class SauceNaoPrivacyTests
     }
 
     [Fact]
+    public async Task DiscoverySettingsService_PrivacyPreview_ReturnsPngAndRejectsInvalidInput()
+    {
+        var service = new AutoTagDiscoverySettingsService(null!);
+
+        await using var sourcePng = CreateRgbPng(width: 64, height: 64, (x, y) => ((byte)(x * 4), (byte)(y * 4), 128));
+        var success = await service.PrepareSauceNaoPrivacyPreviewAsync(sourcePng, "test.png", CancellationToken.None);
+
+        Assert.True(success.IsSuccess);
+        Assert.NotNull(success.Value);
+        Assert.True(success.Value!.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }));
+
+        await using var invalid = new MemoryStream("not an image"u8.ToArray());
+        var failure = await service.PrepareSauceNaoPrivacyPreviewAsync(invalid, "bad.txt", CancellationToken.None);
+
+        Assert.False(failure.IsSuccess);
+        Assert.Equal(Damebooru.Core.Results.OperationError.InvalidInput, failure.Error);
+    }
+
+    [Fact]
     public async Task SauceNaoClient_PrivacyMode_Uploads256PngAndUsesProvidedMinSim()
     {
         var handler = new CapturingHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)

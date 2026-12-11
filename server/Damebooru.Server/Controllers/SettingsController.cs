@@ -37,6 +37,22 @@ public sealed class SettingsController : ControllerBase
         return await _autoTagDiscoverySettingsService.UpdateAsync(dto, cancellationToken).ToHttpResult();
     }
 
+    [HttpPost("auto-tagging/saucenao-privacy-preview")]
+    public async Task<IActionResult> PreviewSauceNaoPrivacyImage(
+        [FromForm] IFormFile? file,
+        CancellationToken cancellationToken = default)
+    {
+        if (file == null || file.Length <= 0)
+        {
+            return BadRequest("A non-empty image file is required.");
+        }
+
+        await using var stream = file.OpenReadStream();
+        return await _autoTagDiscoverySettingsService
+            .PrepareSauceNaoPrivacyPreviewAsync(stream, file.FileName, cancellationToken)
+            .ToHttpResult(bytes => File(bytes!, "image/png"));
+    }
+
     [HttpGet("ai-tagging")]
     public async Task<ActionResult<AiTaggingSettingsDto>> GetAiTagging(CancellationToken cancellationToken = default)
     {

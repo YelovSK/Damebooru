@@ -34,6 +34,7 @@ import { PostHoverPreview } from '@shared/components/post-preview-overlay/post-h
 import { computeLookupContentHash } from './lookup-hash';
 import { type DuplicateCompareGroup, DuplicateCompareOverlayComponent, type DuplicateComparePost } from './duplicate-compare-overlay.component';
 import { PageComponent } from '@shared/components/page/page.component';
+import { FileDropZoneComponent } from '@shared/components/file-drop-zone/file-drop-zone.component';
 
 type DuplicateViewFilter = 'same-folder' | 'different-folder';
 
@@ -86,7 +87,7 @@ interface VisibleDuplicateGroup {
 @Component({
   selector: 'app-duplicates-page',
   standalone: true,
-  imports: [PageComponent, CommonModule, FormsModule, RouterLink, DisplayPathPipe, FileNamePipe, FileSizePipe, DateTimePipe, DimensionsPipe, TabsComponent, TabComponent, ButtonDirective, TooltipDirective, CdkMenuTrigger, MenuDirective, MenuItemDirective, PaginatorComponent, PostPreviewOverlayComponent, DuplicateCompareOverlayComponent],
+  imports: [PageComponent, CommonModule, FormsModule, RouterLink, DisplayPathPipe, FileNamePipe, FileSizePipe, DateTimePipe, DimensionsPipe, TabsComponent, TabComponent, ButtonDirective, TooltipDirective, CdkMenuTrigger, MenuDirective, MenuItemDirective, PaginatorComponent, PostPreviewOverlayComponent, DuplicateCompareOverlayComponent, FileDropZoneComponent],
   providers: [PostHoverPreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './duplicates.component.html',
@@ -121,7 +122,6 @@ export class DuplicatesPageComponent {
   lookupError = signal<string | null>(null);
   lookupLoading = signal(false);
   lookupLoadingText = signal('Finding Matches...');
-  lookupDropActive = signal(false);
   private lookupSubscription?: Subscription;
   private lastExternalLookupId: string | null = null;
   readonly lookupExactMatches = computed(() => this.lookupResult()?.exactMatches ?? []);
@@ -189,27 +189,7 @@ export class DuplicatesPageComponent {
     this.exactPage.set(1);
   }
 
-  onLookupFileInputChange(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-    this.setLookupFile(file);
-    input.value = '';
-  }
-
-  onLookupDragOver(event: DragEvent) {
-    event.preventDefault();
-    this.lookupDropActive.set(true);
-  }
-
-  onLookupDragLeave(event: DragEvent) {
-    event.preventDefault();
-    this.lookupDropActive.set(false);
-  }
-
-  onLookupDrop(event: DragEvent) {
-    event.preventDefault();
-    this.lookupDropActive.set(false);
-    const file = event.dataTransfer?.files?.[0] ?? null;
+  onLookupFileSelected(file: File) {
     this.setLookupFile(file);
   }
 
@@ -250,7 +230,6 @@ export class DuplicatesPageComponent {
   }
 
   clearLookup() {
-    this.lookupDropActive.set(false);
     this.setLookupFile(null);
   }
 
@@ -764,35 +743,6 @@ export class DuplicatesPageComponent {
     this.setLookupFile(data.file);
   }
 
-  @HostListener('document:paste', ['$event'])
-  onPaste(event: ClipboardEvent) {
-    if (!this.isLookupTabActive()) {
-      return;
-    }
-
-    const items = event.clipboardData?.items;
-    if (!items || items.length === 0) {
-      return;
-    }
-
-    for (const item of Array.from(items)) {
-      if (!item.type.startsWith('image/')) {
-        continue;
-      }
-
-      const blob = item.getAsFile();
-      if (!blob) {
-        continue;
-      }
-
-      event.preventDefault();
-      const extension = this.getLookupFileExtension(blob.type);
-      const file = new File([blob], `clipboard-image${extension}`, { type: blob.type });
-      this.setLookupFile(file);
-      return;
-    }
-  }
-
   private selectBestQualityVisiblePostId(posts: readonly DuplicatePost[]): number | null {
     if (posts.length === 0) {
       return null;
@@ -896,27 +846,6 @@ export class DuplicatesPageComponent {
   private isLookupImageFile(file: File): boolean {
     return file.type.startsWith('image/')
       || /\.(jpg|jpeg|png|gif|bmp|tga|webp|jxl)$/i.test(file.name);
-  }
-
-  private getLookupFileExtension(contentType: string): string {
-    switch (contentType.toLowerCase()) {
-      case 'image/jpeg':
-        return '.jpg';
-      case 'image/png':
-        return '.png';
-      case 'image/gif':
-        return '.gif';
-      case 'image/webp':
-        return '.webp';
-      case 'image/bmp':
-        return '.bmp';
-      case 'image/tga':
-        return '.tga';
-      case 'image/jxl':
-        return '.jxl';
-      default:
-        return '';
-    }
   }
 
   private createLookupRequest(file: File): Observable<DuplicateLookupResponse> {

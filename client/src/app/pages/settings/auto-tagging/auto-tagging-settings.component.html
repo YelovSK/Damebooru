@@ -19,7 +19,7 @@
       </div>
     </div>
 
-    <div class="flex items-start gap-4 pl-6">
+    <div class="flex items-start gap-4">
       <app-form-checkbox
         [ngModel]="current.sauceNaoPrivacyMode"
         (ngModelChange)="updateProvider('sauceNaoPrivacyMode', $event)"
@@ -32,6 +32,56 @@
         </p>
       </div>
     </div>
+
+    @if (current.sauceNaoEnabled && current.sauceNaoPrivacyMode) {
+      <div class="space-y-3">
+        <app-file-drop-zone accept="image/*" (fileSelected)="previewPrivacyFile($event)">
+          <div class="flex-1 text-center text-sm">
+            <span class="font-medium text-fg">Drop an image here</span>
+            <span class="text-fg-muted">, paste, or </span>
+            <span class="text-accent">browse</span>
+            <span class="text-fg-muted"> to preview what gets sent to SauceNAO.</span>
+          </div>
+        </app-file-drop-zone>
+
+        @if (privacyPreviewError()) {
+          <p class="text-sm text-danger">{{ privacyPreviewError() }}</p>
+        }
+
+        @if (privacyPreviewFile(); as file) {
+          <div class="rounded-lg border border-line bg-sunken/40 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <span class="truncate text-xs text-fg-muted" [title]="file.name">{{ file.name }}</span>
+              <button appButton type="button" variant="ghost" size="sm" (click)="clearPrivacyPreview()">Clear</button>
+            </div>
+
+            <div class="flex flex-wrap gap-4">
+              <div class="space-y-1.5">
+                <div class="h-44 w-44 overflow-hidden rounded-lg border border-line bg-sunken">
+                  @if (privacyOriginalUrl(); as originalUrl) {
+                    <img [src]="originalUrl" [alt]="file.name" class="h-full w-full object-contain">
+                  }
+                </div>
+                <p class="text-xs text-fg-muted">Original</p>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex h-44 w-44 items-center justify-center overflow-hidden rounded-lg border border-line bg-sunken">
+                  @if (privacyPreviewLoading()) {
+                    <span class="text-xs text-fg-muted">Generating...</span>
+                  } @else if (privacyResultUrl(); as resultUrl) {
+                    <img [src]="resultUrl" alt="SauceNAO privacy mode preview" class="h-full w-full object-contain">
+                  } @else {
+                    <span class="text-xs text-fg-subtle">No preview</span>
+                  }
+                </div>
+                <p class="text-xs text-fg-muted">Sent to SauceNAO (256×256 PNG)</p>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    }
   </div>
 
   <div class="border-t border-line/50"></div>
