@@ -844,6 +844,8 @@ export class PostDetailComponent {
   onMediaPointerDown(event: PointerEvent) {
     if (event.pointerType === "mouse") return;
     if (!event.isPrimary) return;
+    const post = this.post();
+    if (!post || this.getMediaType(post.contentType) === "video") return;
 
     this.swipePointerId = event.pointerId;
     this.swipeStartX = event.clientX;

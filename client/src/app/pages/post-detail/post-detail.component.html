@@ -342,6 +342,35 @@
         </section>
     </aside>
 
+    <!-- Mobile Post Navigation -->
+    @if (around(); as nav) {
+    @if (nav.prev !== null || nav.next !== null || scopePosition()) {
+    <nav class="card hidden items-center justify-between gap-2 p-2 max-[1100px]:flex" aria-label="Post navigation">
+        <button appButton type="button" variant="secondary" size="sm"
+            [disabled]="nav.prev === null" (click)="goToPrevPost()" aria-label="Previous post">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+            </svg>
+            Previous
+        </button>
+
+        @if (scopePosition(); as position) {
+        <span class="text-xs tabular-nums text-fg-muted">
+            {{ position.current }} / {{ position.total }}
+        </span>
+        }
+
+        <button appButton type="button" variant="secondary" size="sm"
+            [disabled]="nav.next === null" (click)="goToNextPost()" aria-label="Next post">
+            Next
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6" />
+            </svg>
+        </button>
+    </nav>
+    }
+    }
+
     <!-- Main Content Area -->
     <div #mediaContainer class="group/media relative flex grow touch-pan-y select-none items-center justify-center overflow-hidden rounded-xl border border-line bg-sunken min-h-[320px] h-[70vh] sm:min-h-[380px] lg:h-full lg:min-h-0"
         (pointerdown)="onMediaPointerDown($event)" (pointerup)="onMediaPointerUp($event)"
@@ -391,7 +420,7 @@
         }
 
         @if (scopePosition(); as position) {
-        <span class="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-black/40 px-2 py-1 text-xs tabular-nums text-white/80">
+        <span class="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-black/40 px-2 py-1 text-xs tabular-nums text-white/80 max-[1100px]:hidden">
             {{ position.current }} / {{ position.total }}
         </span>
         }
