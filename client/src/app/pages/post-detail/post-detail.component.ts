@@ -655,8 +655,9 @@ export class PostDetailComponent {
       .on("ArrowLeft")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        this.setNavigationKeyHeld(event.key, true);
-        this.goToPrevPost();
+        if (this.goToPrevPost()) {
+          this.setNavigationKeyHeld(event.key, true);
+        }
       });
 
     // Navigate Right
@@ -664,8 +665,9 @@ export class PostDetailComponent {
       .on("ArrowRight")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        this.setNavigationKeyHeld(event.key, true);
-        this.goToNextPost();
+        if (this.goToNextPost()) {
+          this.setNavigationKeyHeld(event.key, true);
+        }
       });
 
     fromEvent<KeyboardEvent>(this.document, "keyup")
@@ -803,11 +805,11 @@ export class PostDetailComponent {
     this.activeSidebarTabId = tabId;
   }
 
-  goToPrevPost() {
+  goToPrevPost(): boolean {
     const previousPost = this.getAdjacentPost("previous");
     if (previousPost) {
       this.navigateToPostId(previousPost.id);
-      return;
+      return true;
     }
 
     const id = this.currentPostId();
@@ -819,14 +821,17 @@ export class PostDetailComponent {
         "previous",
         true,
       );
+      return true;
     }
+
+    return false;
   }
 
-  goToNextPost() {
+  goToNextPost(): boolean {
     const nextPost = this.getAdjacentPost("next");
     if (nextPost) {
       this.navigateToPostId(nextPost.id);
-      return;
+      return true;
     }
 
     const id = this.currentPostId();
@@ -838,7 +843,10 @@ export class PostDetailComponent {
         "next",
         true,
       );
+      return true;
     }
+
+    return false;
   }
 
   onMediaPointerDown(event: PointerEvent) {
