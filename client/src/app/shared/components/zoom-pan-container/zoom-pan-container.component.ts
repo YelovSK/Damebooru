@@ -70,9 +70,11 @@ export class ZoomPanContainerComponent {
   private readonly maxZoom = 10;
   private readonly minMomentumVelocity = 0.02;
   private readonly momentumFriction = 0.004;
-  private readonly zoomAnimationDuration = 140;
-  private readonly zoomAnimationEasing = 'cubic-bezier(0.33, 1, 0.68, 1)';
-  private readonly momentumKeyframeCount = 30;
+  private readonly zoomResponse = 16;
+  private readonly resetResponse = 14;
+  private readonly scaleCompletionRatio = 0.001;
+  private readonly positionCompletionDistance = 0.25;
+  private readonly animationKeyframeCount = 30;
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
   private readonly container =
@@ -80,6 +82,7 @@ export class ZoomPanContainerComponent {
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
   private readonly panVelocity = new VelocityTracker(0.65);
   private animation: Animation | null = null;
+  private activeMotion: ZoomPanMotion | null = null;
 
   private readonly targetViewport = signal<ZoomPanViewport>({
     zoomLevel: 1,
@@ -184,31 +187,47 @@ export class ZoomPanContainerComponent {
 
     const isDefault = this.zoomLevel() === 1 && this.panX() === 0 && this.panY() === 0;
     const newZoom = isDefault ? 2 : 1;
-    this.setZoomViewport(newZoom, 0, 0);
+    this.setZoomViewport(newZoom, 0, 0, this.resetResponse);
   }
 
   resetZoom(): void {
-    this.setZoomViewport(1, 0, 0);
+    this.setZoomViewport(1, 0, 0, this.resetResponse);
   }
 
   private onWheel(event: WheelEvent): void {
     event.preventDefault();
-    const delta = event.deltaY > 0 ? -this.zoomDelta() : this.zoomDelta();
-    const baseViewport = this.targetViewport();
-    const currentZoom = baseViewport.zoomLevel;
-    const newZoom = Math.min(this.maxZoom, Math.max(this.minZoom, currentZoom + delta * currentZoom));
+    const notches = this.getWheelNotches(event);
+    if (notches === 0) return;
 
-    // Zoom toward cursor position
+    const currentZoom = this.targetViewport().zoomLevel;
+    const newZoom = this.clampZoom(currentZoom * Math.pow(1 + this.zoomDelta(), notches));
+
+    const rendered = this.getRenderedViewport();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const cursorX = event.clientX - rect.left - rect.width / 2;
     const cursorY = event.clientY - rect.top - rect.height / 2;
-    const scaleFactor = newZoom / currentZoom;
+    const scaleFactor = newZoom / rendered.zoomLevel;
 
-    const nextPanX = cursorX - scaleFactor * (cursorX - baseViewport.panX);
-    const nextPanY = cursorY - scaleFactor * (cursorY - baseViewport.panY);
+    const nextPanX = cursorX - scaleFactor * (cursorX - rendered.panX);
+    const nextPanY = cursorY - scaleFactor * (cursorY - rendered.panY);
     const clamped = this.clampPan(nextPanX, nextPanY, newZoom);
 
-    this.setZoomViewport(newZoom, clamped.x, clamped.y);
+    this.setZoomViewport(newZoom, clamped.x, clamped.y, this.zoomResponse);
+  }
+
+  private getWheelNotches(event: WheelEvent): number {
+    if (event.deltaY === 0) return 0;
+
+    let notches: number;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      notches = -event.deltaY / 3;
+    } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+      notches = -event.deltaY;
+    } else {
+      notches = -event.deltaY / 100;
+    }
+
+    return Math.max(-3, Math.min(3, notches));
   }
 
   private onMouseDown(event: MouseEvent): void {
@@ -390,13 +409,13 @@ export class ZoomPanContainerComponent {
       Math.log(peakVelocity / this.minMomentumVelocity) / this.momentumFriction;
     const { zoomLevel, panX, panY } = this.targetViewport();
     const frames = Array.from(
-      { length: this.momentumKeyframeCount + 1 },
+      { length: this.animationKeyframeCount + 1 },
       (_, i) => {
         const travel =
           (1 -
             Math.exp(
               (-this.momentumFriction * duration * i) /
-                this.momentumKeyframeCount,
+                this.animationKeyframeCount,
             )) /
           this.momentumFriction;
         const clamped = this.clampPan(
@@ -411,24 +430,62 @@ export class ZoomPanContainerComponent {
     this.setTargetViewport(frames[frames.length - 1], { frames, duration, easing: 'linear' });
   }
 
-  private setZoomViewport(zoomLevel: number, panX: number, panY: number): void {
+  private setZoomViewport(zoomLevel: number, panX: number, panY: number, response: number): void {
     const next = this.normalizeViewport({ zoomLevel, panX, panY });
-    this.setTargetViewport(
-      next,
-      this.smoothZoomEnabled()
-        ? {
-            frames: [this.getRenderedViewport(), next],
-            duration: this.zoomAnimationDuration,
-            easing: this.zoomAnimationEasing,
-          }
-        : null,
-    );
+    const motion = this.smoothZoomEnabled()
+      ? this.buildZoomMotion(this.getRenderedViewport(), next, response)
+      : null;
+    this.setTargetViewport(next, motion);
   }
 
-  private animate({ frames, duration, easing }: ZoomPanMotion): void {
+  private buildZoomMotion(
+    from: ZoomPanViewport,
+    to: ZoomPanViewport,
+    response: number,
+  ): ZoomPanMotion | null {
+    const scaleRatio = to.zoomLevel / from.zoomLevel;
+    const logScaleDelta = Math.abs(Math.log(scaleRatio));
+    const panDistance = Math.hypot(to.panX - from.panX, to.panY - from.panY);
+
+    const scaleDuration =
+      logScaleDelta > this.scaleCompletionRatio
+        ? Math.log(logScaleDelta / this.scaleCompletionRatio) / response
+        : 0;
+    const panDuration =
+      panDistance > this.positionCompletionDistance
+        ? Math.log(panDistance / this.positionCompletionDistance) / response
+        : 0;
+    const durationSec = Math.max(scaleDuration, panDuration);
+    if (durationSec <= 0) {
+      return null;
+    }
+
+    const scaleChanges = Math.abs(to.zoomLevel - from.zoomLevel) > to.zoomLevel * this.scaleCompletionRatio;
+    const frames = Array.from({ length: this.animationKeyframeCount + 1 }, (_, i) => {
+      if (i === 0) return from;
+      if (i === this.animationKeyframeCount) return to;
+
+      const t = (durationSec * i) / this.animationKeyframeCount;
+      const progress = 1 - Math.exp(-response * t);
+      const zoomLevel = from.zoomLevel * Math.pow(scaleRatio, progress);
+      const moved = scaleChanges
+        ? (zoomLevel - from.zoomLevel) / (to.zoomLevel - from.zoomLevel)
+        : progress;
+      return {
+        zoomLevel,
+        panX: from.panX + (to.panX - from.panX) * moved,
+        panY: from.panY + (to.panY - from.panY) * moved,
+      };
+    });
+
+    return { frames, duration: durationSec * 1000, easing: 'linear' };
+  }
+
+  private animate(motion: ZoomPanMotion): void {
     const el = this.content()?.nativeElement;
     if (!el) return;
 
+    const { frames, duration, easing } = motion;
     const animation = this.zone.runOutsideAngular(() =>
       el.animate(
         frames.map((frame) => ({ transform: this.toTransform(frame) })),
@@ -438,14 +495,17 @@ export class ZoomPanContainerComponent {
     animation.onfinish = () => {
       if (this.animation === animation) {
         this.animation = null;
+        this.activeMotion = null;
       }
     };
     this.animation = animation;
+    this.activeMotion = motion;
   }
 
   private cancelAnimation(): void {
     this.animation?.cancel();
     this.animation = null;
+    this.activeMotion = null;
   }
 
   // The inline style already holds the animation's end state, so stopping mid-flight
@@ -459,13 +519,30 @@ export class ZoomPanContainerComponent {
   }
 
   private getRenderedViewport(): ZoomPanViewport {
-    const el = this.content()?.nativeElement;
-    if (!this.animation || !el) {
+    if (!this.animation || !this.activeMotion) {
       return this.renderedViewport;
     }
 
-    const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-    return { zoomLevel: matrix.a, panX: matrix.e, panY: matrix.f };
+    const { frames, duration } = this.activeMotion;
+    if (frames.length === 0) {
+      return this.renderedViewport;
+    }
+    if (frames.length === 1) {
+      return frames[0];
+    }
+
+    const currentTime = typeof this.animation.currentTime === 'number' ? this.animation.currentTime : 0;
+    const t = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 1;
+    const scaled = t * (frames.length - 1);
+    const index = Math.min(frames.length - 2, Math.floor(scaled));
+    const frac = scaled - index;
+    const a = frames[index];
+    const b = frames[index + 1];
+    return {
+      zoomLevel: a.zoomLevel + (b.zoomLevel - a.zoomLevel) * frac,
+      panX: a.panX + (b.panX - a.panX) * frac,
+      panY: a.panY + (b.panY - a.panY) * frac,
+    };
   }
 
   private setViewport(zoomLevel: number, panX: number, panY: number): void {
