@@ -4,6 +4,7 @@ using Damebooru.Core.Paths;
 using Damebooru.Data;
 using Damebooru.Processing;
 using Damebooru.Processing.Services;
+using Damebooru.Server.Endpoints;
 using Damebooru.Server.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -22,8 +23,6 @@ var trustForwardedHeaders = damebooruConfig.Proxy.TrustForwardedHeaders;
 
 builder.Services.Configure<DamebooruConfig>(builder.Configuration.GetSection(DamebooruConfig.SectionName));
 builder.Services.PostConfigure<DamebooruConfig>(config => TrimSecretLikeValues(config));
-
-builder.Services.AddControllers();
 
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(StoragePathResolver.ResolvePath(
@@ -242,7 +241,18 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthorization();
 
-app.MapControllers();
+var api = app.MapGroup("/api");
+api.MapAdminEndpoints();
+api.MapAuthEndpoints();
+api.MapDuplicatesEndpoints();
+api.MapInboxEndpoints();
+api.MapJobsEndpoints();
+api.MapLibrariesEndpoints();
+api.MapLogsEndpoints();
+api.MapPostsEndpoints();
+api.MapSettingsEndpoints();
+api.MapStatsEndpoints();
+api.MapTagsEndpoints();
 
 app.MapGet("/", () => Results.Text("Damebooru API"));
 
