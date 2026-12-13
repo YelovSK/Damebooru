@@ -14,8 +14,6 @@ import { DestinationPickerComponent } from './destination-picker.component';
 import { InboxMediaComponent } from './inbox-media.component';
 import { InboxStore, folderKey } from './inbox.store';
 
-const PREFETCH_AHEAD = 10;
-
 @Component({
   selector: 'app-inbox-review',
   standalone: true,
@@ -72,7 +70,6 @@ export class InboxReviewComponent {
       if (found >= 0) untracked(() => this.index.set(found));
     });
 
-    // A new post starts with an empty search, and the next few get their suggestions early.
     let shownPostId: number | null = null;
     effect(() => {
       const post = this.current();
@@ -81,9 +78,6 @@ export class InboxReviewComponent {
         shownPostId = post?.id ?? null;
         if (post) this.store.selectedPostId.set(post.id);
         this.picker()?.reset();
-        const posts = this.store.posts();
-        const start = Math.max(0, Math.min(this.index(), posts.length - 1));
-        this.store.requestSuggestions(posts.slice(start, start + PREFETCH_AHEAD).map(p => p.id));
         this.picker()?.focus();
       });
     });

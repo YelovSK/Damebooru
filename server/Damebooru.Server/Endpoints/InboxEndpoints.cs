@@ -13,7 +13,7 @@ public static class InboxEndpoints
     {
         var group = api.MapGroup("/inbox");
 
-        group.MapGet("/suggestions", async ([FromQuery] int[] postIds, FolderSuggestionService suggestionService, CancellationToken ct) =>
+        group.MapPost("/suggestions", async ([FromBody] int[] postIds, FolderSuggestionService suggestionService, CancellationToken ct) =>
             Results.Ok(await suggestionService.SuggestAsync(postIds, ct)));
 
         group.MapPost("/posts/{postId:int}/predict", async (

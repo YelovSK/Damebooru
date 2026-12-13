@@ -133,8 +133,6 @@ export class InboxBulkComponent {
   readonly imagePosts = computed(() => this.view().ordered.filter(p => p.contentType.startsWith('image/')));
 
   constructor() {
-    effect(() => this.store.requestSuggestions(this.store.posts().map(p => p.id)));
-
     // When the selected post leaves the list (sorted or deleted), the post that took its place is selected.
     effect(() => {
       const ordered = this.view().ordered;

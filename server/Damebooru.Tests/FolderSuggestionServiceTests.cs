@@ -29,6 +29,19 @@ public sealed class FolderSuggestionServiceTests
     }
 
     [Fact]
+    public async Task Suggest_MatchesAncestorOnceAcrossNestedFolders()
+    {
+        await using var s = await Scenario.CreateAsync();
+        s.AddSorted("Series/one/one.png");
+        s.AddSorted("Series/two/二.png");
+        s.AddSorted("root.png");
+        var post = s.AddInbox(("series", TagCategoryKind.Copyright), ("root.png", TagCategoryKind.Artist));
+        await s.SaveAsync();
+
+        Assert.Equal("Series", Assert.Single(await s.SuggestAsync(post)).Folder);
+    }
+
+    [Fact]
     public async Task Suggest_GeneralTagsNeverPointAnywhere()
     {
         await using var s = await Scenario.CreateAsync();

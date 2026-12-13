@@ -31,25 +31,30 @@ public partial class FolderSuggestionService
 
     public async Task<List<PostFolderSuggestionsDto>> SuggestAsync(IReadOnlyCollection<int> postIds, CancellationToken cancellationToken)
     {
-        var index = await LoadIndexAsync(postIds, cancellationToken);
+        var ids = postIds.Distinct().ToList();
+        var locations = await LoadLocationsAsync(ids, cancellationToken);
+        var unsorted = ids.Where(id => !locations.ContainsKey(id)).ToList();
+        var tags = await LoadTagsAsync(unsorted, cancellationToken);
         var needsPrediction = (await _context.Posts
                 .AsNoTracking()
-                .Where(p => postIds.Contains(p.Id) && p.AiPredictionDate == null && EF.Functions.Like(p.ContentType, "image/%"))
+                .Where(p => unsorted.Contains(p.Id) && p.AiPredictionDate == null && EF.Functions.Like(p.ContentType, "image/%"))
                 .Select(p => p.Id)
                 .ToListAsync(cancellationToken))
             .ToHashSet();
 
-        return postIds
-            .Distinct()
+        var folders = tags.Count == 0 ? [] : await LoadFoldersAsync(cancellationToken);
+        var index = IndexByName(folders.SelectMany(f => f.SelfAndAncestors()).Distinct());
+
+        return ids
             .Select(postId =>
             {
-                var existing = index.FoldersOf(postId);
+                var existing = locations.GetValueOrDefault(postId) ?? [];
                 return new PostFolderSuggestionsDto
                 {
                     PostId = postId,
                     ExistingLocations = existing.Select(f => new FolderLocationDto { LibraryId = f.LibraryId, Folder = f.Path }).ToList(),
-                    NeedsPrediction = existing.Count == 0 && needsPrediction.Contains(postId),
-                    Suggestions = existing.Count == 0 ? index.Rank(postId, excludeFromLibrary: false) : [],
+                    NeedsPrediction = needsPrediction.Contains(postId),
+                    Suggestions = tags.TryGetValue(postId, out var named) ? Rank(index, named.Values) : [],
                 };
             })
             .ToList();
@@ -70,12 +75,19 @@ public partial class FolderSuggestionService
             .Take(sampleSize)
             .ToListAsync(cancellationToken);
 
-        var index = await LoadIndexAsync(postIds, cancellationToken);
+        var locations = await LoadLocationsAsync(null, cancellationToken);
+        var tags = await LoadTagsAsync(postIds, cancellationToken);
+        var postsPerSubtree = locations.Values
+            .SelectMany(paths => paths.SelectMany(f => f.SelfAndAncestors()).Distinct())
+            .CountBy(f => f)
+            .ToDictionary();
+        var index = IndexByName(postsPerSubtree.Keys);
         var evaluation = new FolderSuggestionEvaluationDto { Sampled = postIds.Count };
         foreach (var postId in postIds)
         {
-            var actual = index.FoldersOf(postId);
-            var suggested = index.Rank(postId, excludeFromLibrary: true);
+            var actual = locations.GetValueOrDefault(postId) ?? [];
+            var onlyHere = actual.SelectMany(f => f.SelfAndAncestors()).Where(f => postsPerSubtree[f] == 1).ToHashSet();
+            var suggested = tags.TryGetValue(postId, out var named) ? Rank(index, named.Values, onlyHere) : [];
             var rank = suggested.FindIndex(s => actual.Contains(new FolderKey(s.LibraryId, s.Folder)));
 
             if (suggested.Count == 0)
@@ -106,17 +118,30 @@ public partial class FolderSuggestionService
         return evaluation;
     }
 
-    private async Task<SuggestionIndex> LoadIndexAsync(IReadOnlyCollection<int> postIds, CancellationToken cancellationToken)
+    private async Task<Dictionary<int, HashSet<FolderKey>>> LoadLocationsAsync(
+        IReadOnlyCollection<int>? postIds, CancellationToken cancellationToken)
     {
-        var sortedFiles = await _context.PostFiles
+        var query = _context.PostFiles.AsNoTracking().Where(pf => pf.Library.Kind != LibraryKind.Inbox);
+        if (postIds != null)
+        {
+            query = query.Where(pf => postIds.Contains(pf.PostId));
+        }
+
+        var files = await query.Select(pf => new { pf.PostId, pf.LibraryId, pf.RelativePath }).ToListAsync(cancellationToken);
+        return files.GroupBy(f => f.PostId)
+            .ToDictionary(g => g.Key, g => g.Select(f => new FolderKey(f.LibraryId, DirectoryOf(f.RelativePath))).ToHashSet());
+    }
+
+    private Task<HashSet<FolderKey>> LoadFoldersAsync(CancellationToken cancellationToken)
+        => _context.PostFiles
             .AsNoTracking()
             .Where(pf => pf.Library.Kind != LibraryKind.Inbox)
-            .Select(pf => new { pf.PostId, pf.LibraryId, pf.RelativePath })
-            .ToListAsync(cancellationToken);
-        var foldersByPost = sortedFiles
-            .GroupBy(f => f.PostId)
-            .ToDictionary(g => g.Key, g => g.Select(f => new FolderKey(f.LibraryId, DirectoryOf(f.RelativePath))).ToHashSet());
+            .Select(pf => new FolderKey(pf.LibraryId, DirectoryOf(pf.RelativePath)))
+            .ToHashSetAsync(cancellationToken);
 
+    private async Task<Dictionary<int, Dictionary<string, NamedTag>>> LoadTagsAsync(
+        IReadOnlyCollection<int> postIds, CancellationToken cancellationToken)
+    {
         var postTags = await _context.PostTags
             .AsNoTracking()
             .Where(pt => postIds.Contains(pt.PostId) && pt.Source != PostTagSource.Folder && NamedCategories.Contains(pt.Tag.Category))
@@ -151,7 +176,7 @@ public partial class FolderSuggestionService
             Add(prediction.PostId, prediction.TagName, prediction.Category, (double)prediction.Score);
         }
 
-        return new SuggestionIndex(foldersByPost, tagsByPost);
+        return tagsByPost;
     }
 
     private static string DirectoryOf(string relativePath)
@@ -194,81 +219,50 @@ public partial class FolderSuggestionService
 
     private sealed record Match(double Score, string Reason);
 
-    private sealed class SuggestionIndex
+    private static ILookup<string, FolderKey> IndexByName(IEnumerable<FolderKey> folders)
+        => folders.Where(f => f.Path.Length > 0)
+            .ToLookup(f => NameKey(f.Path[(f.Path.LastIndexOf('/') + 1)..]));
+
+    private static List<FolderSuggestionDto> Rank(
+        ILookup<string, FolderKey> index, IEnumerable<NamedTag> tags, HashSet<FolderKey>? excluded = null)
     {
-        private readonly Dictionary<int, HashSet<FolderKey>> _foldersByPost;
-        private readonly Dictionary<int, Dictionary<string, NamedTag>> _tagsByPost;
-        private readonly Dictionary<FolderKey, int> _postsPerSubtree = [];
-        private readonly Dictionary<string, List<FolderKey>> _foldersByName = [];
-
-        public SuggestionIndex(
-            Dictionary<int, HashSet<FolderKey>> foldersByPost,
-            Dictionary<int, Dictionary<string, NamedTag>> tagsByPost)
+        var matches = new Dictionary<FolderKey, List<Match>>();
+        foreach (var tag in tags)
         {
-            _foldersByPost = foldersByPost;
-            _tagsByPost = tagsByPost;
-
-            foreach (var folder in foldersByPost.Values.SelectMany(folders => folders.SelectMany(f => f.SelfAndAncestors()).Distinct()))
+            var name = NameKey(tag.Name);
+            if (name.Length == 0)
             {
-                _postsPerSubtree[folder] = _postsPerSubtree.GetValueOrDefault(folder) + 1;
+                continue;
             }
 
-            foreach (var folder in _postsPerSubtree.Keys.Where(f => f.Path.Length > 0))
+            foreach (var folder in index[name])
             {
-                var name = NameKey(folder.Path[(folder.Path.LastIndexOf('/') + 1)..]);
-                if (name.Length > 0)
-                {
-                    (_foldersByName.TryGetValue(name, out var list) ? list : _foldersByName[name] = []).Add(folder);
-                }
-            }
-        }
-
-        public HashSet<FolderKey> FoldersOf(int postId)
-            => _foldersByPost.GetValueOrDefault(postId) ?? [];
-
-        /// <param name="excludeFromLibrary">Rank a sorted post as if it were not in the library, so folders only it lives in don't count.</param>
-        public List<FolderSuggestionDto> Rank(int postId, bool excludeFromLibrary)
-        {
-            if (!_tagsByPost.TryGetValue(postId, out var tags))
-            {
-                return [];
-            }
-
-            var excludedSubtrees = excludeFromLibrary ? FoldersOf(postId).SelectMany(f => f.SelfAndAncestors()).ToHashSet() : [];
-            int PostsUnder(FolderKey folder) => _postsPerSubtree.GetValueOrDefault(folder) - (excludedSubtrees.Contains(folder) ? 1 : 0);
-
-            var matches = new Dictionary<FolderKey, List<Match>>();
-            foreach (var tag in tags.Values)
-            {
-                if (!_foldersByName.TryGetValue(NameKey(tag.Name), out var namedFolders))
+                if (excluded?.Contains(folder) == true)
                 {
                     continue;
                 }
 
-                foreach (var folder in namedFolders.Where(f => PostsUnder(f) > 0))
-                {
-                    (matches.TryGetValue(folder, out var list) ? list : matches[folder] = []).Add(new Match(
-                        NameMatchConfidence * tag.Confidence,
-                        $"{tag.Category} tag \"{tag.Name}\" ({tag.Confidence:P0})"));
-                }
+                (matches.TryGetValue(folder, out var list) ? list : matches[folder] = []).Add(new Match(
+                    NameMatchConfidence * tag.Confidence,
+                    $"{tag.Category} tag \"{tag.Name}\" ({tag.Confidence:P0})"));
             }
-
-            var scored = matches
-                .Select(m => (Folder: m.Key, Score: m.Value.Max(x => x.Score), Matches: m.Value))
-                .ToList();
-
-            return scored
-                .Where(s => !scored.Any(other => s.Folder.IsAncestorOf(other.Folder) && other.Score >= ConfidentDescendantScore))
-                .OrderByDescending(s => s.Score)
-                .Take(MaxSuggestions)
-                .Select(s => new FolderSuggestionDto
-                {
-                    LibraryId = s.Folder.LibraryId,
-                    Folder = s.Folder.Path,
-                    Score = s.Score,
-                    Reasons = s.Matches.OrderByDescending(m => m.Score).Take(MaxReasons).Select(m => m.Reason).ToList(),
-                })
-                .ToList();
         }
+
+        var scored = matches
+            .Select(m => (Folder: m.Key, Score: m.Value.Max(x => x.Score), Matches: m.Value))
+            .ToList();
+
+        return scored
+            .Where(s => !scored.Any(other => s.Folder.IsAncestorOf(other.Folder) && other.Score >= ConfidentDescendantScore))
+            .OrderByDescending(s => s.Score)
+            .Take(MaxSuggestions)
+            .Select(s => new FolderSuggestionDto
+            {
+                LibraryId = s.Folder.LibraryId,
+                Folder = s.Folder.Path,
+                Score = s.Score,
+                Reasons = s.Matches.OrderByDescending(m => m.Score).Take(MaxReasons).Select(m => m.Reason).ToList(),
+            })
+            .ToList();
     }
 }

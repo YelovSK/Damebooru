@@ -19,7 +19,6 @@ import {
 } from '@models';
 
 const PAGE_SIZE = 500;
-const SUGGESTION_BATCH_SIZE = 50;
 const MAX_RECENT = 10;
 
 /** Suggestions at least this sure become a post's destinations without asking. */
@@ -96,8 +95,6 @@ export class InboxStore {
   });
   readonly predictingCount = computed(() => this.predictions().size);
 
-  private readonly requestedSuggestions = new Set<number>();
-
   readonly libraryNames = computed(() => new Map(this.destinations().map(d => [d.libraryId, d.libraryName])));
   readonly showLibraryNames = computed(() => this.libraryNames().size > 1);
 
@@ -109,6 +106,7 @@ export class InboxStore {
         next: result => {
           this.posts.set(result.items);
           this.totalCount.set(result.totalCount);
+          if (result.items.length) this.loadSuggestions(result.items.map(p => p.id));
         },
         error: err => this.toast.error(errorMessage('Failed to load inbox', err)),
       });
@@ -121,22 +119,13 @@ export class InboxStore {
       });
   }
 
-  /** Fetches suggestions for posts that don't have them yet. */
-  requestSuggestions(postIds: number[]): void {
-    const missing = postIds.filter(id => !this.requestedSuggestions.has(id));
-    for (let start = 0; start < missing.length; start += SUGGESTION_BATCH_SIZE) {
-      const batch = missing.slice(start, start + SUGGESTION_BATCH_SIZE);
-      batch.forEach(id => this.requestedSuggestions.add(id));
-      this.damebooru.getFolderSuggestions(batch)
-        .pipe(
-          catchError(() => {
-            batch.forEach(id => this.requestedSuggestions.delete(id));
-            return of([]);
-          }),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe(results => this.applySuggestions(results));
-    }
+  private loadSuggestions(postIds: number[]): void {
+    this.damebooru.getFolderSuggestions(postIds)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: results => this.applySuggestions(results),
+        error: err => this.toast.error(errorMessage('Failed to load folder suggestions', err)),
+      });
   }
 
   /** Queues posts for the AI tagger, tagged before or not. */

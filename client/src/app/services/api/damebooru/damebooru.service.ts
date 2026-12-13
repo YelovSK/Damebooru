@@ -265,12 +265,7 @@ export class DamebooruService {
   }
 
   getFolderSuggestions(postIds: number[]): Observable<PostFolderSuggestions[]> {
-    let params = new HttpParams();
-    for (const postId of postIds) {
-      params = params.append("postIds", String(postId));
-    }
-
-    return this.http.get<PostFolderSuggestions[]>(`${this.baseUrl}/inbox/suggestions`, { params });
+    return this.http.post<PostFolderSuggestions[]>(`${this.baseUrl}/inbox/suggestions`, postIds);
   }
 
   predictInboxPost(postId: number): Observable<PostFolderSuggestions> {
