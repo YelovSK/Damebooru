@@ -5,9 +5,6 @@ using Damebooru.Data;
 using Damebooru.Processing.Extensions;
 using Damebooru.Processing.Pipeline;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using System.Diagnostics;
 
 namespace Damebooru.Processing.Services;
 
@@ -16,31 +13,22 @@ public class PostReadService
     private const int MaxPageSize = 500;
 
     private readonly DamebooruDbContext _context;
-    private readonly ILogger<PostReadService> _logger;
 
-    public PostReadService(DamebooruDbContext context, ILogger<PostReadService>? logger = null)
+    public PostReadService(DamebooruDbContext context)
     {
         _context = context;
-        _logger = logger ?? NullLogger<PostReadService>.Instance;
     }
 
     public async Task<Result<PostListDto>> GetPostsAsync(string? tags, int offset, int limit, CancellationToken cancellationToken)
     {
-        var totalStopwatch = Stopwatch.StartNew();
         if (offset < 0) offset = 0;
         if (limit < 1) limit = 20;
         if (limit > MaxPageSize) limit = MaxPageSize;
 
-        var filterStopwatch = Stopwatch.StartNew();
         var parsedQuery = QueryParser.Parse(tags ?? string.Empty);
         var query = await ApplySearchFiltersAsync(_context.Posts.AsNoTracking(), parsedQuery, cancellationToken);
-        filterStopwatch.Stop();
-
-        var countStopwatch = Stopwatch.StartNew();
         var totalCount = await query.CountAsync(cancellationToken);
-        countStopwatch.Stop();
 
-        var itemsStopwatch = Stopwatch.StartNew();
         var items = await query
             .ApplySorting(parsedQuery)
             .Skip(offset)
@@ -76,23 +64,6 @@ public class PostReadService
             item.LibraryId = displayFile?.LibraryId ?? 0;
             item.RelativePath = displayFile?.RelativePath ?? string.Empty;
         }
-
-        itemsStopwatch.Stop();
-        totalStopwatch.Stop();
-
-        _logger.LogInformation(
-            "Posts list query completed in {ElapsedMs} ms: offset {Offset}, limit {Limit}, returned {ReturnedCount}, total {TotalCount}, filter {FilterMs} ms, count {CountMs} ms, items {ItemsMs} ms, query length {QueryLength}, sort {SortField} {SortDirection}",
-            totalStopwatch.ElapsedMilliseconds,
-            offset,
-            limit,
-            items.Count,
-            totalCount,
-            filterStopwatch.ElapsedMilliseconds,
-            countStopwatch.ElapsedMilliseconds,
-            itemsStopwatch.ElapsedMilliseconds,
-            tags?.Length ?? 0,
-            parsedQuery.SortField,
-            parsedQuery.SortDirection);
 
         return new PostListDto
         {
