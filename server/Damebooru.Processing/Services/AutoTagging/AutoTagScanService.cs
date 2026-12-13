@@ -110,7 +110,6 @@ public sealed class AutoTagScanService
             post.RelativePath,
             post.ContentType,
             filePath,
-            post.ContentHash,
             md5Hash,
             discoverySettings.SauceNaoPrivacyMode);
 

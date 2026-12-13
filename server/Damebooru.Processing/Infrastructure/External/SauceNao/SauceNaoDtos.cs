@@ -27,17 +27,8 @@ internal sealed class SauceNaoHeaderDto
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
 
-    [JsonPropertyName("results_requested")]
-    public int ResultsRequested { get; set; }
-
-    [JsonPropertyName("results_returned")]
-    public int ResultsReturned { get; set; }
-
     [JsonPropertyName("short_limit")]
     public string? ShortLimit { get; set; }
-
-    [JsonPropertyName("long_limit")]
-    public string? LongLimit { get; set; }
 
     [JsonPropertyName("short_remaining")]
     public int? ShortRemaining { get; set; }
@@ -70,12 +61,6 @@ internal sealed class SauceNaoResultHeaderDto
 {
     [JsonPropertyName("similarity")]
     public string Similarity { get; set; } = string.Empty;
-
-    [JsonPropertyName("index_id")]
-    public int IndexId { get; set; }
-
-    [JsonPropertyName("index_name")]
-    public string IndexName { get; set; } = string.Empty;
 }
 
 internal sealed class SauceNaoResultDataDto
@@ -85,9 +70,6 @@ internal sealed class SauceNaoResultDataDto
 
     [JsonPropertyName("source")]
     public string? Source { get; set; }
-
-    [JsonPropertyName("author_name")]
-    public string? AuthorName { get; set; }
 
     [JsonPropertyName("author_url")]
     public string? AuthorUrl { get; set; }
@@ -100,7 +82,4 @@ internal sealed class SauceNaoResultDataDto
 
     [JsonPropertyName("pixiv_id")]
     public long? PixivId { get; set; }
-
-    [JsonPropertyName("post_id")]
-    public long? PostId { get; set; }
 }

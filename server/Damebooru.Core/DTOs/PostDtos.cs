@@ -97,10 +97,8 @@ public class UpdatePostMetadataDto
 
 public class UpdatePostTagDto
 {
-    public int? TagId { get; set; }
     public string Name { get; set; } = string.Empty;
     public PostTagSource Source { get; set; }
-    public TagCategoryKind Category { get; set; } = TagCategoryKind.General;
 }
 
 public class AutoTagPostResultDto

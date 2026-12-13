@@ -1,6 +1,4 @@
-using Damebooru.Core;
 using Damebooru.Core.Config;
-using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Data;
 using Damebooru.Processing.Services;

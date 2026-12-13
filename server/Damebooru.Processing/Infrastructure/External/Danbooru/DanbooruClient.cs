@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 using Damebooru.Core.Config;
@@ -123,14 +122,14 @@ internal sealed partial class DanbooruClient : IDanbooruClient
             .OrderByDescending(match => match.Score)
             .Select(match => new DiscoveredUrlMatch($"https://danbooru.donmai.us/posts/{match.PostId}", match.Score))
             .ToList();
-        return new ExternalDiscoveryResult(Provider, matches);
+        return new ExternalDiscoveryResult(matches);
     }
 
     private async Task<ExternalDiscoveryResult> DiscoverByMd5Async(string? md5Hash, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(md5Hash))
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         using var response = await _httpClient.GetAsync($"/posts.json?tags=md5:{Uri.EscapeDataString(md5Hash)}&limit=1", cancellationToken);
@@ -146,11 +145,11 @@ internal sealed partial class DanbooruClient : IDanbooruClient
         var post = payload.FirstOrDefault();
         if (post == null)
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         var canonicalUrl = $"https://danbooru.donmai.us/posts/{post.Id}";
-        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 100m)]);
+        return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
     private static IReadOnlyList<ExternalTagData> ParseTags(string? rawTags, TagCategoryKind category)

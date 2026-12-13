@@ -49,7 +49,7 @@ public sealed class AiTaggingServiceTests
                 new PostReadService(db),
                 new AiTaggingSettingsService(db));
 
-            var result = ResultAssert.Success(await service.ApplyAsync(post.Id));
+            ResultAssert.Success(await service.ApplyAsync(post.Id));
 
             Assert.Equal("a.png", client.TaggedFileName);
             Assert.True(await db.PostTags.AnyAsync(pt => pt.PostId == post.Id && pt.Tag.Name == "ai_tag"));

@@ -42,7 +42,7 @@ internal sealed class SauceNaoDiscoveryClient(
             .Select(group => group.OrderByDescending(match => match.Score).First())
             .ToList();
 
-        return new ExternalDiscoveryResult(Provider, matches);
+        return new ExternalDiscoveryResult(matches);
     }
 
     private static IEnumerable<string> EnumerateDiscoveredUrls(SauceNaoMatch match)

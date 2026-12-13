@@ -8,13 +8,11 @@ public static class MediaPaths
     public const string GeneratedImageGlobPattern = $"*{GeneratedImageExtension}";
     public const string GeneratedImageContentType = "image/webp";
 
-    public const string ThumbnailContentType = GeneratedImageContentType;
     public const int ThumbnailSize = 200;
     public const string ThumbnailSizeSegment = "200";
     public const string ThumbnailsStorageFallbackPath = "data/thumbnails";
     public const string ThumbnailsRequestPath = "/thumbnails";
 
-    public const string PreviewContentType = GeneratedImageContentType;
     public const int PreviewSize = 400;
     public const string PreviewsStorageFallbackPath = "data/previews";
     public const string PreviewsRequestPath = "/previews";

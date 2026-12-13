@@ -18,7 +18,7 @@ public class CleanupInvalidExclusionsJob : IScheduledJob
     private readonly IHasherService _hasher;
     private readonly string _contentRootPath;
 
-    private sealed record ExclusionCandidate(int Id, int LibraryId, string LibraryPath, string RelativePath, string ContentHash);
+    private sealed record ExclusionCandidate(int Id, string LibraryPath, string RelativePath, string ContentHash);
 
     public CleanupInvalidExclusionsJob(
         IServiceScopeFactory scopeFactory,
@@ -48,7 +48,6 @@ public class CleanupInvalidExclusionsJob : IScheduledJob
             .AsNoTracking()
             .Select(e => new ExclusionCandidate(
                 e.Id,
-                e.LibraryId,
                 e.Library.Path,
                 e.RelativePath,
                 e.ContentHash))

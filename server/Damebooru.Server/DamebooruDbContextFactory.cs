@@ -2,7 +2,6 @@ using Damebooru.Core.Config;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.Configuration;
 
 namespace Damebooru.Server;
 

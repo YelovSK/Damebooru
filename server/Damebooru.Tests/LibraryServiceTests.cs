@@ -77,7 +77,7 @@ public class LibraryServiceTests
         db.ChangeTracker.Clear();
 
         var service = new LibraryService(db, jobService: null!, scopeFactory: null!, folderTagging);
-        var result = ResultAssert.Success(await service.DeleteLibraryAsync(libA.Id));
+        ResultAssert.Success(await service.DeleteLibraryAsync(libA.Id));
 
         Assert.False(await db.Libraries.AnyAsync(l => l.Id == libA.Id));
         Assert.False(await db.Posts.AnyAsync(p => p.Id == onlyInA.Id));

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Damebooru.Core.Config;
-using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Processing.Infrastructure.External.SauceNao;
 using Microsoft.Extensions.Logging.Abstractions;

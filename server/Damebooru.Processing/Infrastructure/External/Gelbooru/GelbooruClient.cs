@@ -71,7 +71,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
     {
         if (string.IsNullOrWhiteSpace(context.Md5Hash))
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         var postResponse = await GetJsonAsync(BuildQuery(new Dictionary<string, string>
@@ -95,17 +95,17 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         using var postDocument = await JsonDocument.ParseAsync(await postResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
         if (!TryGetFirstPost(postDocument.RootElement, out var postElement))
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         var id = GetInt64(postElement, "id");
         if (!id.HasValue)
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         var canonicalUrl = $"https://gelbooru.com/index.php?page=post&s=view&id={id.Value}";
-        return new ExternalDiscoveryResult(Provider, [new DiscoveredUrlMatch(canonicalUrl, 100m)]);
+        return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
     public ExternalPostReference? TryParseReference(string url, decimal score)

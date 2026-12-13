@@ -53,7 +53,7 @@ internal sealed partial class IqdbClient(HttpClient httpClient, DamebooruConfig 
         using var response = await _httpClient.PostAsync("/", formData, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return new ExternalDiscoveryResult(Provider, []);
+            return new ExternalDiscoveryResult([]);
         }
 
         if (!response.IsSuccessStatusCode)
@@ -67,13 +67,9 @@ internal sealed partial class IqdbClient(HttpClient httpClient, DamebooruConfig 
         var html = await response.Content.ReadAsStringAsync(cancellationToken);
         var matches = ParseMatches(html)
             .Where(match => match.Similarity >= _minimumSimilarity)
+            .Select(match => new DiscoveredUrlMatch(match.Url, match.Similarity))
             .ToList();
-
-        var urls = matches
-            .Select(match => match.Url)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return new ExternalDiscoveryResult(Provider, matches.Select(match => new DiscoveredUrlMatch(match.Url, match.Similarity)).ToList());
+        return new ExternalDiscoveryResult(matches);
     }
 
     private static IReadOnlyList<IqdbMatchInfo> ParseMatches(string html)

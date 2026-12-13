@@ -1,4 +1,3 @@
-using Damebooru.Core;
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Results;

@@ -39,7 +39,7 @@ public sealed class DanbooruClientIntegrationTests(ITestOutputHelper output)
                 await File.WriteAllBytesAsync(filePath, await httpClient.GetByteArrayAsync(SampleImageUrl));
             }
 
-            var context = new PostDiscoveryContext(1, "sample.jpg", "image/jpeg", filePath, "", Md5Hash: null);
+            var context = new PostDiscoveryContext(1, "sample.jpg", "image/jpeg", filePath, Md5Hash: null);
             var result = await client.DiscoverAsync(context);
 
             foreach (var match in result.Matches)

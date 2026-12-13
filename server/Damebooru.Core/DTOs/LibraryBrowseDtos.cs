@@ -18,7 +18,6 @@ public class LibraryFolderNodeDto
     public string Path { get; set; } = string.Empty;
     public int RecursivePostCount { get; set; }
     public bool HasChildren { get; set; }
-    public List<LibraryFolderNodeDto> Children { get; set; } = [];
 }
 
 public class LibraryBrowseResponseDto

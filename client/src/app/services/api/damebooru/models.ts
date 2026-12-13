@@ -99,7 +99,6 @@ export interface LibraryFolderNode {
   path: string;
   recursivePostCount: number;
   hasChildren: boolean;
-  children: LibraryFolderNode[];
 }
 
 export interface LibraryBrowseResponse {
@@ -559,7 +558,6 @@ export interface DuplicateDetectionSettings {
 }
 
 export interface UpdatePostTagInput {
-  tagId?: number;
   name: string;
   source: PostTagSource;
 }

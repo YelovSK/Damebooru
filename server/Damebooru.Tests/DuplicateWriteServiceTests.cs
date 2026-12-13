@@ -46,7 +46,7 @@ public class DuplicateWriteServiceTests
             db.ChangeTracker.Clear();
 
             var service = new DuplicateWriteService(db, new FolderTaggingService());
-            var result = ResultAssert.Success(await service.DeleteDuplicatePostAsync(group.Id, deletePost.Id));
+            ResultAssert.Success(await service.DeleteDuplicatePostAsync(group.Id, deletePost.Id));
 
             Assert.False(File.Exists(deletePath));
             Assert.True(File.Exists(keepPath));
@@ -86,7 +86,7 @@ public class DuplicateWriteServiceTests
             db.ChangeTracker.Clear();
 
             var service = new DuplicateWriteService(db, new FolderTaggingService());
-            var result = ResultAssert.Success(await service.DeleteExactDuplicateFileAsync(postFileId));
+            ResultAssert.Success(await service.DeleteExactDuplicateFileAsync(postFileId));
 
             Assert.False(File.Exists(deletePath));
             Assert.False(await db.Posts.AnyAsync(p => p.Id == post.Id));
@@ -137,7 +137,7 @@ public class DuplicateWriteServiceTests
         db.ChangeTracker.Clear();
 
         var service = new DuplicateWriteService(db, new FolderTaggingService());
-        var result = ResultAssert.Success(await service.KeepOneAsync(group.Id, keepPost.Id));
+        ResultAssert.Success(await service.KeepOneAsync(group.Id, keepPost.Id));
 
         var kept = await db.Posts.Include(p => p.PostTags).SingleAsync(p => p.Id == keepPost.Id);
         Assert.True(kept.IsFavorite);

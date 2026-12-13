@@ -167,7 +167,7 @@ public sealed class AutoTagScanServiceTests : IDisposable
                 throw failure;
             }
 
-            return Task.FromResult(new ExternalDiscoveryResult(provider, []));
+            return Task.FromResult(new ExternalDiscoveryResult([]));
         }
     }
 

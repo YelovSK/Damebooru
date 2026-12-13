@@ -5,6 +5,5 @@ public sealed record PostDiscoveryContext(
     string RelativePath,
     string ContentType,
     string FilePath,
-    string ContentHash,
     string? Md5Hash,
     bool SauceNaoPrivacyMode = false);

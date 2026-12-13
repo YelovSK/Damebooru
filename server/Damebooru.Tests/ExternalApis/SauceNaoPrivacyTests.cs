@@ -147,8 +147,8 @@ public sealed class SauceNaoPrivacyTests
     {
         var fakeClient = new FakeSauceNaoClient(
         [
-            new SauceNaoMatch(9, "Danbooru", 63m, [], DanbooruPostId: 1001, GelbooruPostId: null, PixivPostId: null, FallbackPostId: null),
-            new SauceNaoMatch(9, "Danbooru", 59m, [], DanbooruPostId: 1002, GelbooruPostId: null, PixivPostId: null, FallbackPostId: null),
+            new SauceNaoMatch(63m, [], DanbooruPostId: 1001, GelbooruPostId: null, PixivPostId: null),
+            new SauceNaoMatch(59m, [], DanbooruPostId: 1002, GelbooruPostId: null, PixivPostId: null),
         ]);
         var config = new DamebooruConfig { ExternalApis = { SauceNao = { MinimumSimilarity = 75m } } };
         var discovery = new SauceNaoDiscoveryClient(fakeClient, config);
@@ -158,13 +158,13 @@ public sealed class SauceNaoPrivacyTests
         {
             await File.WriteAllBytesAsync(tempFile, [0x01, 0x02]);
 
-            var normalResult = await discovery.DiscoverAsync(new PostDiscoveryContext(1, "img.png", "image/png", tempFile, "hash", null, SauceNaoPrivacyMode: false));
+            var normalResult = await discovery.DiscoverAsync(new PostDiscoveryContext(1, "img.png", "image/png", tempFile, null, SauceNaoPrivacyMode: false));
             Assert.NotNull(fakeClient.LastOptions);
             Assert.False(fakeClient.LastOptions!.PrivacyMode);
             Assert.Equal(75m, fakeClient.LastOptions.MinimumSimilarity);
             Assert.Empty(normalResult.Matches);
 
-            var privacyResult = await discovery.DiscoverAsync(new PostDiscoveryContext(1, "img.png", "image/png", tempFile, "hash", null, SauceNaoPrivacyMode: true));
+            var privacyResult = await discovery.DiscoverAsync(new PostDiscoveryContext(1, "img.png", "image/png", tempFile, null, SauceNaoPrivacyMode: true));
             Assert.True(fakeClient.LastOptions!.PrivacyMode);
             Assert.Equal(60m, fakeClient.LastOptions.MinimumSimilarity);
             var match = Assert.Single(privacyResult.Matches);
@@ -258,7 +258,7 @@ public sealed class SauceNaoPrivacyTests
         {
             Calls++;
             LastContext = context;
-            return Task.FromResult(new ExternalDiscoveryResult(Provider, []));
+            return Task.FromResult(new ExternalDiscoveryResult([]));
         }
     }
 
@@ -274,7 +274,7 @@ public sealed class SauceNaoPrivacyTests
             CancellationToken cancellationToken = default)
         {
             LastOptions = options;
-            return Task.FromResult(new SauceNaoSearchResult(0, string.Empty, 10, matches.Count, null, null, null, null, matches));
+            return Task.FromResult(new SauceNaoSearchResult(0, matches));
         }
     }
 

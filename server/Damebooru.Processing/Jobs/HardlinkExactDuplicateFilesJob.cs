@@ -13,12 +13,9 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
         int PostFileId,
         int PostId,
         DateTime ImportDate,
-        int LibraryId,
         string LibraryPath,
         string RelativePath,
-        string ContentHash,
-        string? FileIdentityDevice,
-        string? FileIdentityValue);
+        string ContentHash);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<HardlinkExactDuplicateFilesJob> _logger;
@@ -58,12 +55,9 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
                 pf.Id,
                 pf.PostId,
                 pf.Post.ImportDate,
-                pf.LibraryId,
                 pf.Library.Path,
                 pf.RelativePath,
-                pf.Post.ContentHash,
-                pf.FileIdentityDevice,
-                pf.FileIdentityValue))
+                pf.Post.ContentHash))
             .ToListAsync(context.CancellationToken);
 
         var groups = files
@@ -87,7 +81,7 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
         {
             context.CancellationToken.ThrowIfCancellationRequested();
 
-            var canonical = await ResolveCanonicalCandidateAsync(group, context.CancellationToken);
+            var canonical = FindCanonicalCandidate(group);
             if (canonical == null)
             {
                 skippedFiles += group.Count;
@@ -119,26 +113,10 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
         return $"Hardlinked {hardlinkedFiles} files, skipped {skippedFiles}, failed {failedFiles}.";
     }
 
-    private async Task<FileCandidate?> ResolveCanonicalCandidateAsync(List<FileCandidate> group, CancellationToken cancellationToken)
-    {
-        foreach (var candidate in group)
-        {
-            if (!SafeSubpathResolver.TryResolve(candidate.LibraryPath, candidate.RelativePath, out var fullPath))
-            {
-                continue;
-            }
-
-            if (!File.Exists(fullPath))
-            {
-                continue;
-            }
-
-            return candidate;
-        }
-
-        await Task.CompletedTask;
-        return null;
-    }
+    private static FileCandidate? FindCanonicalCandidate(List<FileCandidate> group)
+        => group.FirstOrDefault(candidate =>
+            SafeSubpathResolver.TryResolve(candidate.LibraryPath, candidate.RelativePath, out var fullPath)
+            && File.Exists(fullPath));
 
     private async Task<HardlinkAttemptResult> TryHardlinkDuplicateAsync(
         DamebooruDbContext db,

@@ -16,12 +16,12 @@ public sealed class PostWriteServiceTagNormalizationTests
         var post = await SeedPostAsync(db);
         var service = new PostWriteService(db);
 
-        var addResult = ResultAssert.Success(await service.AddTagAsync(post.Id, "  Artist:John_Doe  "));
+        ResultAssert.Success(await service.AddTagAsync(post.Id, "  Artist:John_Doe  "));
 
         var tag = await db.Tags.SingleAsync();
         Assert.Equal("artist_john_doe", tag.Name);
 
-        var removeResult = ResultAssert.Success(await service.RemoveTagAsync(post.Id, "ARTIST:JOHN_DOE"));
+        ResultAssert.Success(await service.RemoveTagAsync(post.Id, "ARTIST:JOHN_DOE"));
 
         Assert.Empty(await db.PostTags.ToListAsync());
     }
@@ -33,7 +33,7 @@ public sealed class PostWriteServiceTagNormalizationTests
         var post = await SeedPostAsync(db);
         var service = new PostWriteService(db);
 
-        var result = ResultAssert.Success(await service.UpdateMetadataAsync(
+        ResultAssert.Success(await service.UpdateMetadataAsync(
             post.Id,
             new UpdatePostMetadataDto
             {

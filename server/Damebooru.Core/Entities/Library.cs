@@ -1,5 +1,3 @@
-using System;
-
 namespace Damebooru.Core.Entities;
 
 public class Library

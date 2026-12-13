@@ -35,12 +35,6 @@ public class StorageConfig
     public string ThumbnailPath { get; set; } = "data/thumbnails";
 
     /// <summary>
-    /// Path for temporary files during processing.
-    /// Default: ./data/temp
-    /// </summary>
-    public string TempPath { get; set; } = "data/temp";
-
-    /// <summary>
     /// Path for ASP.NET data protection keys, which encrypt the login cookie.
     /// Must be persistent, or every restart logs the user out.
     /// Default: ./data/keys
@@ -50,7 +44,6 @@ public class StorageConfig
 
 public class ScannerConfig
 {
-    public int BatchSize { get; set; } = 100;
     public int Parallelism { get; set; } = 2;
     public bool EnableWatcher { get; set; } = true;
     public int WatcherDebounceMs { get; set; } = 2000;

@@ -89,17 +89,7 @@ internal sealed class SauceNaoClient(
                     rateObservation.BlockedUntilUtc);
             }
 
-            return new SauceNaoSearchResult(
-                payload.Header.Status,
-                payload.Header.Message,
-                payload.Header.ResultsRequested,
-                payload.Header.ResultsReturned,
-                ParseDecimal(payload.Header.ShortLimit),
-                payload.Header.ShortRemaining,
-                ParseDecimal(payload.Header.LongLimit),
-                payload.Header.LongRemaining,
-                payload.Results.Select(MapMatch).ToList()
-            );
+            return new SauceNaoSearchResult(payload.Header.Status, payload.Results.Select(MapMatch).ToList());
         }
 
         if (payload.Header.IsShortLimitExceeded)
@@ -199,14 +189,11 @@ internal sealed class SauceNaoClient(
             string.Join(' ', result.Data.ExternalUrls ?? []));
 
         return new SauceNaoMatch(
-            result.Header.IndexId,
-            result.Header.IndexName,
             ParseDecimal(result.Header.Similarity) ?? 0m,
             urls,
             result.Data.DanbooruId,
             result.Data.GelbooruId,
-            result.Data.PixivId,
-            result.Data.PostId);
+            result.Data.PixivId);
     }
 
     private static decimal? ParseDecimal(string? raw)

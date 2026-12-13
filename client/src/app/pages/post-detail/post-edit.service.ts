@@ -187,7 +187,6 @@ export class PostEditService {
     if (!this.areSetsEqual(originalTags, currentTags)) {
       payload.tagsWithSources = state.tags
         .flatMap(t => this.normalizeSources(t.sources).map(source => ({
-          tagId: t.tagId,
           name: this.normalizeTagName(t.name),
           source,
         })))

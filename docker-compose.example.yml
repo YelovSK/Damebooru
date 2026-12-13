@@ -7,7 +7,6 @@ services:
       TZ: "${TZ:-UTC}"
       Damebooru__Storage__DatabasePath: /app/data/damebooru.db
       Damebooru__Storage__ThumbnailPath: /app/data/thumbnails
-      Damebooru__Storage__TempPath: /app/data/temp
       Damebooru__Auth__Enabled: "${AUTH_ENABLED:-true}"
       Damebooru__Auth__Username: "${AUTH_USERNAME:-admin}"
       Damebooru__Proxy__TrustForwardedHeaders: "${TRUST_FORWARDED_HEADERS:-false}"

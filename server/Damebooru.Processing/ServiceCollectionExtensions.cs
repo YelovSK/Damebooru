@@ -58,13 +58,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<LibraryWatchTrackedStateReader>();
         services.AddSingleton<LibraryWatchSessionFactory>();
         services.AddSingleton<IFileIdentityResolver, PlatformFileIdentityResolver>();
-        services.AddHttpClient<IAiTaggingClient, AiTaggingClient>((sp, client) => ConfigureExternalClient(client, config.AiTagging));
+        services.AddHttpClient<IAiTaggingClient, AiTaggingClient>((_, client) => ConfigureExternalClient(client, config.AiTagging));
         services.AddSingleton<SauceNaoRateCoordinator>();
-        services.AddHttpClient<ISauceNaoClient, SauceNaoClient>((sp, client) => ConfigureExternalClient(client, config.ExternalApis.SauceNao));
+        services.AddHttpClient<ISauceNaoClient, SauceNaoClient>((_, client) => ConfigureExternalClient(client, config.ExternalApis.SauceNao));
         services.AddScoped<IExternalPostDiscoveryClient, SauceNaoDiscoveryClient>();
-        services.AddHttpClient<IExternalPostDiscoveryClient, IqdbClient>((sp, client) => ConfigureExternalClient(client, config.ExternalApis.Iqdb));
-        services.AddHttpClient<IDanbooruClient, DanbooruClient>((sp, client) => ConfigureExternalClient(client, config.ExternalApis.Danbooru));
-        services.AddHttpClient<IGelbooruClient, GelbooruClient>((sp, client) => ConfigureExternalClient(client, config.ExternalApis.Gelbooru));
+        services.AddHttpClient<IExternalPostDiscoveryClient, IqdbClient>((_, client) => ConfigureExternalClient(client, config.ExternalApis.Iqdb));
+        services.AddHttpClient<IDanbooruClient, DanbooruClient>((_, client) => ConfigureExternalClient(client, config.ExternalApis.Danbooru));
+        services.AddHttpClient<IGelbooruClient, GelbooruClient>((_, client) => ConfigureExternalClient(client, config.ExternalApis.Gelbooru));
         services.AddScoped<IExternalPostMetadataClient>(sp => (IExternalPostMetadataClient)sp.GetRequiredService<IDanbooruClient>());
         services.AddScoped<IExternalPostMetadataClient>(sp => (IExternalPostMetadataClient)sp.GetRequiredService<IGelbooruClient>());
         services.AddScoped<IExternalPostDiscoveryClient>(sp => (IExternalPostDiscoveryClient)sp.GetRequiredService<IDanbooruClient>());

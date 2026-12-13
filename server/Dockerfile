@@ -22,7 +22,7 @@ RUN apt-get update \
 # Distro FFmpeg lags behind
 COPY --from=mwader/static-ffmpeg:9.0.2 /ffmpeg /ffprobe /usr/local/bin/
 
-RUN mkdir -p /app/data/previews /app/data/thumbnails /app/data/temp
+RUN mkdir -p /app/data/previews /app/data/thumbnails
 
 COPY --from=build /app/publish ./
 
@@ -30,7 +30,6 @@ ENV ASPNETCORE_HTTP_PORTS=6666
 ENV Damebooru__Storage__DatabasePath=/app/data/damebooru.db
 ENV Damebooru__Storage__ThumbnailPath=/app/data/thumbnails
 ENV Damebooru__Storage__PreviewPath=/app/data/previews
-ENV Damebooru__Storage__TempPath=/app/data/temp
 ENV Damebooru__Storage__DataProtectionKeysPath=/app/data/keys
 
 EXPOSE 6666

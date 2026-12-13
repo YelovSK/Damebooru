@@ -44,8 +44,6 @@ public static class SupportedMedia
 
     public static bool IsImage(string extension) => ImageExtensions.Contains(extension);
 
-    public static bool IsVideo(string extension) => VideoExtensions.Contains(extension);
-
     public static bool IsSupported(string extension) => AllExtensions.Contains(extension);
 
     public static string GetMimeType(string extension)

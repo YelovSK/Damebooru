@@ -35,7 +35,6 @@ Examples:
 | --- | --- | --- | --- |
 | `Damebooru:Storage:DatabasePath` | `Damebooru__Storage__DatabasePath` | `data/damebooru.db` | SQLite database path |
 | `Damebooru:Storage:ThumbnailPath` | `Damebooru__Storage__ThumbnailPath` | `data/thumbnails` | Thumbnail storage root |
-| `Damebooru:Storage:TempPath` | `Damebooru__Storage__TempPath` | `data/temp` | Temporary processing files |
 | `Damebooru:Storage:DataProtectionKeysPath` | `Damebooru__Storage__DataProtectionKeysPath` | `data/keys` | Login cookie encryption keys; must persist across restarts |
 
 When startup detects pending EF Core migrations, Damebooru creates a pre-migration SQLite backup under a `backups/` directory next to the configured database file. For the default Docker mount, that means `./data/server/backups/` on the host.
@@ -44,7 +43,6 @@ When startup detects pending EF Core migrations, Damebooru creates a pre-migrati
 
 | Path | Env var | Default | Notes |
 | --- | --- | --- | --- |
-| `Damebooru:Scanner:BatchSize` | `Damebooru__Scanner__BatchSize` | `100` | Scan batch size |
 | `Damebooru:Scanner:Parallelism` | `Damebooru__Scanner__Parallelism` | `2` | Parallelism for library scan work |
 | `Damebooru:Scanner:EnableWatcher` | `Damebooru__Scanner__EnableWatcher` | `true` | Enables realtime filesystem watching |
 | `Damebooru:Scanner:WatcherDebounceMs` | `Damebooru__Scanner__WatcherDebounceMs` | `2000` | Debounce window for watcher event bursts |

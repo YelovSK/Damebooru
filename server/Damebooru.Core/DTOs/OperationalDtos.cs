@@ -1,4 +1,3 @@
-using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using System.ComponentModel.DataAnnotations;
 
