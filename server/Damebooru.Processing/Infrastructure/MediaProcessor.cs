@@ -38,6 +38,7 @@ public class MediaProcessor : IMediaFileProcessor
         CropScaleMode resizeMode,
         CancellationToken cancellationToken)
     {
+        var temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             _logger.LogInformation("Generating derived image for {Path}", sourcePath);
@@ -50,18 +51,21 @@ public class MediaProcessor : IMediaFileProcessor
             var extension = Path.GetExtension(sourcePath);
             if (SupportedMedia.IsImage(extension))
             {
-                await GenerateImageFileDerivativeAsync(sourcePath, destinationPath, width, height, resizeMode, cancellationToken);
+                await GenerateImageFileDerivativeAsync(sourcePath, temporaryPath, width, height, resizeMode, cancellationToken);
             }
             else
             {
-                await GenerateVideoFileDerivativeAsync(sourcePath, destinationPath, width, height, resizeMode, cancellationToken);
+                await GenerateVideoFileDerivativeAsync(sourcePath, temporaryPath, width, height, resizeMode, cancellationToken);
             }
 
-            EnsureDerivativeCreated(destinationPath, sourcePath);
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureDerivativeCreated(temporaryPath, sourcePath);
+            File.Move(temporaryPath, destinationPath, overwrite: true);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to generate derived image for {Path}", sourcePath);
+            File.Delete(temporaryPath);
             throw;
         }
     }
@@ -121,7 +125,7 @@ public class MediaProcessor : IMediaFileProcessor
             .FromFileInput(sourcePath, true, options => options.Seek(GetVideoCaptureTime(duration)))
             .OutputToFile(destinationPath, true, options => options
                 .WithCustomArgument($"-vf \"{filter}\"")
-                .WithCustomArgument("-frames:v 1"))
+                .WithCustomArgument("-frames:v 1 -f webp"))
             .ProcessAsynchronously();
     }
 
