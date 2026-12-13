@@ -33,29 +33,7 @@ public class PostReadService
             .ApplySorting(parsedQuery)
             .Skip(offset)
             .Take(limit)
-            .Select(p => new PostDto
-            {
-                Id = p.Id,
-                ContentHash = p.ContentHash,
-                SizeBytes = p.SizeBytes,
-                Width = p.Width,
-                Height = p.Height,
-                ContentType = p.ContentType,
-                ImportDate = p.ImportDate,
-                FileModifiedDate = p.FileModifiedDate,
-                IsFavorite = p.IsFavorite,
-                Sources = new List<string>(),
-                PostFiles = p.PostFiles
-                    .OrderBy(pf => pf.Id)
-                    .Select(pf => new PostFileDto
-                    {
-                        LibraryId = pf.LibraryId,
-                        RelativePath = pf.RelativePath,
-                        FileModifiedDate = pf.FileModifiedDate,
-                    })
-                    .ToList(),
-                Tags = new List<TagDto>(),
-            })
+            .SelectListItems()
             .ToListAsync(cancellationToken);
 
         foreach (var item in items)

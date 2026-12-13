@@ -1,3 +1,4 @@
+using Damebooru.Core.DTOs;
 using Damebooru.Core.Entities;
 using Damebooru.Data;
 using Damebooru.Processing.Pipeline;
@@ -7,6 +8,30 @@ namespace Damebooru.Processing.Extensions;
 
 public static class PostQueryExtensions
 {
+    public static IQueryable<PostDto> SelectListItems(this IQueryable<Post> query)
+        => query
+            .Select(p => new PostDto
+            {
+                Id = p.Id,
+                ContentHash = p.ContentHash,
+                SizeBytes = p.SizeBytes,
+                Width = p.Width,
+                Height = p.Height,
+                ContentType = p.ContentType,
+                ImportDate = p.ImportDate,
+                FileModifiedDate = p.FileModifiedDate,
+                IsFavorite = p.IsFavorite,
+                PostFiles = p.PostFiles
+                    .OrderBy(pf => pf.Id)
+                    .Select(pf => new PostFileDto
+                    {
+                        LibraryId = pf.LibraryId,
+                        RelativePath = pf.RelativePath,
+                        FileModifiedDate = pf.FileModifiedDate,
+                    })
+                    .ToList(),
+            });
+
     public static async Task<IQueryable<Post>> WhereSortedAsync(
         this IQueryable<Post> query,
         DamebooruDbContext context,

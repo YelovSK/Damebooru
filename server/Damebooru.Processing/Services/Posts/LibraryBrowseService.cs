@@ -66,36 +66,14 @@ public class LibraryBrowseService
             .ThenByDescending(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new PostDto
-            {
-                Id = p.Id,
-                LibraryId = libraryId,
-                LibraryName = library.Name,
-                ContentHash = p.ContentHash,
-                SizeBytes = p.SizeBytes,
-                Width = p.Width,
-                Height = p.Height,
-                ContentType = p.ContentType,
-                ImportDate = p.ImportDate,
-                FileModifiedDate = p.FileModifiedDate,
-                IsFavorite = p.IsFavorite,
-                PostFiles = p.PostFiles
-                    .OrderBy(pf => pf.Id)
-                    .Select(pf => new PostFileDto
-                    {
-                        LibraryId = pf.LibraryId,
-                        RelativePath = pf.RelativePath,
-                        FileModifiedDate = pf.FileModifiedDate,
-                    })
-                    .ToList(),
-                Sources = new List<string>(),
-                Tags = new List<TagDto>(),
-            })
+            .SelectListItems()
             .ToListAsync(cancellationToken);
 
         foreach (var post in posts)
         {
             // Show the copy that lives in the browsed library.
+            post.LibraryId = libraryId;
+            post.LibraryName = library.Name;
             post.RelativePath = post.PostFiles.FirstOrDefault(pf => pf.LibraryId == libraryId)?.RelativePath ?? string.Empty;
         }
 
