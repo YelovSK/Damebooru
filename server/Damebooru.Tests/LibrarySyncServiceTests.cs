@@ -56,6 +56,32 @@ public sealed class LibrarySyncServiceTests
         Assert.Equal(1, await h.CountPostsAsync());
     }
 
+    [Theory]
+    [InlineData(false, LibraryKind.Library)]
+    [InlineData(true, LibraryKind.Library)]
+    [InlineData(false, LibraryKind.Inbox)]
+    public async Task Scan_LastFileLeavesLibrary_ReconcilesPreviousOwner(bool edit, LibraryKind otherKind)
+    {
+        await using var h = await SyncHarness.CreateAsync();
+        h.WriteFile("old/a.png", "original");
+        await h.ScanAsync();
+        var postId = Assert.Single(await h.GetFilesAsync()).PostId;
+        await h.AddCopyAsync(postId, "other/b.png", otherKind);
+
+        if (edit)
+        {
+            h.WriteFile("old/a.png", "replacement");
+        }
+        else
+        {
+            h.DeleteFile("old/a.png");
+        }
+        await h.ScanAsync();
+
+        Assert.Contains(await h.GetFilesAsync(), f => f.PostId == postId && f.RelativePath == "other/b.png");
+        Assert.Equal(otherKind == LibraryKind.Inbox ? [] : h.FolderTagsFor("other/b.png"), await h.GetFolderTagsAsync(postId));
+    }
+
     [Fact]
     public async Task Scan_DetectsMove_AndKeepsPost()
     {
@@ -440,6 +466,18 @@ public sealed class LibrarySyncServiceTests
                 .Select(pt => pt.Tag.Name)
                 .OrderBy(name => name)
                 .ToListAsync());
+
+        public Task AddCopyAsync(int postId, string path, LibraryKind kind)
+            => QueryAsync(db =>
+            {
+                db.PostFiles.Add(new PostFile
+                {
+                    PostId = postId,
+                    Library = new Library { Name = "Other", Path = Path.Combine(_root, "other"), Kind = kind },
+                    RelativePath = path,
+                });
+                return db.SaveChangesAsync();
+            });
 
         public Task SetDimensionsAsync(string relativePath, int width, int height)
             => QueryAsync(db => db.Posts

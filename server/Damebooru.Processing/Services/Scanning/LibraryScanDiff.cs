@@ -13,7 +13,7 @@ internal sealed record LibraryScanChanges(
     List<TrackedFileChange> Updates,
     List<TrackedFileChange> Moves,
     List<FileSnapshot> NewFiles,
-    List<int> OrphanPostFileIds);
+    List<(int PostFileId, int PostId)> Orphans);
 
 /// <summary>
 /// Compares a library's files on disk with its tracked post files. Files may be inspected concurrently.
@@ -23,6 +23,7 @@ internal sealed class LibraryScanDiff
 {
     private sealed record TrackedFile(
         int PostFileId,
+        int PostId,
         string RelativePath,
         string Hash,
         long SizeBytes,
@@ -79,6 +80,7 @@ internal sealed class LibraryScanDiff
             .Select(pf => new
             {
                 pf.Id,
+                pf.PostId,
                 pf.RelativePath,
                 pf.Post.ContentHash,
                 pf.Post.SizeBytes,
@@ -89,6 +91,7 @@ internal sealed class LibraryScanDiff
             .ToListAsync(cancellationToken))
             .Select(pf => new TrackedFile(
                 pf.Id,
+                pf.PostId,
                 pf.RelativePath,
                 pf.ContentHash,
                 pf.SizeBytes,
@@ -170,12 +173,12 @@ internal sealed class LibraryScanDiff
             moves.Add(new TrackedFileChange(source.PostFileId, source.RelativePath, candidate));
         }
 
-        var orphanPostFileIds = _trackedByPath.Values
+        var orphans = _trackedByPath.Values
             .Where(tracked => !_seenPaths.ContainsKey(tracked.RelativePath) && !movedPostFileIds.Contains(tracked.PostFileId))
-            .Select(tracked => tracked.PostFileId)
+            .Select(tracked => (tracked.PostFileId, tracked.PostId))
             .ToList();
 
-        return new LibraryScanChanges(_scanned, _updates.ToList(), moves, newFiles, orphanPostFileIds);
+        return new LibraryScanChanges(_scanned, _updates.ToList(), moves, newFiles, orphans);
     }
 
     private async Task InspectTrackedAsync(MediaSourceItem item, TrackedFile tracked, string? hash, CancellationToken cancellationToken)

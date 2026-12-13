@@ -96,19 +96,24 @@ public class LibrarySyncService : ILibrarySyncProcessor
             changes.Updates.Count,
             changes.Moves.Count,
             changes.NewFiles.Count,
-            changes.OrphanPostFileIds.Count);
+            changes.Orphans.Count);
         report.Report($"{library.Name}: Saving changes...");
 
         using (var scope = _scopeFactory.CreateScope())
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();
 
+            var previousPostIds = changes.Orphans.Select(f => f.PostId).ToHashSet();
             foreach (var change in changes.Updates.Concat(changes.Moves))
             {
                 var postFile = await dbContext.PostFiles.FindAsync([change.PostFileId], cancellationToken);
                 if (postFile != null)
                 {
-                    await PostFileWriter.ApplyAsync(dbContext, postFile, change.Snapshot, cancellationToken);
+                    var previousPostId = postFile.PostId;
+                    if (await PostFileWriter.ApplyAsync(dbContext, postFile, change.Snapshot, cancellationToken))
+                    {
+                        previousPostIds.Add(previousPostId);
+                    }
                 }
             }
 
@@ -134,10 +139,10 @@ public class LibrarySyncService : ILibrarySyncProcessor
                 dbContext.ChangeTracker.Clear();
             }
 
-            if (changes.OrphanPostFileIds.Count > 0)
+            if (changes.Orphans.Count > 0)
             {
-                report.Report($"{library.Name}: Removing {changes.OrphanPostFileIds.Count} missing files...");
-                foreach (var batch in changes.OrphanPostFileIds.Chunk(OrphanDeleteBatchSize))
+                report.Report($"{library.Name}: Removing {changes.Orphans.Count} missing files...");
+                foreach (var batch in changes.Orphans.Select(f => f.PostFileId).Chunk(OrphanDeleteBatchSize))
                 {
                     await dbContext.PostFiles
                         .Where(pf => batch.Contains(pf.Id))
@@ -150,6 +155,18 @@ public class LibrarySyncService : ILibrarySyncProcessor
             {
                 _logger.LogInformation("Deleted {Count} posts left without files", deletedPostCount);
             }
+
+            // Posts that lost their last file here are invisible to the library pass.
+            foreach (var batch in previousPostIds.Chunk(FolderTagBatchSize))
+            {
+                var survivors = await dbContext.Posts
+                    .Where(p => batch.Contains(p.Id) && !p.PostFiles.Any(f => f.LibraryId == library.Id))
+                    .Select(p => p.Id)
+                    .ToListAsync(cancellationToken);
+                await _folderTaggingService.SyncPostFolderTagsAsync(dbContext, survivors, cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                dbContext.ChangeTracker.Clear();
+            }
         }
 
         report.Report($"{library.Name}: Reconciling folder tags...");
@@ -160,7 +177,7 @@ public class LibrarySyncService : ILibrarySyncProcessor
             changes.NewFiles.Count,
             changes.Updates.Count,
             changes.Moves.Count,
-            changes.OrphanPostFileIds.Count);
+            changes.Orphans.Count);
 
         return result;
     }
