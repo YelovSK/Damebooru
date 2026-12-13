@@ -578,10 +578,7 @@ public sealed class LibrarySyncServiceTests
 
     private sealed class StubMediaFileProcessor : IMediaFileProcessor
     {
-        public Task GeneratePreviewAsync(string sourcePath, string destinationPath, int maxSize, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public Task GenerateThumbnailAsync(string sourcePath, string destinationPath, int size, CancellationToken cancellationToken = default)
+        public Task GenerateImagesAsync(string sourcePath, string previewPath, string thumbnailPath, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
         public Task<MediaMetadata> GetMetadataAsync(string filePath, CancellationToken cancellationToken = default)

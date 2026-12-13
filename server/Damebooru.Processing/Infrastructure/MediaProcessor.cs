@@ -17,71 +17,58 @@ public class MediaProcessor : IMediaFileProcessor
     private static readonly TimeSpan MinVideoCaptureTime = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxVideoCaptureTime = TimeSpan.FromSeconds(10);
 
-    public Task GeneratePreviewAsync(string sourcePath, string destinationPath, int maxSize, CancellationToken cancellationToken = default)
-        => GenerateImageDerivativeAsync(sourcePath, destinationPath, maxSize, maxSize, CropScaleMode.Max, cancellationToken);
-
-    public Task GenerateThumbnailAsync(string sourcePath, string destinationPath, int size, CancellationToken cancellationToken = default)
-        => GenerateImageDerivativeAsync(sourcePath, destinationPath, size, size, CropScaleMode.Crop, cancellationToken);
-
-    private static async Task GenerateImageDerivativeAsync(
-        string sourcePath,
-        string destinationPath,
-        int width,
-        int height,
-        CropScaleMode resizeMode,
-        CancellationToken cancellationToken)
+    public async Task GenerateImagesAsync(
+        string sourcePath, string previewPath, string thumbnailPath, CancellationToken cancellationToken = default)
     {
-        var temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(previewPath))!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(thumbnailPath))!);
+
+        var suffix = $".{Guid.NewGuid():N}.tmp";
+        var preview = previewPath + suffix;
+        var thumbnail = thumbnailPath + suffix;
         try
         {
-            var destinationDirectory = Path.GetDirectoryName(destinationPath);
-            if (!string.IsNullOrWhiteSpace(destinationDirectory) && !Directory.Exists(destinationDirectory))
+            if (SupportedMedia.IsImage(Path.GetExtension(sourcePath)))
             {
-                Directory.CreateDirectory(destinationDirectory);
-            }
-
-            var extension = Path.GetExtension(sourcePath);
-            if (SupportedMedia.IsImage(extension))
-            {
-                await GenerateImageFileDerivativeAsync(sourcePath, temporaryPath, width, height, resizeMode, cancellationToken);
+                await Task.Run(() =>
+                {
+                    ResizeImage(sourcePath, preview, MediaPaths.PreviewSize, CropScaleMode.Max);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ResizeImage(sourcePath, thumbnail, MediaPaths.ThumbnailSize, CropScaleMode.Crop);
+                }, cancellationToken);
             }
             else
             {
-                await GenerateVideoFileDerivativeAsync(sourcePath, temporaryPath, width, height, resizeMode, cancellationToken);
+                await ExtractVideoFrameAsync(sourcePath, preview, thumbnail, cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            EnsureDerivativeCreated(temporaryPath, sourcePath);
-            File.Move(temporaryPath, destinationPath, overwrite: true);
+            EnsureDerivativeCreated(preview, sourcePath);
+            EnsureDerivativeCreated(thumbnail, sourcePath);
+            File.Move(preview, previewPath, overwrite: true);
+            File.Move(thumbnail, thumbnailPath, overwrite: true);
         }
         catch
         {
-            File.Delete(temporaryPath);
+            File.Delete(preview);
+            File.Delete(thumbnail);
             throw;
         }
     }
 
-    private static async Task GenerateImageFileDerivativeAsync(
-        string sourcePath,
-        string destinationPath,
-        int width,
-        int height,
-        CropScaleMode resizeMode,
-        CancellationToken cancellationToken)
+    private static void ResizeImage(string sourcePath, string destinationPath, int size, CropScaleMode resizeMode)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
         var settings = new ProcessImageSettings
         {
-            Width = width,
-            Height = height,
+            Width = size,
+            Height = size,
             ResizeMode = resizeMode,
             DecoderOptions = GetSingleFrameDecoderOptions(Path.GetExtension(sourcePath)),
         };
 
         settings.TrySetEncoderFormat(MediaPaths.GeneratedImageContentType);
-
-        await Task.Run(() => MagicImageProcessor.ProcessImage(sourcePath, destinationPath, settings), cancellationToken);
+        MagicImageProcessor.ProcessImage(sourcePath, destinationPath, settings);
     }
 
     private static IDecoderOptions? GetSingleFrameDecoderOptions(string extension)
@@ -98,25 +85,23 @@ public class MediaProcessor : IMediaFileProcessor
         };
     }
 
-    private static async Task GenerateVideoFileDerivativeAsync(
-        string sourcePath,
-        string destinationPath,
-        int width,
-        int height,
-        CropScaleMode resizeMode,
-        CancellationToken cancellationToken)
+    private static async Task ExtractVideoFrameAsync(
+        string sourcePath, string preview, string thumbnail, CancellationToken cancellationToken)
     {
         var analysis = await FFProbe.AnalyseAsync(sourcePath, null, cancellationToken);
-        var duration = analysis.Duration;
-        var filter = resizeMode == CropScaleMode.Crop
-            ? $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-            : $"scale={width}:{height}:force_original_aspect_ratio=decrease";
+        const int max = MediaPaths.PreviewSize;
+        const int size = MediaPaths.ThumbnailSize;
 
         await FFMpegArguments
-            .FromFileInput(sourcePath, true, options => options.Seek(GetVideoCaptureTime(duration)))
-            .OutputToFile(destinationPath, true, options => options
-                .WithCustomArgument($"-vf \"{filter}\"")
-                .WithCustomArgument("-frames:v 1 -f webp"))
+            .FromFileInput(sourcePath, true, options => options.Seek(GetVideoCaptureTime(analysis.Duration)))
+            .MultiOutput(outputs => outputs
+                .OutputToFile(preview, true, options => options
+                    .WithCustomArgument($"-vf scale={max}:{max}:force_original_aspect_ratio=decrease")
+                    .WithCustomArgument("-frames:v 1 -f webp"))
+                .OutputToFile(thumbnail, true, options => options
+                    .WithCustomArgument($"-vf scale={size}:{size}:force_original_aspect_ratio=increase,crop={size}:{size}")
+                    .WithCustomArgument("-frames:v 1 -f webp")))
+            .CancellableThrough(cancellationToken)
             .ProcessAsynchronously();
     }
 

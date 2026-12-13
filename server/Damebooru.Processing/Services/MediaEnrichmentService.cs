@@ -27,11 +27,8 @@ public class MediaEnrichmentService(
         return hashes;
     }
 
-    public async Task GenerateImagesAsync(PostEnrichmentTarget target, CancellationToken cancellationToken)
-    {
-        await mediaFileProcessor.GeneratePreviewAsync(target.FullPath, GetPreviewPath(target), MediaPaths.PreviewSize, cancellationToken);
-        await mediaFileProcessor.GenerateThumbnailAsync(target.FullPath, GetThumbnailPath(target), MediaPaths.ThumbnailSize, cancellationToken);
-    }
+    public Task GenerateImagesAsync(PostEnrichmentTarget target, CancellationToken cancellationToken)
+        => mediaFileProcessor.GenerateImagesAsync(target.FullPath, GetPreviewPath(target), GetThumbnailPath(target), cancellationToken);
 
     public async Task<MediaMetadata> ExtractMetadataAsync(PostEnrichmentTarget target, CancellationToken cancellationToken)
     {
