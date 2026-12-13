@@ -50,33 +50,19 @@ public sealed class PostAutoTaggingService
             .Include(s => s.Tags)
             .FirstOrDefaultAsync(s => s.PostId == postId, cancellationToken);
 
-        if (scan == null)
-        {
-            return new PostAutoTagStatusDto
-            {
-                HasScan = false,
-                DiscoveryProviders = AutoTagDiscoveryPlan.OrderedDiscoveryProviders
-                    .Select(provider => CreateMissingProviderStatus(provider, AutoTagScanStepKind.Discovery, enabledDiscoveryProviders.Contains(provider)))
-                    .ToList(),
-                MetadataProviders = AutoTagDiscoveryPlan.MetadataProviders
-                    .Select(provider => CreateMissingProviderStatus(provider, AutoTagScanStepKind.Metadata, isEnabled: true))
-                    .ToList()
-            };
-        }
-
         return new PostAutoTagStatusDto
         {
-            HasScan = true,
-            ScanStatus = scan.Status,
-            LastStartedAtUtc = scan.LastStartedAtUtc,
-            LastCompletedAtUtc = scan.LastCompletedAtUtc,
+            HasScan = scan != null,
+            ScanStatus = scan?.Status,
+            LastStartedAtUtc = scan?.LastStartedAtUtc,
+            LastCompletedAtUtc = scan?.LastCompletedAtUtc,
             DiscoveryProviders = AutoTagDiscoveryPlan.OrderedDiscoveryProviders
                 .Select(provider => CreateProviderStatus(scan, provider, AutoTagScanStepKind.Discovery, enabledDiscoveryProviders.Contains(provider)))
                 .ToList(),
             MetadataProviders = AutoTagDiscoveryPlan.MetadataProviders
                 .Select(provider => CreateProviderStatus(scan, provider, AutoTagScanStepKind.Metadata, isEnabled: true))
                 .ToList(),
-            Candidates = scan.Candidates
+            Candidates = scan?.Candidates
                 .OrderByDescending(candidate => candidate.Similarity)
                 .Select(candidate => new PostAutoTagCandidateDto
                 {
@@ -86,7 +72,7 @@ public sealed class PostAutoTaggingService
                     Similarity = candidate.Similarity,
                     CanonicalUrl = candidate.CanonicalUrl
                 })
-                .ToList()
+                .ToList() ?? []
         };
     }
 
@@ -129,17 +115,9 @@ public sealed class PostAutoTaggingService
         };
     }
 
-    private static PostAutoTagProviderStatusDto CreateMissingProviderStatus(AutoTagProvider provider, AutoTagScanStepKind kind, bool isEnabled)
-        => new()
-        {
-            Provider = provider,
-            Kind = kind,
-            IsEnabled = isEnabled
-        };
-
-    private static PostAutoTagProviderStatusDto CreateProviderStatus(PostAutoTagScan scan, AutoTagProvider provider, AutoTagScanStepKind kind, bool isEnabled)
+    private static PostAutoTagProviderStatusDto CreateProviderStatus(PostAutoTagScan? scan, AutoTagProvider provider, AutoTagScanStepKind kind, bool isEnabled)
     {
-        var step = scan.Steps.FirstOrDefault(s => s.Provider == provider && s.Kind == kind);
+        var step = scan?.Steps.FirstOrDefault(s => s.Provider == provider && s.Kind == kind);
         return new PostAutoTagProviderStatusDto
         {
             Provider = provider,
@@ -151,8 +129,8 @@ public sealed class PostAutoTaggingService
             NextRetryAtUtc = step?.NextRetryAtUtc,
             LastError = step?.LastError,
             ExternalPostId = step?.ExternalPostId,
-            TagCount = scan.Tags.Count(tag => tag.Provider == provider),
-            SourceCount = scan.Sources.Count(source => source.Provider == provider)
+            TagCount = scan?.Tags.Count(tag => tag.Provider == provider) ?? 0,
+            SourceCount = scan?.Sources.Count(source => source.Provider == provider) ?? 0
         };
     }
 }

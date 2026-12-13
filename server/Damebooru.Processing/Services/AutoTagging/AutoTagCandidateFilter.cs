@@ -33,10 +33,8 @@ internal static class AutoTagCandidateFilter
         }
 
         var excludedPostIds = new HashSet<int>();
-        const int batchSize = 500;
-        for (var i = 0; i < candidatePostIds.Count; i += batchSize)
+        foreach (var batchIds in candidatePostIds.Chunk(500))
         {
-            var batchIds = candidatePostIds.Skip(i).Take(batchSize).ToList();
             var candidatePaths = await db.PostFiles
                 .AsNoTracking()
                 .Where(pf => batchIds.Contains(pf.PostId) && EF.Functions.Like(pf.Post.ContentType, "image/%"))

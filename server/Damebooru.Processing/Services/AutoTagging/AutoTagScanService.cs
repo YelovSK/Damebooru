@@ -13,7 +13,7 @@ namespace Damebooru.Processing.Services.AutoTagging;
 
 public sealed class AutoTagScanService
 {
-    private sealed record PostScanTarget(int Id, int LibraryId, string RelativePath, string ContentHash, string ContentType);
+    private sealed record PostScanTarget(int Id, string LibraryPath, string RelativePath, string ContentHash, string ContentType);
 
     private readonly DamebooruDbContext _db;
     private readonly IReadOnlyDictionary<AutoTagProvider, IExternalPostDiscoveryClient> _discoveryClients;
@@ -38,20 +38,16 @@ public sealed class AutoTagScanService
         _logger = logger;
     }
 
-    public async Task<Result<AutoTagScanResult>> ScanPostAsync(int postId, CancellationToken cancellationToken = default)
-        => await ScanPostAsync(postId, forceRefresh: false, cancellationToken);
+    public Task<Result<AutoTagScanResult>> ScanPostAsync(int postId, CancellationToken cancellationToken = default)
+        => ScanPostAsync(postId, forceRefresh: false, cancellationToken);
 
     public async Task<Result<AutoTagScanResult>> ScanPostAsync(int postId, bool forceRefresh, CancellationToken cancellationToken = default)
     {
-        var post = await _db.Posts
+        var post = await _db.PostFiles
             .AsNoTracking()
-            .Where(p => p.Id == postId)
-            .Select(p => new PostScanTarget(
-                p.Id,
-                p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.LibraryId).FirstOrDefault(),
-                p.PostFiles.OrderBy(pf => pf.Id).Select(pf => pf.RelativePath).FirstOrDefault() ?? string.Empty,
-                p.ContentHash,
-                p.ContentType))
+            .Where(f => f.PostId == postId)
+            .OrderBy(f => f.Id)
+            .Select(f => new PostScanTarget(f.PostId, f.Library.Path, f.RelativePath, f.Post.ContentHash, f.Post.ContentType))
             .FirstOrDefaultAsync(cancellationToken);
         if (post == null)
         {
@@ -70,18 +66,15 @@ public sealed class AutoTagScanService
             .Include(s => s.Tags)
             .FirstOrDefaultAsync(s => s.PostId == postId, cancellationToken);
 
-        var isStaleContentReset = false;
         if (scan == null)
         {
             scan = CreateScan(postId, post.ContentHash, _minimumSauceNaoSimilarity);
             _db.PostAutoTagScans.Add(scan);
-            isStaleContentReset = true;
         }
         else if (forceRefresh || scan.ContentHash != post.ContentHash
             || scan.SauceNaoMinimumSimilarity != _minimumSauceNaoSimilarity)
         {
             ResetScan(scan, post.ContentHash, _minimumSauceNaoSimilarity);
-            isStaleContentReset = true;
         }
 
         scan.Status = AutoTagScanStatus.InProgress;
@@ -110,12 +103,7 @@ public sealed class AutoTagScanService
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        var libraryRoot = await _db.Libraries
-            .AsNoTracking()
-            .Where(l => l.Id == post.LibraryId)
-            .Select(l => l.Path)
-            .FirstAsync(cancellationToken);
-        var filePath = Path.Combine(libraryRoot, post.RelativePath);
+        var filePath = Path.Combine(post.LibraryPath, post.RelativePath);
         var md5Hash = await EnsureMd5HashAsync(scan, filePath, cancellationToken);
         var discoveryContext = new PostDiscoveryContext(
             post.Id,
@@ -143,7 +131,8 @@ public sealed class AutoTagScanService
             : string.Join(" | ", scan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.LastError)).Select(step => $"{step.Provider}: {step.LastError}"));
 
         await _db.SaveChangesAsync(cancellationToken);
-        return new AutoTagScanResult(postId, scan.Status, isStaleContentReset, discoveryComplete && ShouldApply(scan, enabledDiscoveryProviders), directive);
+        var shouldApply = discoveryComplete && ShouldApply(scan, enabledDiscoveryProviders);
+        return new AutoTagScanResult(scan.Status, shouldApply, directive);
     }
 
     private async Task<(bool Complete, AutoTagExecutionDirective? Directive)> RunDiscoveryPipelineAsync(
@@ -236,11 +225,6 @@ public sealed class AutoTagScanService
         }
 
         var candidateChanged = step.ExternalPostId != candidate.ExternalPostId;
-        if (!candidateChanged && step.Status == AutoTagScanStepStatus.Succeeded)
-        {
-            return;
-        }
-
         if (!candidateChanged && !ShouldRunStep(step))
         {
             return;

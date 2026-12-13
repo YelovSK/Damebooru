@@ -47,17 +47,16 @@ public sealed class AutoTagApplyService
 
     private static void ApplySources(PostAutoTagScan scan, Post post, MutableApplyResult result)
     {
-        var orderedSources = post.Sources.OrderBy(source => source.Order).ToList();
-        var existingUrls = orderedSources.Select(source => source.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existingUrls = post.Sources.Select(source => source.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var url in scan.Sources.Select(source => source.Url).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var url in scan.Sources.Select(source => source.Url))
         {
             if (existingUrls.Add(url))
             {
                 post.Sources.Add(new PostSource
                 {
                     Url = url,
-                    Order = orderedSources.Count + result.AddedSources
+                    Order = post.Sources.Count
                 });
                 result.AddedSources++;
             }
@@ -66,7 +65,7 @@ public sealed class AutoTagApplyService
 
     private async Task ApplyTagsAsync(PostAutoTagScan scan, Post post, MutableApplyResult result, CancellationToken cancellationToken)
     {
-        foreach (var provider in new[] { AutoTagProvider.Danbooru, AutoTagProvider.Gelbooru })
+        foreach (var provider in AutoTagDiscoveryPlan.MetadataProviders)
         {
             // Only a finished metadata step says what the provider's tags should be; after a failure, keep the current ones.
             var step = scan.Steps.FirstOrDefault(s => s.Provider == provider && s.Kind == AutoTagScanStepKind.Metadata);
