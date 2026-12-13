@@ -4,6 +4,7 @@ using Damebooru.Core.Interfaces;
 using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Infrastructure;
+using Damebooru.Processing.Jobs;
 using Damebooru.Processing.Scanning;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.Scanning;
@@ -20,6 +21,30 @@ namespace Damebooru.Tests;
 
 public sealed class LibrarySyncServiceTests
 {
+    [Fact]
+    public async Task EnrichmentJobs_ProcessMultipleBatchesAndSkipCompletedPosts()
+    {
+        await using var h = await SyncHarness.CreateAsync();
+        for (var i = 0; i < 101; i++)
+        {
+            h.WriteFile($"{i}.png", $"content-{i}");
+        }
+        await h.ScanAsync();
+        await h.SetDimensionsAsync("0.png", 50, 50);
+
+        await h.RunEnrichmentAsync(JobMode.Missing);
+        var files = await h.GetFilesAsync();
+        Assert.Equal(101, files.Count);
+        Assert.All(files, file =>
+        {
+            Assert.Equal(file.RelativePath == "0.png" ? 50 : 10, file.Post.Width);
+            Assert.Equal(new string('0', 64), file.Post.PdqHash256);
+        });
+
+        await h.RunEnrichmentAsync(JobMode.All);
+        Assert.All(await h.GetFilesAsync(), file => Assert.Equal(10, file.Post.Width));
+    }
+
     [Fact]
     public async Task Scan_ImportsNewFiles_AndGroupsIdenticalContentIntoOnePost()
     {
@@ -428,6 +453,13 @@ public sealed class LibrarySyncServiceTests
             await db.SaveChangesAsync();
 
             return new SyncHarness(root, connection, provider, library);
+        }
+
+        public async Task RunEnrichmentAsync(JobMode mode)
+        {
+            var context = new JobContext { Mode = mode };
+            await ActivatorUtilities.CreateInstance<ExtractMetadataJob>(_provider).ExecuteAsync(context);
+            await ActivatorUtilities.CreateInstance<ComputeSimilarityJob>(_provider).ExecuteAsync(context);
         }
 
         public Task<ScanResult> ScanAsync()
