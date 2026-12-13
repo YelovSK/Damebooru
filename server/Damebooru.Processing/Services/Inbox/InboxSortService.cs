@@ -251,7 +251,7 @@ public class InboxSortService
     {
         _context.PostFiles.RemoveRange(files.Select(f => f.PostFile));
         await _context.SaveChangesAsync(CancellationToken.None);
-        await PostFileWriter.DeleteEmptyPostsAsync(_context, CancellationToken.None);
+        await PostFileWriter.DeleteEmptyPostsAsync(_context.Posts, CancellationToken.None);
 
         var failed = new List<InboxFile>();
         foreach (var file in files)

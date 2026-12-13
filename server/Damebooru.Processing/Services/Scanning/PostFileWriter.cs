@@ -72,8 +72,8 @@ internal static class PostFileWriter
         => item.SizeBytes == trackedSizeBytes
             && Math.Abs((item.LastModifiedUtc - trackedModifiedUtc).TotalSeconds) <= 1;
 
-    public static Task<int> DeleteEmptyPostsAsync(DamebooruDbContext dbContext, CancellationToken cancellationToken)
-        => dbContext.Posts
+    public static Task<int> DeleteEmptyPostsAsync(IQueryable<Post> posts, CancellationToken cancellationToken)
+        => posts
             .Where(p => !p.PostFiles.Any())
             .ExecuteDeleteAsync(cancellationToken);
 

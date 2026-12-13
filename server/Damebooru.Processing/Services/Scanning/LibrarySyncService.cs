@@ -150,7 +150,7 @@ public class LibrarySyncService : ILibrarySyncProcessor
                 }
             }
 
-            var deletedPostCount = await PostFileWriter.DeleteEmptyPostsAsync(dbContext, cancellationToken);
+            var deletedPostCount = await PostFileWriter.DeleteEmptyPostsAsync(dbContext.Posts, cancellationToken);
             if (deletedPostCount > 0)
             {
                 _logger.LogInformation("Deleted {Count} posts left without files", deletedPostCount);
@@ -388,17 +388,13 @@ public class LibrarySyncService : ILibrarySyncProcessor
         CancellationToken cancellationToken)
     {
         await dbContext.SaveChangesAsync(cancellationToken);
-        await PostFileWriter.DeleteEmptyPostsAsync(dbContext, cancellationToken);
-
-        var affectedPostIds = previousPostIds
-            .Concat(touchedFiles.Select(pf => pf.PostId))
-            .Distinct()
-            .ToList();
-        var remainingPostIds = await dbContext.Posts
-            .AsNoTracking()
-            .Where(p => affectedPostIds.Contains(p.Id))
-            .Select(p => p.Id)
-            .ToListAsync(cancellationToken);
+        var remainingPostIds = touchedFiles.Select(pf => pf.PostId).ToHashSet();
+        foreach (var batch in previousPostIds.Except(remainingPostIds).Chunk(OrphanDeleteBatchSize))
+        {
+            var candidates = dbContext.Posts.Where(p => batch.Contains(p.Id));
+            await PostFileWriter.DeleteEmptyPostsAsync(candidates, cancellationToken);
+            remainingPostIds.UnionWith(await candidates.Select(p => p.Id).ToListAsync(cancellationToken));
+        }
 
         await _folderTaggingService.SyncPostFolderTagsAsync(dbContext, remainingPostIds, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);

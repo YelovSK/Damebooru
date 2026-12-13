@@ -255,7 +255,7 @@ public class LibraryService
 
         _context.Libraries.Remove(library);
         await _context.SaveChangesAsync();
-        await PostFileWriter.DeleteEmptyPostsAsync(_context, CancellationToken.None);
+        await PostFileWriter.DeleteEmptyPostsAsync(_context.Posts, CancellationToken.None);
         await ReconcileSurvivingFolderTagsAsync(sharedPostIds);
         await transaction.CommitAsync();
 
@@ -371,7 +371,7 @@ public class LibraryService
                 .ExecuteDeleteAsync();
         }
 
-        var removedPosts = await PostFileWriter.DeleteEmptyPostsAsync(_context, CancellationToken.None);
+        var removedPosts = await PostFileWriter.DeleteEmptyPostsAsync(_context.Posts, CancellationToken.None);
         await ReconcileSurvivingFolderTagsAsync(affectedPostIds);
         await transaction.CommitAsync();
 

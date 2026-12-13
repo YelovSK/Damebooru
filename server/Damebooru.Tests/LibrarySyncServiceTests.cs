@@ -281,6 +281,21 @@ public sealed class LibrarySyncServiceTests
     }
 
     [Fact]
+    public async Task Watcher_DeletedFile_KeepsSharedPostAndReconcilesTags()
+    {
+        await using var h = await SyncHarness.CreateAsync();
+        h.WriteFile("old/a.png", "original");
+        await h.ScanAsync();
+        var postId = Assert.Single(await h.GetFilesAsync()).PostId;
+        await h.AddCopyAsync(postId, "other/b.png", LibraryKind.Library);
+
+        h.DeleteFile("old/a.png");
+        await h.Sync.ProcessDeletedFileAsync(h.Library, "old/a.png", CancellationToken.None);
+
+        Assert.Equal(h.FolderTagsFor("other/b.png"), await h.GetFolderTagsAsync(postId));
+    }
+
+    [Fact]
     public async Task Watcher_DeletedFile_RemovesFileAndEmptyPost()
     {
         await using var h = await SyncHarness.CreateAsync();
