@@ -218,6 +218,7 @@ public sealed class InboxSortServiceTests
             services.AddSingleton<IMediaFileProcessor, StubMediaFileProcessor>();
             services.AddSingleton<ISimilarityService, StubSimilarityService>();
             services.AddSingleton<IJobService, IdleJobService>();
+            services.AddSingleton<GeneratedImagePaths>();
             services.AddSingleton<MediaEnrichmentService>();
             services.AddTransient<FolderTaggingService>();
             services.AddSingleton<ILibrarySyncProcessor, LibrarySyncService>();
@@ -376,7 +377,7 @@ public sealed class InboxSortServiceTests
             => Task.CompletedTask;
 
         public Task<MediaMetadata> GetMetadataAsync(string filePath, CancellationToken cancellationToken = default)
-            => Task.FromResult(new MediaMetadata { Width = 10, Height = 10, Format = "png" });
+            => Task.FromResult(new MediaMetadata { Width = 10, Height = 10 });
     }
 
     private sealed class StubSimilarityService : ISimilarityService

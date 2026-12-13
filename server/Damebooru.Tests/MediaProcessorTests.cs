@@ -2,7 +2,6 @@ using Damebooru.Core.Config;
 using Damebooru.Processing;
 using Damebooru.Processing.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using PhotoSauce.MagicScaler;
 
 namespace Damebooru.Tests;
@@ -10,7 +9,7 @@ namespace Damebooru.Tests;
 public sealed class MediaProcessorTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
-    private readonly MediaProcessor _processor = new(NullLogger<MediaProcessor>.Instance);
+    private readonly MediaProcessor _processor = new();
 
     static MediaProcessorTests() => new ServiceCollection().AddDamebooruProcessing(new DamebooruConfig());
 

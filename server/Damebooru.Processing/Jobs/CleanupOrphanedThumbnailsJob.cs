@@ -1,50 +1,20 @@
-using Damebooru.Core.Config;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
 using Damebooru.Data;
+using Damebooru.Processing.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Damebooru.Processing.Jobs;
 
-public class CleanupOrphanedThumbnailsJob : IScheduledJob
+public class CleanupOrphanedThumbnailsJob(
+    IServiceScopeFactory scopeFactory,
+    ILogger<CleanupOrphanedThumbnailsJob> logger,
+    GeneratedImagePaths paths) : IScheduledJob
 {
     public static readonly JobKey JobKey = JobKeys.CleanupOrphanedThumbnails;
     public const string JobName = "Cleanup Orphaned Thumbnails";
-
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ILogger<CleanupOrphanedThumbnailsJob> _logger;
-    private readonly string _previewPath;
-    private readonly string _thumbnailPath;
-
-    public CleanupOrphanedThumbnailsJob(
-        IServiceScopeFactory scopeFactory,
-        ILogger<CleanupOrphanedThumbnailsJob> logger,
-        IOptions<DamebooruConfig> options,
-        IHostEnvironment hostEnvironment)
-    {
-        _scopeFactory = scopeFactory;
-        _logger = logger;
-        _previewPath = MediaPaths.ResolvePreviewStoragePath(
-            hostEnvironment.ContentRootPath,
-            options.Value.Storage.PreviewPath);
-        _thumbnailPath = MediaPaths.ResolveThumbnailStoragePath(
-            hostEnvironment.ContentRootPath,
-            options.Value.Storage.ThumbnailPath);
-
-        if (!Directory.Exists(_previewPath))
-        {
-            Directory.CreateDirectory(_previewPath);
-        }
-
-        if (!Directory.Exists(_thumbnailPath))
-        {
-            Directory.CreateDirectory(_thumbnailPath);
-        }
-    }
 
     public int DisplayOrder => 60;
     public JobKey Key => JobKey;
@@ -55,7 +25,7 @@ public class CleanupOrphanedThumbnailsJob : IScheduledJob
 
     public async Task<string> ExecuteAsync(JobContext context)
     {
-        using var scope = _scopeFactory.CreateScope();
+        using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();
 
         context.Reporter.Report("Loading known content hashes...");
@@ -73,8 +43,8 @@ public class CleanupOrphanedThumbnailsJob : IScheduledJob
 
         var cleanupTargets = new[]
         {
-            new CleanupTarget("thumbnails", _thumbnailPath, knownThumbnailRelativePaths),
-            new CleanupTarget("previews", _previewPath, knownPreviewRelativePaths),
+            new CleanupTarget("thumbnails", paths.Thumbnails, knownThumbnailRelativePaths),
+            new CleanupTarget("previews", paths.Previews, knownPreviewRelativePaths),
         };
         var totalFiles = cleanupTargets.Sum(target => target.Files.Count);
 
@@ -83,7 +53,7 @@ public class CleanupOrphanedThumbnailsJob : IScheduledJob
             return "No thumbnails or previews found.";
         }
 
-        _logger.LogInformation(
+        logger.LogInformation(
             "Checking {GeneratedImageCount} generated images against {KnownThumbnailCount} known thumbnails and {KnownPreviewCount} known previews",
             totalFiles,
             knownThumbnailRelativePaths.Count,
@@ -112,7 +82,7 @@ public class CleanupOrphanedThumbnailsJob : IScheduledJob
                     catch (Exception ex)
                     {
                         failed++;
-                        _logger.LogWarning(ex, "Failed to delete orphaned {Kind}: {Path}", target.Kind, filePath);
+                        logger.LogWarning(ex, "Failed to delete orphaned {Kind}: {Path}", target.Kind, filePath);
                     }
                 }
 
@@ -121,7 +91,7 @@ public class CleanupOrphanedThumbnailsJob : IScheduledJob
             }
         }
 
-        _logger.LogInformation(
+        logger.LogInformation(
             "Orphaned generated image cleanup complete: {Deleted} deleted, {Failed} failed, {Total} scanned",
             deleted,
             failed,

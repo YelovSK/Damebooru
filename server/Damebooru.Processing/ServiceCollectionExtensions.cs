@@ -53,6 +53,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHasherService, ContentHasher>();
         services.AddSingleton<IMediaFileProcessor, MediaProcessor>();
         services.AddSingleton<ISimilarityService, ImageHashService>();
+        services.AddSingleton<GeneratedImagePaths>();
         services.AddSingleton<MediaEnrichmentService>();
         services.AddSingleton<LibraryWatchTrackedStateReader>();
         services.AddSingleton<LibraryWatchSessionFactory>();

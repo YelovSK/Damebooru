@@ -21,7 +21,7 @@ public class ExtractMetadataJob(
     public int DisplayOrder => 20;
     public JobKey Key => JobKey;
     public string Name => JobName;
-    public string Description => "Extracts dimensions and content type for posts.";
+    public string Description => "Extracts post dimensions.";
     public bool SupportsAllMode => true;
 
     public async Task<string> ExecuteAsync(JobContext context)

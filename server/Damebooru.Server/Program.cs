@@ -189,26 +189,14 @@ if (authEnabled)
     app.UseAuthentication();
 }
 
-var previewPath = MediaPaths.ResolvePreviewStoragePath(
-    builder.Environment.ContentRootPath,
-    damebooruConfig.Storage.PreviewPath);
-if (!Directory.Exists(previewPath))
-{
-    Directory.CreateDirectory(previewPath);
-}
+var imagePaths = app.Services.GetRequiredService<GeneratedImagePaths>();
+Directory.CreateDirectory(imagePaths.Previews);
+Directory.CreateDirectory(imagePaths.Thumbnails);
 
-var thumbnailPath = MediaPaths.ResolveThumbnailStoragePath(
-    builder.Environment.ContentRootPath,
-    damebooruConfig.Storage.ThumbnailPath);
-if (!Directory.Exists(thumbnailPath))
-{
-    Directory.CreateDirectory(thumbnailPath);
-}
+GeneratedImageLayoutMigration.Run(imagePaths.Previews, imagePaths.Thumbnails, app.Logger);
 
-GeneratedImageLayoutMigration.Run(previewPath, thumbnailPath, app.Logger);
-
-app.Logger.LogInformation("Serving previews from: {Path}", previewPath);
-app.Logger.LogInformation("Serving thumbnails from: {Path}", thumbnailPath);
+app.Logger.LogInformation("Serving previews from: {Path}", imagePaths.Previews);
+app.Logger.LogInformation("Serving thumbnails from: {Path}", imagePaths.Thumbnails);
 
 if (authEnabled)
 {
@@ -227,14 +215,14 @@ if (authEnabled)
 
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(previewPath),
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(imagePaths.Previews),
     RequestPath = MediaPaths.PreviewsRequestPath,
     OnPrepareResponse = SetGeneratedImageCacheHeaders
 });
 
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(thumbnailPath),
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(imagePaths.Thumbnails),
     RequestPath = MediaPaths.ThumbnailsRequestPath,
     OnPrepareResponse = SetGeneratedImageCacheHeaders
 });

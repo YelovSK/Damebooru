@@ -431,8 +431,7 @@ public class LibrarySyncService : ILibrarySyncProcessor
         {
             try
             {
-                var similarity = await _mediaEnrichmentService.ComputeSimilarityAsync(target, cancellationToken);
-                post.PdqHash256 = similarity?.PdqHash256;
+                post.PdqHash256 = await _mediaEnrichmentService.ComputeSimilarityAsync(target, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -444,7 +443,7 @@ public class LibrarySyncService : ILibrarySyncProcessor
         {
             try
             {
-                await _mediaEnrichmentService.GenerateGeneratedImagesAsync(target, cancellationToken);
+                await _mediaEnrichmentService.GenerateImagesAsync(target, cancellationToken);
             }
             catch (Exception ex)
             {

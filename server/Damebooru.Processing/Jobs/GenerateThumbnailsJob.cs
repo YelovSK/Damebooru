@@ -76,7 +76,7 @@ public class GenerateThumbnailsJob : IJob
             {
                 try
                 {
-                    await _mediaEnrichmentService.GenerateGeneratedImagesAsync(target, ct);
+                    await _mediaEnrichmentService.GenerateImagesAsync(target, ct);
                     Interlocked.Increment(ref processed);
                     ReportProgress();
                 }

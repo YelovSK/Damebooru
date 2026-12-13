@@ -38,7 +38,7 @@ public class ComputeSimilarityJob(
         var (total, processed, failed) = await PostEnrichmentBatches.RunAsync(
             db, query, context, logger, "Computing similarity hashes...", config.Value.Processing.SimilarityParallelism,
             enrichment.ComputeSimilarityAsync,
-            (post, result) => post.PdqHash256 = result!.PdqHash256);
+            (post, hash) => post.PdqHash256 = hash);
 
         return total == 0
             ? "All similarity hashes are up to date."

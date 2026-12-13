@@ -2,7 +2,6 @@ using Damebooru.Core;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
 using FFMpegCore;
-using Microsoft.Extensions.Logging;
 using PhotoSauce.MagicScaler;
 using PhotoSauce.NativeCodecs.Libjxl;
 using PhotoSauce.NativeCodecs.Libpng;
@@ -15,14 +14,8 @@ namespace Damebooru.Processing.Infrastructure;
 /// </summary>
 public class MediaProcessor : IMediaFileProcessor
 {
-    private readonly ILogger<MediaProcessor> _logger;
     private static readonly TimeSpan MinVideoCaptureTime = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxVideoCaptureTime = TimeSpan.FromSeconds(10);
-
-    public MediaProcessor(ILogger<MediaProcessor> logger)
-    {
-        _logger = logger;
-    }
 
     public Task GeneratePreviewAsync(string sourcePath, string destinationPath, int maxSize, CancellationToken cancellationToken = default)
         => GenerateImageDerivativeAsync(sourcePath, destinationPath, maxSize, maxSize, CropScaleMode.Max, cancellationToken);
@@ -30,7 +23,7 @@ public class MediaProcessor : IMediaFileProcessor
     public Task GenerateThumbnailAsync(string sourcePath, string destinationPath, int size, CancellationToken cancellationToken = default)
         => GenerateImageDerivativeAsync(sourcePath, destinationPath, size, size, CropScaleMode.Crop, cancellationToken);
 
-    private async Task GenerateImageDerivativeAsync(
+    private static async Task GenerateImageDerivativeAsync(
         string sourcePath,
         string destinationPath,
         int width,
@@ -41,7 +34,6 @@ public class MediaProcessor : IMediaFileProcessor
         var temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            _logger.LogInformation("Generating derived image for {Path}", sourcePath);
             var destinationDirectory = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrWhiteSpace(destinationDirectory) && !Directory.Exists(destinationDirectory))
             {
@@ -62,9 +54,8 @@ public class MediaProcessor : IMediaFileProcessor
             EnsureDerivativeCreated(temporaryPath, sourcePath);
             File.Move(temporaryPath, destinationPath, overwrite: true);
         }
-        catch (Exception ex)
+        catch
         {
-            _logger.LogError(ex, "Failed to generate derived image for {Path}", sourcePath);
             File.Delete(temporaryPath);
             throw;
         }
@@ -184,7 +175,6 @@ public class MediaProcessor : IMediaFileProcessor
             {
                 Width = hasFrame ? frame.Width : 0,
                 Height = hasFrame ? frame.Height : 0,
-                Format = string.IsNullOrWhiteSpace(info.MimeType) ? "Unknown" : info.MimeType,
             };
         }
 
@@ -194,7 +184,6 @@ public class MediaProcessor : IMediaFileProcessor
         {
             Width = analysis.PrimaryVideoStream?.Width ?? 0,
             Height = analysis.PrimaryVideoStream?.Height ?? 0,
-            Format = analysis.Format.FormatName,
         };
     }
 }
