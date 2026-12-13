@@ -52,6 +52,22 @@ public sealed class AutoTagScanServiceTests : IDisposable
             step => Assert.Equal(AutoTagScanStepStatus.Pending, step.Status));
     }
 
+    [Fact]
+    public async Task ScanPostAsync_ForcedRefreshAfterEdit_RecomputesMd5()
+    {
+        await using var db = await CreateContextAsync();
+        var postId = await SeedPostAsync(db);
+        var service = CreateService(db, new FakeDiscoveryClient(AutoTagProvider.SauceNao), new FakeDiscoveryClient(AutoTagProvider.Iqdb));
+        ResultAssert.Success(await service.ScanPostAsync(postId));
+
+        await File.WriteAllTextAsync(Path.Combine(_libraryPath, "a.png"), "abc");
+        (await db.Posts.SingleAsync()).ContentHash = "changed";
+        await db.SaveChangesAsync();
+        ResultAssert.Success(await service.ScanPostAsync(postId, forceRefresh: true));
+
+        Assert.Equal("900150983cd24fb0d6963f7d28e17f72", await db.PostAutoTagScans.Select(s => s.Md5Hash).SingleAsync());
+    }
+
     [Theory]
     [MemberData(nameof(RetryableFailures))]
     public async Task ScanPostAsync_FailuresOtherThanImageRejection_AreRetryable(Exception failure)

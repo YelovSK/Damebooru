@@ -77,12 +77,7 @@ public sealed class AutoTagScanService
             _db.PostAutoTagScans.Add(scan);
             isStaleContentReset = true;
         }
-        else if (forceRefresh)
-        {
-            ResetScan(scan, post.ContentHash, _minimumSauceNaoSimilarity, preserveMd5Hash: true);
-            isStaleContentReset = true;
-        }
-        else if (!string.Equals(scan.ContentHash, post.ContentHash, StringComparison.Ordinal)
+        else if (forceRefresh || scan.ContentHash != post.ContentHash
             || scan.SauceNaoMinimumSimilarity != _minimumSauceNaoSimilarity)
         {
             ResetScan(scan, post.ContentHash, _minimumSauceNaoSimilarity);
@@ -300,13 +295,14 @@ public sealed class AutoTagScanService
             Status = AutoTagScanStatus.Pending
         };
 
-    private static void ResetScan(PostAutoTagScan scan, string contentHash, decimal minimumSauceNaoSimilarity, bool preserveMd5Hash = false)
+    private static void ResetScan(PostAutoTagScan scan, string contentHash, decimal minimumSauceNaoSimilarity)
     {
-        scan.ContentHash = contentHash;
-        if (!preserveMd5Hash)
+        if (scan.ContentHash != contentHash)
         {
+            scan.ContentHash = contentHash;
             scan.Md5Hash = null;
         }
+
         scan.SauceNaoMinimumSimilarity = minimumSauceNaoSimilarity;
         scan.SauceNaoPrivacyMode = false;
         scan.Status = AutoTagScanStatus.Pending;
