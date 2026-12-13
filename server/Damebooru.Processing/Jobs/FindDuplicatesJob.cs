@@ -46,48 +46,46 @@ public class FindDuplicatesJob : IScheduledJob
 
         _logger.LogInformation("Loaded {Count} posts for duplicate analysis", posts.Count);
 
-        context.Reporter.Report("Clearing old unresolved groups...");
-        await db.DuplicateGroups
-            .Where(g => !g.IsResolved)
-            .ExecuteDeleteAsync(context.CancellationToken);
-
-        context.Reporter.Report("Loading resolved groups...");
-        var resolvedGroups = await db.DuplicateGroups
-            .Where(g => g.IsResolved)
-            .Include(g => g.Entries)
-            .ToListAsync(context.CancellationToken);
-        var resolvedGroupSignatures = resolvedGroups
-            .Select(group => string.Join(",", group.Entries.Select(e => e.PostId).OrderBy(id => id)))
-            .ToHashSet();
-
         context.Reporter.Report("Comparing PDQ hashes...");
 
         var newGroups = BuildPerceptualGroups(
             posts,
-            resolvedGroupSignatures,
             duplicateSettings.PerceptualSimilarityThresholdPercent,
             DateTime.UtcNow,
             percent => context.Reporter.Report("Comparing PDQ hashes...", percent, 100),
             context.CancellationToken);
 
-        _logger.LogInformation("Found {Count} perceptual duplicate groups", newGroups.Count);
-
         context.Reporter.Report("Saving duplicate groups...");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(context.CancellationToken);
+        await db.DuplicateGroups
+            .Where(g => !g.IsResolved)
+            .ExecuteDeleteAsync(context.CancellationToken);
+
+        // A group may have been resolved while the hashes were being compared.
+        var resolvedGroups = await db.DuplicateGroups
+            .Where(g => g.IsResolved)
+            .Select(g => g.Entries.Select(e => e.PostId).ToList())
+            .ToListAsync(context.CancellationToken);
+        var resolvedSignatures = resolvedGroups.Select(Signature).ToHashSet();
+        newGroups.RemoveAll(group => resolvedSignatures.Contains(Signature(group.Entries.Select(e => e.PostId))));
 
         if (newGroups.Count > 0)
         {
             db.DuplicateGroups.AddRange(newGroups);
             await db.SaveChangesAsync(context.CancellationToken);
         }
+        await transaction.CommitAsync(context.CancellationToken);
 
         var totalEntries = newGroups.Sum(g => g.Entries.Count);
         _logger.LogInformation("Duplicate scan complete: {Groups} groups, {Entries} total posts", newGroups.Count, totalEntries);
         return $"Found {newGroups.Count} duplicate groups ({totalEntries} posts).";
     }
 
+    private static string Signature(IEnumerable<int> postIds) => string.Join(",", postIds.Order());
+
     internal static List<DuplicateGroup> BuildPerceptualGroups(
         IReadOnlyCollection<DuplicatePostCandidate> posts,
-        ISet<string> resolvedGroupSignatures,
         int combinedSimilarityThresholdPercent,
         DateTime detectedAtUtc,
         Action<int> reportPercent,
@@ -166,17 +164,12 @@ public class FindDuplicatesJob : IScheduledJob
                 continue;
             }
 
-            var groupPostIds = component.Select(index => postIds[index]).Order().ToList();
-            if (resolvedGroupSignatures.Contains(string.Join(",", groupPostIds)))
-            {
-                continue;
-            }
-
             groups.Add(new DuplicateGroup
             {
                 SimilarityPercent = groupSimilarity,
                 DetectedDate = detectedAtUtc,
-                Entries = groupPostIds.Select(id => new DuplicateGroupEntry { PostId = id }).ToList()
+                Entries = component.Select(index => postIds[index]).Order()
+                    .Select(id => new DuplicateGroupEntry { PostId = id }).ToList()
             });
         }
 
