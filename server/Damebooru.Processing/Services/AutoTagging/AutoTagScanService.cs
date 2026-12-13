@@ -113,8 +113,6 @@ public sealed class AutoTagScanService
             EnsureStep(scan, provider, AutoTagScanStepKind.Metadata);
         }
 
-        AutoTagExecutionDirective? directive = null;
-
         await _db.SaveChangesAsync(cancellationToken);
 
         var libraryRoot = await _db.Libraries
@@ -133,9 +131,9 @@ public sealed class AutoTagScanService
             md5Hash,
             discoverySettings.SauceNaoPrivacyMode);
 
-        directive = await RunDiscoveryPipelineAsync(scan, discoveryContext, enabledDiscoveryProviders, cancellationToken);
+        var (discoveryComplete, directive) = await RunDiscoveryPipelineAsync(scan, discoveryContext, enabledDiscoveryProviders, cancellationToken);
 
-        if (directive == null)
+        if (discoveryComplete)
         {
             foreach (var provider in AutoTagDiscoveryPlan.MetadataProviders)
             {
@@ -150,10 +148,10 @@ public sealed class AutoTagScanService
             : string.Join(" | ", scan.Steps.Where(step => !string.IsNullOrWhiteSpace(step.LastError)).Select(step => $"{step.Provider}: {step.LastError}"));
 
         await _db.SaveChangesAsync(cancellationToken);
-        return new AutoTagScanResult(postId, scan.Status, isStaleContentReset, ShouldApply(scan, directive, enabledDiscoveryProviders), directive);
+        return new AutoTagScanResult(postId, scan.Status, isStaleContentReset, discoveryComplete && ShouldApply(scan, enabledDiscoveryProviders), directive);
     }
 
-    private async Task<AutoTagExecutionDirective?> RunDiscoveryPipelineAsync(
+    private async Task<(bool Complete, AutoTagExecutionDirective? Directive)> RunDiscoveryPipelineAsync(
         PostAutoTagScan scan,
         PostDiscoveryContext context,
         IReadOnlyList<AutoTagProvider> enabledDiscoveryProviders,
@@ -164,12 +162,17 @@ public sealed class AutoTagScanService
             if (HasDiscoveryStoppingCandidate(scan))
             {
                 MarkRemainingDiscoveryStepsSkipped(scan, provider, enabledDiscoveryProviders);
-                return null;
+                return (true, null);
             }
 
             var step = EnsureStep(scan, provider, AutoTagScanStepKind.Discovery);
             if (!ShouldRunStep(step))
             {
+                if (step.Status == AutoTagScanStepStatus.RetryableFailure)
+                {
+                    return (false, null);
+                }
+
                 continue;
             }
 
@@ -196,7 +199,7 @@ public sealed class AutoTagScanService
                 if (AutoTagDiscoveryPlan.StopsDiscoveryAfterMatch(provider) && scan.Candidates.Count > 0)
                 {
                     MarkRemainingDiscoveryStepsSkipped(scan, provider, enabledDiscoveryProviders);
-                    return null;
+                    return (true, null);
                 }
             }
             catch (Exception ex)
@@ -208,12 +211,12 @@ public sealed class AutoTagScanService
                 // a permanent one will never succeed for this content, so fall through to the next provider.
                 if (directive != null || step.Status == AutoTagScanStepStatus.RetryableFailure)
                 {
-                    return directive;
+                    return (false, directive);
                 }
             }
         }
 
-        return null;
+        return (true, null);
     }
 
     private static bool HasDiscoveryStoppingCandidate(PostAutoTagScan scan)
@@ -558,9 +561,8 @@ public sealed class AutoTagScanService
         return AutoTagScanStatus.Failed;
     }
 
-    private static bool ShouldApply(PostAutoTagScan scan, AutoTagExecutionDirective? directive, IReadOnlyList<AutoTagProvider> enabledDiscoveryProviders)
-        => directive == null
-           && enabledDiscoveryProviders.Count > 0
+    private static bool ShouldApply(PostAutoTagScan scan, IReadOnlyList<AutoTagProvider> enabledDiscoveryProviders)
+        => enabledDiscoveryProviders.Count > 0
            && scan.Steps.Any(step => (step.Kind == AutoTagScanStepKind.Metadata
                    || (step.Kind == AutoTagScanStepKind.Discovery && enabledDiscoveryProviders.Contains(step.Provider)))
                && step.Status is AutoTagScanStepStatus.Succeeded or AutoTagScanStepStatus.Skipped);

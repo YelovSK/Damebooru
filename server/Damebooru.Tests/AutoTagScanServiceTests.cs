@@ -33,6 +33,25 @@ public sealed class AutoTagScanServiceTests : IDisposable
         Assert.Equal(1, sauceNaoStep.AttemptCount);
     }
 
+    [Fact]
+    public async Task ScanPostAsync_RetryableRefreshFailure_DoesNotApplyEmptyMetadata()
+    {
+        await using var db = await CreateContextAsync();
+        var postId = await SeedPostAsync(db);
+        var iqdb = new FakeDiscoveryClient(AutoTagProvider.Iqdb);
+        var initial = CreateService(db, new FakeDiscoveryClient(AutoTagProvider.SauceNao), iqdb);
+        Assert.True(ResultAssert.Success(await initial.ScanPostAsync(postId)).ShouldApply);
+
+        var failing = CreateService(db, new FakeDiscoveryClient(AutoTagProvider.SauceNao, new HttpRequestException()), iqdb);
+        var refresh = ResultAssert.Success(await failing.ScanPostAsync(postId, forceRefresh: true));
+        Assert.Null(refresh.Directive);
+        Assert.False(refresh.ShouldApply);
+        Assert.False(ResultAssert.Success(await failing.ScanPostAsync(postId)).ShouldApply);
+        Assert.Equal(1, iqdb.Calls);
+        Assert.All(await db.PostAutoTagScanSteps.Where(s => s.Kind == AutoTagScanStepKind.Metadata).ToListAsync(),
+            step => Assert.Equal(AutoTagScanStepStatus.Pending, step.Status));
+    }
+
     [Theory]
     [MemberData(nameof(RetryableFailures))]
     public async Task ScanPostAsync_FailuresOtherThanImageRejection_AreRetryable(Exception failure)
