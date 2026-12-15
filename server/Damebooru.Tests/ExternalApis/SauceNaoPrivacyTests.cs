@@ -52,11 +52,7 @@ public sealed class SauceNaoPrivacyTests
         Assert.Equal((256, 256), (frame.Width, frame.Height));
 
         prepared.Stream.Position = 0;
-        using var pipeline = MagicImageProcessor.BuildPipeline(prepared.Stream, new ProcessImageSettings { Sharpen = false });
-        pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Bgr24bpp));
-
-        var pixels = new byte[256 * 256 * 3];
-        pipeline.PixelSource.CopyPixels(new Rectangle(0, 0, 256, 256), 256 * 3, pixels);
+        var pixels = ReadPreparedPixels(prepared.Stream);
 
         byte minVal = 255;
         byte maxVal = 0;
@@ -93,6 +89,50 @@ public sealed class SauceNaoPrivacyTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public async Task PrivacyPreparer_WeightsRgbAndBoostsContrastAroundImageMean()
+    {
+        await using var source = CreateRgbPng(32, 32, (x, _) => x switch
+        {
+            < 8 => (255, 0, 0),
+            < 16 => (0, 255, 0),
+            < 24 => (0, 0, 255),
+            _ => (0, 0, 0),
+        });
+
+        await using var prepared = await SauceNaoPrivacyImagePreparer.PrepareAsync(source, "colors.png", CancellationToken.None);
+        var pixels = ReadPreparedPixels(prepared.Stream);
+
+        // The four luma values are 76, 150, 29 and 0 before contrast, with a mean of 63.75.
+        Assert.Equal(77, pixels[32 * 3]);
+        Assert.Equal(159, pixels[96 * 3]);
+        Assert.Equal(26, pixels[160 * 3]);
+        Assert.Equal(0, pixels[224 * 3]);
+    }
+
+    [Fact]
+    public async Task PrivacyPreparer_AveragesBlackAndWhiteInEncodedSpace()
+    {
+        await using var source = CreateRgbPng(256, 256, (x, y) =>
+        {
+            var value = (byte)(((x + y) % 2) * 255);
+            return (value, value, value);
+        });
+        await using var prepared = await SauceNaoPrivacyImagePreparer.PrepareAsync(source, "checker.png", CancellationToken.None);
+        var pixels = ReadPreparedPixels(prepared.Stream);
+
+        Assert.InRange(pixels[(128 * 256 + 128) * 3], 126, 129);
+    }
+
+    private static byte[] ReadPreparedPixels(Stream stream)
+    {
+        using var pipeline = MagicImageProcessor.BuildPipeline(stream, new ProcessImageSettings { Sharpen = false });
+        pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Bgr24bpp));
+        var pixels = new byte[256 * 256 * 3];
+        pipeline.PixelSource.CopyPixels(new Rectangle(0, 0, 256, 256), 256 * 3, pixels);
+        return pixels;
     }
 
     [Fact]

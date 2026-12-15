@@ -8,9 +8,8 @@ namespace Damebooru.Processing.Infrastructure.External.SauceNao;
 internal static class SauceNaoPrivacyImagePreparer
 {
     private const int DownscaleSize = 32;
-    // SauceNAO rejects tiny images and hashes on a 256x256 square grid; nearest-neighbor avoids resampling blur.
-    private const int UpscaleFactor = 8;
-    private const int OutputSize = DownscaleSize * UpscaleFactor;
+    private const int OutputSize = 256;
+    private const double Contrast = 1.1;
 
     public static async Task<PreparedUploadStream> PrepareAsync(
         Stream fileStream,
@@ -41,65 +40,67 @@ internal static class SauceNaoPrivacyImagePreparer
 
     private static void EncodePrivacyPng(Stream input, Stream output)
     {
-        var downscaleSettings = new ProcessImageSettings
+        var pixels = DownscaleToGrayscale(input);
+        var mean = pixels.Average(value => (double)value);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var adjusted = mean + Contrast * (pixels[i] - mean);
+            pixels[i] = (byte)Math.Clamp(Math.Round(adjusted), 0, 255);
+        }
+
+        // Keep block edges sharp for matching without revealing any more source pixels.
+        var settings = new ProcessImageSettings
+        {
+            Width = OutputSize,
+            Height = OutputSize,
+            Interpolation = InterpolationSettings.NearestNeighbor,
+            BlendingMode = GammaMode.Companded,
+            Sharpen = false,
+        };
+        settings.TrySetEncoderFormat("image/png");
+        MagicImageProcessor.ProcessImage(new Gray8PixelSource(pixels), output, settings);
+    }
+
+    private static byte[] DownscaleToGrayscale(Stream input)
+    {
+        var settings = new ProcessImageSettings
         {
             Width = DownscaleSize,
             Height = DownscaleSize,
             ResizeMode = CropScaleMode.Stretch,
+            BlendingMode = GammaMode.Companded,
             Interpolation = InterpolationSettings.Lanczos,
             HybridMode = HybridScaleMode.Off,
             Sharpen = false,
             MatteColor = Color.White,
         };
 
-        var gray32 = new byte[DownscaleSize * DownscaleSize];
-        using (var pipeline = MagicImageProcessor.BuildPipeline(input, downscaleSettings))
+        using var pipeline = MagicImageProcessor.BuildPipeline(input, settings);
+        pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Bgr24bpp));
+        var source = pipeline.PixelSource;
+        if (source.Width != DownscaleSize || source.Height != DownscaleSize)
         {
-            pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Grey8bpp));
-            var source = pipeline.PixelSource;
-            if (source.Width != DownscaleSize || source.Height != DownscaleSize)
-            {
-                throw new InvalidOperationException($"Expected a {DownscaleSize}x{DownscaleSize} image, got {source.Width}x{source.Height}.");
-            }
-
-            source.CopyPixels(new Rectangle(0, 0, DownscaleSize, DownscaleSize), DownscaleSize, gray32);
+            throw new InvalidOperationException($"Expected a {DownscaleSize}x{DownscaleSize} image, got {source.Width}x{source.Height}.");
         }
 
-        var upscaled = new byte[OutputSize * OutputSize];
-        for (var y = 0; y < OutputSize; y++)
+        Span<byte> bgr = stackalloc byte[DownscaleSize * DownscaleSize * 3];
+        source.CopyPixels(new Rectangle(0, 0, DownscaleSize, DownscaleSize), DownscaleSize * 3, bgr);
+
+        var gray = new byte[DownscaleSize * DownscaleSize];
+        for (var i = 0; i < gray.Length; i++)
         {
-            var srcRow = (y / UpscaleFactor) * DownscaleSize;
-            var dstRow = y * OutputSize;
-            for (var x = 0; x < OutputSize; x++)
-            {
-                upscaled[dstRow + x] = gray32[srcRow + (x / UpscaleFactor)];
-            }
+            var b = bgr[i * 3];
+            var g = bgr[i * 3 + 1];
+            var r = bgr[i * 3 + 2];
+            gray[i] = (byte)((299 * r + 587 * g + 114 * b + 500) / 1000);
         }
 
-        // Lossless 8-bit grayscale PNG (never JPEG): even tiny channel drift causes SauceNAO to match it as color and tank similarity.
-        var encodeSettings = new ProcessImageSettings
-        {
-            Sharpen = false,
-        };
-        encodeSettings.TrySetEncoderFormat("image/png");
-
-        var pixelSource = new Gray8PixelSource(upscaled, OutputSize, OutputSize);
-        MagicImageProcessor.ProcessImage(pixelSource, output, encodeSettings);
+        return gray;
     }
 
-    private sealed class Gray8PixelSource(byte[] pixels, int width, int height) : IPixelSource
+    private sealed class Gray8PixelSource(byte[] pixels)
+        : BitmapPixelSource(PixelFormats.Grey8bpp, DownscaleSize, DownscaleSize, DownscaleSize)
     {
-        public Guid Format => PixelFormats.Grey8bpp;
-        public int Width => width;
-        public int Height => height;
-
-        public void CopyPixels(Rectangle sourceArea, int cbStride, Span<byte> buffer)
-        {
-            for (var row = 0; row < sourceArea.Height; row++)
-            {
-                var srcOffset = ((sourceArea.Y + row) * width) + sourceArea.X;
-                pixels.AsSpan(srcOffset, sourceArea.Width).CopyTo(buffer.Slice(row * cbStride, sourceArea.Width));
-            }
-        }
+        protected override ReadOnlySpan<byte> Span => pixels;
     }
 }
