@@ -879,14 +879,12 @@ function getCommonPrefix(paths: string[][]): string[] {
     return [];
   }
 
-  let length = paths[0].length;
-  for (const path of paths) {
-    length = Math.min(length, path.length);
-    while (length > 0 && path[length - 1] !== paths[0][length - 1]) {
-      length--;
-    }
+  const [first, ...rest] = paths;
+  let length = 0;
+  while (length < first.length && rest.every(path => path[length] === first[length])) {
+    length++;
   }
-  return paths[0].slice(0, length);
+  return first.slice(0, length);
 }
 
 function toExactClusterView(cluster: ExactDuplicateCluster): ExactClusterView {
