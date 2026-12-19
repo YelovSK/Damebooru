@@ -257,6 +257,7 @@ public sealed class AutoTagScanService
             ReplaceProviderSources(scan, provider, details.SourceUrls.Append(details.CanonicalUrl));
             ReplaceProviderTags(scan, provider, details.PostId, details.Tags);
             step.Rating = details.Rating;
+            SetFile(step, details.File);
 
             step.Status = AutoTagScanStepStatus.Succeeded;
             step.NextRetryAtUtc = null;
@@ -304,7 +305,15 @@ public sealed class AutoTagScanService
             step.LastError = null;
             step.ExternalPostId = null;
             step.Rating = null;
+            SetFile(step, null);
         }
+    }
+
+    private static void SetFile(PostAutoTagScanStep step, ExternalPostFile? file)
+    {
+        step.FileWidth = file?.Width;
+        step.FileHeight = file?.Height;
+        step.FileSizeBytes = file?.SizeBytes;
     }
 
     private static PostAutoTagScanStep EnsureStep(PostAutoTagScan scan, AutoTagProvider provider, AutoTagScanStepKind kind)
@@ -492,6 +501,7 @@ public sealed class AutoTagScanService
         foreach (var step in scan.Steps.Where(step => step.Provider == provider && step.Kind == AutoTagScanStepKind.Metadata))
         {
             step.Rating = null;
+            SetFile(step, null);
         }
 
         foreach (var existingSource in scan.Sources.Where(source => source.Provider == provider).ToList())

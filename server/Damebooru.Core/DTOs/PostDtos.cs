@@ -24,6 +24,7 @@ public class PostDto
     public List<string> Sources { get; set; } = [];
     public List<PostFileDto> PostFiles { get; set; } = [];
     public List<TagDto> Tags { get; set; } = [];
+    public List<BetterCopyDto> BetterCopies { get; set; } = [];
 
     public static PostDto FromPost(Post post)
     {
@@ -56,6 +57,15 @@ public class PostDto
 
     public static PostFile? GetDisplayFile(Post post)
         => post.PostFiles.MinBy(pf => pf.Id);
+}
+
+public class BetterCopyDto
+{
+    public AutoTagProvider Provider { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public long? SizeBytes { get; set; }
 }
 
 public class PostFileDto

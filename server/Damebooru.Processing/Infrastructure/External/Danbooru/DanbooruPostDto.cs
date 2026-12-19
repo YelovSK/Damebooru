@@ -10,6 +10,15 @@ internal sealed class DanbooruPostDto
     [JsonPropertyName("md5")]
     public string? Md5 { get; set; }
 
+    [JsonPropertyName("image_width")]
+    public int? ImageWidth { get; set; }
+
+    [JsonPropertyName("image_height")]
+    public int? ImageHeight { get; set; }
+
+    [JsonPropertyName("file_size")]
+    public long? FileSize { get; set; }
+
     [JsonPropertyName("rating")]
     public string? Rating { get; set; }
 

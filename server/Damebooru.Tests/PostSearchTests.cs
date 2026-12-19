@@ -109,6 +109,52 @@ public sealed class PostSearchTests : IAsyncLifetime
         Assert.Equal(first[7..14], around.Items.Select(p => p.Id));
     }
 
+    [Fact]
+    public async Task BetterCopy_MatchesPostsWhereABooruFileHasMorePixels()
+    {
+        var upgradable = await AddPostAsync("small", width: 1000, height: 1000);
+        var identical = await AddPostAsync("same", width: 1000, height: 1000);
+        var unmeasured = await AddPostAsync("unmeasured", width: null, height: null);
+        await AddPostAsync("unscanned");
+        AddBooruFile(upgradable, AutoTagProvider.Gelbooru, 7, 1500, 1500, sizeBytes: null);
+        AddBooruFile(upgradable, AutoTagProvider.Danbooru, 8, 2000, 3000, sizeBytes: 4_000_000);
+        AddBooruFile(identical, AutoTagProvider.Danbooru, 9, 1000, 1000, sizeBytes: 100);
+        AddBooruFile(unmeasured, AutoTagProvider.Danbooru, 10, 2000, 2000, sizeBytes: 100);
+        await _db.SaveChangesAsync();
+
+        Assert.Equal([upgradable.Id], await SearchAsync("better-copy:true"));
+        Assert.Equal(3, (await SearchAsync("-better-copy:true")).Count);
+
+        var post = ResultAssert.Success(await new PostReadService(_db).GetPostAsync(upgradable.Id, CancellationToken.None));
+        Assert.Equal(
+            [(AutoTagProvider.Danbooru, "https://danbooru.donmai.us/posts/8", 2000, 3000, (long?)4_000_000), (AutoTagProvider.Gelbooru, "https://gelbooru.com/7", 1500, 1500, null)],
+            post.BetterCopies.Select(copy => (copy.Provider, copy.Url, copy.Width, copy.Height, copy.SizeBytes)));
+        Assert.Empty(ResultAssert.Success(await new PostReadService(_db).GetPostAsync(identical.Id, CancellationToken.None)).BetterCopies);
+    }
+
+    private void AddBooruFile(Post post, AutoTagProvider provider, long externalPostId, int width, int height, long? sizeBytes)
+    {
+        var scan = _db.PostAutoTagScans.Local.FirstOrDefault(s => s.PostId == post.Id);
+        if (scan == null)
+        {
+            scan = new PostAutoTagScan { PostId = post.Id, ContentHash = post.ContentHash, Status = AutoTagScanStatus.Completed };
+            _db.PostAutoTagScans.Add(scan);
+        }
+
+        var url = provider == AutoTagProvider.Danbooru ? $"https://danbooru.donmai.us/posts/{externalPostId}" : $"https://gelbooru.com/{externalPostId}";
+        scan.Candidates.Add(new PostAutoTagScanCandidate { DiscoveryProvider = AutoTagProvider.SauceNao, Provider = provider, ExternalPostId = externalPostId, Similarity = 95, CanonicalUrl = url });
+        scan.Steps.Add(new PostAutoTagScanStep
+        {
+            Provider = provider,
+            Kind = AutoTagScanStepKind.Metadata,
+            Status = AutoTagScanStepStatus.Succeeded,
+            ExternalPostId = externalPostId,
+            FileWidth = width,
+            FileHeight = height,
+            FileSizeBytes = sizeBytes,
+        });
+    }
+
     private static async Task<List<int>> SearchOrderAsync(PostReadService service, string query)
         => ResultAssert.Success(await service.GetPostsAsync(query, 0, 100, CancellationToken.None)).Items.Select(p => p.Id).ToList();
 

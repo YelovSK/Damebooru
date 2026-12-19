@@ -372,6 +372,12 @@ public class PostReadService
             query = query.Where(p => p.IsFavorite == isFavorite);
         }
 
+        if (parsedQuery.BetterCopyFilter is { } hasBetterCopy)
+        {
+            var betterCopySteps = BetterCopies.Steps(_context);
+            query = query.Where(p => betterCopySteps.Any(step => step.Scan.PostId == p.Id) == hasBetterCopy);
+        }
+
         query = parsedQuery.InboxFilter
             ? query.WhereInInbox()
             : await query.WhereSortedAsync(_context, cancellationToken);

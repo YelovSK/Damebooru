@@ -66,7 +66,10 @@ internal sealed partial class GelbooruClient : IGelbooruClient
             $"https://gelbooru.com/index.php?page=post&s=view&id={id}",
             sourceUrls,
             tags,
-            PostRatings.Parse(GetString(postElement, "rating")));
+            PostRatings.Parse(GetString(postElement, "rating")),
+            GetInt32(postElement, "width") is > 0 and var width && GetInt32(postElement, "height") is > 0 and var height
+                ? new ExternalPostFile(width, height, null)
+                : null);
     }
 
     public async Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)

@@ -118,6 +118,18 @@
                         <span class="text-fg-muted">Details</span>
                         <span class="text-fg font-medium" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
 
+                        @if (pd.betterCopies.length > 0) {
+                        <span class="text-fg-muted">Better copy</span>
+                        <div class="flex min-w-0 flex-col">
+                            @for (copy of pd.betterCopies; track copy.url) {
+                            <a [href]="copy.url" target="_blank" rel="noopener noreferrer"
+                                class="truncate font-medium text-accent no-underline hover:underline">
+                                {{ getProviderLabel(copy.provider) }} · {{ copy | dimensions }}@if (copy.sizeBytes) { · {{ copy.sizeBytes | fileSize }}}
+                            </a>
+                            }
+                        </div>
+                        }
+
                         <span class="self-center text-fg-muted">Rating</span>
                         <div class="flex min-w-0 items-center gap-2">
                             <app-form-dropdown class="min-w-0 flex-1" [options]="ratingOptions" [value]="pd.rating ?? null"

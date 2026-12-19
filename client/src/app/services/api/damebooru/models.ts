@@ -229,6 +229,16 @@ export interface DamebooruPostDto {
   sources: string[];
   postFiles: DamebooruPostFileDto[];
   tags: DamebooruTagDto[];
+  betterCopies: BetterCopy[];
+}
+
+/** The same picture on a booru, with more pixels than the post's file. */
+export interface BetterCopy {
+  provider: AutoTagProvider;
+  url: string;
+  width: number;
+  height: number;
+  sizeBytes: number | null;
 }
 
 export interface DamebooruPostFileDto {

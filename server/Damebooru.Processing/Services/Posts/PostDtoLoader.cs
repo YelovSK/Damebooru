@@ -37,6 +37,32 @@ internal static class PostDtoLoader
             .Where(p => idList.Contains(p.Id))
             .ToListAsync(cancellationToken);
 
-        return posts.ToDictionary(p => p.Id, PostDto.FromPost);
+        var betterCopies = (await BetterCopies.Steps(dbContext)
+                .AsNoTracking()
+                .Where(step => idList.Contains(step.Scan.PostId))
+                .Select(step => new
+                {
+                    step.Scan.PostId,
+                    Copy = new BetterCopyDto
+                    {
+                        Provider = step.Provider,
+                        Url = step.Scan.Candidates
+                            .Where(candidate => candidate.Provider == step.Provider && candidate.ExternalPostId == step.ExternalPostId)
+                            .Select(candidate => candidate.CanonicalUrl)
+                            .FirstOrDefault() ?? string.Empty,
+                        Width = step.FileWidth!.Value,
+                        Height = step.FileHeight!.Value,
+                        SizeBytes = step.FileSizeBytes,
+                    },
+                })
+                .ToListAsync(cancellationToken))
+            .ToLookup(row => row.PostId, row => row.Copy);
+
+        return posts.ToDictionary(p => p.Id, p =>
+        {
+            var dto = PostDto.FromPost(p);
+            dto.BetterCopies = betterCopies[p.Id].OrderByDescending(copy => (long)copy.Width * copy.Height).ToList();
+            return dto;
+        });
     }
 }

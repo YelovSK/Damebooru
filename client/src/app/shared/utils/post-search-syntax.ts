@@ -144,6 +144,15 @@ export const SEARCH_DIRECTIVES: readonly SearchDirective[] = [
     examples: ['favorite:true', 'fav:false'],
   },
   {
+    key: 'better-copy',
+    aliases: ['bettercopy'],
+    label: 'Better copy',
+    description: 'Show posts where Danbooru or Gelbooru has the same picture at a higher resolution, found by auto-tagging.',
+    negatable: true,
+    value: { kind: 'flag', label: 'Better copy' },
+    examples: ['better-copy:true'],
+  },
+  {
     key: 'inbox',
     aliases: [],
     label: 'Inbox',

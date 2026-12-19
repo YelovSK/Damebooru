@@ -64,6 +64,8 @@ public class SearchQuery
     public SearchRange<DateTime>? FileModifiedDate { get; set; }
     public SearchRange<DateTime>? ImportDate { get; set; }
     public bool? FavoriteFilter { get; set; }
+    // Posts where a booru has the same picture with more pixels.
+    public bool? BetterCopyFilter { get; set; }
     // Selects posts with a file waiting in an inbox, instead of posts in the library. A library post with an inbox copy is both.
     public bool InboxFilter { get; set; }
     public SearchSortField SortField { get; set; } = SearchSortField.FileModifiedDate;
@@ -215,6 +217,16 @@ public static class QueryParser
             }
 
             result.FavoriteFilter = isNegated ? !favoriteValue : favoriteValue;
+            return true;
+        }
+
+        if (key is "better-copy" or "bettercopy")
+        {
+            if (TryParseBoolean(value, out var betterCopyValue))
+            {
+                result.BetterCopyFilter = isNegated ? !betterCopyValue : betterCopyValue;
+            }
+
             return true;
         }
 

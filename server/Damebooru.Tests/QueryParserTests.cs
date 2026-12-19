@@ -170,6 +170,15 @@ public class QueryParserTests
     }
 
     [Theory]
+    [InlineData("better-copy:true", true)]
+    [InlineData("bettercopy:no", false)]
+    [InlineData("-better-copy:true", false)]
+    public void Parse_BetterCopyDirective_HandlesNegation(string query, bool expected)
+    {
+        Assert.Equal(expected, QueryParser.Parse(query).BetterCopyFilter);
+    }
+
+    [Theory]
     [InlineData("", false)]
     [InlineData("inbox:true", true)]
     [InlineData("inbox:yes", true)]

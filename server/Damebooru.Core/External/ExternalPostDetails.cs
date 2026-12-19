@@ -8,4 +8,7 @@ public sealed record ExternalPostDetails(
     string CanonicalUrl,
     IReadOnlyList<string> SourceUrls,
     IReadOnlyList<ExternalTagData> Tags,
-    PostRating? Rating);
+    PostRating? Rating,
+    ExternalPostFile? File = null);
+
+public sealed record ExternalPostFile(int Width, int Height, long? SizeBytes);

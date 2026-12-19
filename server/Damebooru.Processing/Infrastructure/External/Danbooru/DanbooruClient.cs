@@ -67,7 +67,10 @@ internal sealed partial class DanbooruClient : IDanbooruClient
             $"https://danbooru.donmai.us/posts/{payload.Id}",
             sourceUrls,
             tags,
-            PostRatings.Parse(payload.Rating));
+            PostRatings.Parse(payload.Rating),
+            payload is { ImageWidth: > 0, ImageHeight: > 0 }
+                ? new ExternalPostFile(payload.ImageWidth.Value, payload.ImageHeight.Value, payload.FileSize)
+                : null);
     }
 
     public ExternalPostReference? TryParseReference(string url, decimal score)
