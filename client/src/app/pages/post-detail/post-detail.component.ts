@@ -290,7 +290,10 @@ export class PostDetailComponent {
       this.imageLoading.set(true);
       this.mobileImageViewerOpen.set(false);
       this.postFilesExpanded.set(false);
-      untracked(() => this.resetOnDemandTabData(postId));
+      untracked(() => {
+        this.editService.cancelEditing();
+        this.resetOnDemandTabData(postId);
+      });
     });
 
     // Initialize sources value when entering edit mode
@@ -1155,10 +1158,6 @@ export class PostDetailComponent {
 
   private navigateToPostId(postId: number | null | undefined) {
     if (!postId) return;
-
-    if (this.editService.isEditing()) {
-      this.editService.cancelEditing();
-    }
 
     this.zoomPan()?.resetZoom();
     this.closeMobileImageViewer();
