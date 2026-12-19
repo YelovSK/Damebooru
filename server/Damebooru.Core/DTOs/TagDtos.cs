@@ -11,6 +11,9 @@ public class TagDto
     public int Usages { get; set; }
     public List<PostTagSource> Sources { get; set; } = [];
 
+    /// <summary>The alias a tag search matched when the tag's own name didn't.</summary>
+    public string? MatchedAlias { get; set; }
+
     public static List<TagDto> FromPostTags(IEnumerable<PostTag> postTags)
         => postTags
             .GroupBy(pt => new { pt.Tag.Id, pt.Tag.Name, pt.Tag.Category, pt.Tag.PostCount })
@@ -58,6 +61,13 @@ public class MergeTagDto
     [Required]
     [Range(1, int.MaxValue)]
     public int TargetTagId { get; set; }
+}
+
+public class AddTagAliasDto
+{
+    [Required]
+    [MinLength(1)]
+    public string Name { get; set; } = string.Empty;
 }
 
 public class TagListDto

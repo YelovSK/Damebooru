@@ -248,8 +248,10 @@ public class PostReadService
 
     private async Task<IQueryable<Post>> ApplySearchFiltersAsync(IQueryable<Post> query, SearchQuery parsedQuery, CancellationToken cancellationToken)
     {
-        var includedTags = parsedQuery.IncludedTags.Distinct().ToList();
-        var excludedTags = parsedQuery.ExcludedTags.Distinct().ToList();
+        var queriedTags = parsedQuery.IncludedTags.Concat(parsedQuery.ExcludedTags).Select(Tag.NormalizeName);
+        var canonicalNames = await TagResolver.CanonicalNamesAsync(_context, queriedTags, cancellationToken);
+        var includedTags = parsedQuery.IncludedTags.Select(tag => canonicalNames[Tag.NormalizeName(tag)]).Distinct().ToList();
+        var excludedTags = parsedQuery.ExcludedTags.Select(tag => canonicalNames[Tag.NormalizeName(tag)]).Distinct().ToList();
         var includedFilenames = parsedQuery.IncludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var excludedFilenames = parsedQuery.ExcludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var allTagNames = includedTags.Concat(excludedTags).Distinct().ToList();

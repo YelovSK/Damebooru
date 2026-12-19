@@ -32,7 +32,7 @@ public class TagService
         var search = NormalizeSearchTerm(query);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            q = q.Where(t => t.Name.Contains(search));
+            q = q.Where(t => t.Name.Contains(search) || t.Aliases.Any(a => a.Name.Contains(search)));
         }
 
         var totalCount = await q.CountAsync(cancellationToken);
@@ -45,7 +45,10 @@ public class TagService
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
-                Usages = t.PostCount
+                Usages = t.PostCount,
+                MatchedAlias = search.Length == 0 || t.Name.Contains(search)
+                    ? null
+                    : t.Aliases.Where(a => a.Name.Contains(search)).OrderBy(a => a.Name).Select(a => a.Name).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
 
@@ -70,6 +73,11 @@ public class TagService
         if (exists)
         {
             return Error.Conflict("Tag already exists.");
+        }
+
+        if (await FindAliasTargetNameAsync(name) is { } aliasTarget)
+        {
+            return Error.Conflict($"\"{name}\" is an alias of \"{aliasTarget}\".");
         }
 
         var tag = new Tag
@@ -110,7 +118,24 @@ public class TagService
             return Error.Conflict("Another tag with this name already exists.");
         }
 
-        tag.Name = name;
+        if (name != tag.Name)
+        {
+            var alias = await _context.TagAliases.Include(a => a.TargetTag).FirstOrDefaultAsync(a => a.Name == name);
+            if (alias != null && alias.TargetTagId != id)
+            {
+                return Error.Conflict($"\"{name}\" is an alias of \"{alias.TargetTag.Name}\".");
+            }
+
+            if (alias != null)
+            {
+                _context.TagAliases.Remove(alias);
+            }
+
+            // Sources that still use the old name keep landing on this tag.
+            _context.TagAliases.Add(new TagAlias { Name = tag.Name, TargetTagId = id });
+            tag.Name = name;
+        }
+
         tag.Category = dto.Category;
         await _context.SaveChangesAsync();
 
@@ -178,10 +203,78 @@ public class TagService
             target.Category = source.Category;
         }
 
+        foreach (var alias in await _context.TagAliases.Where(a => a.TargetTagId == source.Id).ToListAsync())
+        {
+            alias.TargetTagId = target.Id;
+        }
+
+        _context.TagAliases.Add(new TagAlias { Name = source.Name, TargetTagId = target.Id });
+
         _context.Tags.Remove(source);
         await _context.SaveChangesAsync();
         return new Ok();
     }
+
+    public async Task<Result<List<string>>> GetAliasesAsync(int tagId, CancellationToken cancellationToken = default)
+    {
+        if (!await _context.Tags.AnyAsync(t => t.Id == tagId, cancellationToken))
+        {
+            return Error.NotFound("Tag not found.");
+        }
+
+        return await _context.TagAliases
+            .AsNoTracking()
+            .Where(a => a.TargetTagId == tagId)
+            .OrderBy(a => a.Name)
+            .Select(a => a.Name)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Result> AddAliasAsync(int tagId, string aliasName)
+    {
+        var name = Tag.NormalizeName(aliasName);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return Error.InvalidInput("Alias name cannot be empty.");
+        }
+
+        if (!await _context.Tags.AnyAsync(t => t.Id == tagId))
+        {
+            return Error.NotFound("Tag not found.");
+        }
+
+        if (await _context.Tags.AnyAsync(t => t.Name == name))
+        {
+            return Error.Conflict($"A tag named \"{name}\" exists. Merge it instead.");
+        }
+
+        var existing = await _context.TagAliases.Include(a => a.TargetTag).FirstOrDefaultAsync(a => a.Name == name);
+        if (existing != null)
+        {
+            return existing.TargetTagId == tagId
+                ? new Ok()
+                : Error.Conflict($"\"{name}\" is already an alias of \"{existing.TargetTag.Name}\".");
+        }
+
+        _context.TagAliases.Add(new TagAlias { Name = name, TargetTagId = tagId });
+        await _context.SaveChangesAsync();
+        return new Ok();
+    }
+
+    public async Task<Result> RemoveAliasAsync(int tagId, string aliasName)
+    {
+        var name = Tag.NormalizeName(aliasName);
+        var deleted = await _context.TagAliases
+            .Where(a => a.TargetTagId == tagId && a.Name == name)
+            .ExecuteDeleteAsync();
+        return deleted == 0 ? Error.NotFound("Alias not found.") : new Ok();
+    }
+
+    private Task<string?> FindAliasTargetNameAsync(string name)
+        => _context.TagAliases
+            .Where(a => a.Name == name)
+            .Select(a => a.TargetTag.Name)
+            .FirstOrDefaultAsync();
 
     public async Task<Result> DeleteTagAsync(int id)
     {

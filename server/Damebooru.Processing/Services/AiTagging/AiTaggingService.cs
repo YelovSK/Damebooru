@@ -114,10 +114,14 @@ public sealed class AiTaggingService
             .Where(p => p.PostId == postId)
             .ToDictionaryAsync(p => p.TagName, cancellationToken);
 
-        var latest = tags
+        var predicted = tags
             .Where(tag => PredictedCategories.Contains(tag.Category))
             .Select(tag => (Name: Tag.NormalizeName(tag.Name), tag.Category, tag.Score))
             .Where(tag => tag.Name.Length > 0)
+            .ToList();
+        var canonicalNames = await TagResolver.CanonicalNamesAsync(_db, predicted.Select(tag => tag.Name), cancellationToken);
+        var latest = predicted
+            .Select(tag => tag with { Name = canonicalNames[tag.Name] })
             .GroupBy(tag => tag.Name)
             .Select(group => group.MaxBy(tag => tag.Score));
 

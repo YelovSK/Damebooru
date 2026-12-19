@@ -602,6 +602,18 @@ export class DamebooruService {
     return this.http.delete<void>(`${this.baseUrl}/tags/${id}`);
   }
 
+  getTagAliases(id: number): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/tags/${id}/aliases`);
+  }
+
+  addTagAlias(id: number, name: string): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/tags/${id}/aliases`, { name });
+  }
+
+  removeTagAlias(id: number, name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/tags/${id}/aliases/${encodeURIComponent(name)}`);
+  }
+
   // --- Duplicates ---
   getDuplicateGroups(): Observable<DuplicateGroup[]> {
     return this.http.get<DuplicateGroup[]>(`${this.baseUrl}/duplicates`);

@@ -6,7 +6,7 @@ import { Subject, catchError, map, of, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { type ManagedTag, TagCategoryKind } from '@services/api/damebooru/models';
 import { ToastService } from '@services/toast.service';
-import { ButtonDirective } from '@shared/directives';
+import { ButtonDirective, InputDirective, TooltipDirective } from '@shared/directives';
 import { PaginatorComponent } from '@shared/components/paginator/paginator.component';
 import { SearchInputComponent } from '@shared/components/search-input/search-input.component';
 import { FormDropdownComponent, type FormDropdownOption } from '@shared/components/dropdown/form-dropdown.component';
@@ -52,6 +52,8 @@ const CATEGORY_TEXT_CLASSES: Record<TagCategoryKind, string> = {
     CommonModule,
     FormsModule,
     ButtonDirective,
+    InputDirective,
+    TooltipDirective,
     PaginatorComponent,
     SearchInputComponent,
     FormDropdownComponent,
@@ -89,6 +91,9 @@ export class TagManagementPageComponent {
   createTagCategory = signal(TagCategoryKind.General);
 
   editTag = signal<EditTagModel | null>(null);
+  aliases = signal<string[]>([]);
+  aliasDraft = signal('');
+  aliasBusy = signal(false);
   private readonly mergeQuery$ = new Subject<string>();
   mergeTagSuggestions = toSignal(
     this.mergeQuery$.pipe(
@@ -162,6 +167,9 @@ export class TagManagementPageComponent {
       mergeTargetId: null,
     });
     this.mergeQuery$.next('');
+    this.aliases.set([]);
+    this.aliasDraft.set('');
+    this.loadAliases(tag.id);
   }
 
   closeEditTagModal(): void {
@@ -225,6 +233,42 @@ export class TagManagementPageComponent {
     });
   }
 
+  addAlias(): void {
+    const model = this.editTag();
+    const name = this.aliasDraft().trim();
+    if (!model || !name || this.aliasBusy()) return;
+
+    this.aliasBusy.set(true);
+    this.api.addTagAlias(model.id, name).subscribe({
+      next: () => {
+        this.aliasBusy.set(false);
+        this.aliasDraft.set('');
+        this.loadAliases(model.id);
+      },
+      error: err => {
+        this.aliasBusy.set(false);
+        this.toast.error(errorMessage('Failed to add alias', err));
+      },
+    });
+  }
+
+  removeAlias(name: string): void {
+    const model = this.editTag();
+    if (!model || this.aliasBusy()) return;
+
+    this.aliasBusy.set(true);
+    this.api.removeTagAlias(model.id, name).subscribe({
+      next: () => {
+        this.aliasBusy.set(false);
+        this.aliases.update(aliases => aliases.filter(alias => alias !== name));
+      },
+      error: err => {
+        this.aliasBusy.set(false);
+        this.toast.error(errorMessage('Failed to remove alias', err));
+      },
+    });
+  }
+
   deleteTagFromEdit(): void {
     const model = this.editTag();
     if (!model) return;
@@ -250,6 +294,17 @@ export class TagManagementPageComponent {
 
   getCategoryLabel(category: TagCategoryKind): string {
     return CATEGORY_OPTIONS.find(option => option.value === category)?.label ?? 'General';
+  }
+
+  private loadAliases(tagId: number): void {
+    this.api.getTagAliases(tagId).subscribe({
+      next: aliases => {
+        if (this.editTag()?.id === tagId) {
+          this.aliases.set(aliases);
+        }
+      },
+      error: err => this.toast.error(errorMessage('Failed to load aliases', err)),
+    });
   }
 
   private loadTags(): void {

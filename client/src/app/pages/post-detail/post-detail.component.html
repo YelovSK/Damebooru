@@ -136,7 +136,9 @@
                             (valueChange)="tagSearchValue.set($event)">
                             <ng-template let-tag>
                                 <div class="flex justify-between w-full items-center">
-                                    <span class="text-fg font-semibold text-[0.8rem]">{{ tag.name }}</span>
+                                    <span class="text-fg font-semibold text-[0.8rem]">
+                                        @if (tag.matchedAlias; as alias) {<span class="font-normal text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
+                                    </span>
                                     <span class="badge text-[0.7rem]">{{ tag.usages | number }}</span>
                                 </div>
                             </ng-template>

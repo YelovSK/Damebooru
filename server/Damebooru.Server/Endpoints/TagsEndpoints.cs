@@ -32,6 +32,15 @@ public static class TagsEndpoints
         group.MapDelete("/{id:int}", (int id, TagService tagService) =>
             tagService.DeleteTagAsync(id).ToHttpResult());
 
+        group.MapGet("/{id:int}/aliases", (int id, TagService tagService, CancellationToken ct) =>
+            tagService.GetAliasesAsync(id, ct).ToHttpResult());
+
+        group.MapPost("/{id:int}/aliases", (int id, AddTagAliasDto dto, TagService tagService) =>
+            tagService.AddAliasAsync(id, dto.Name).ToHttpResult());
+
+        group.MapDelete("/{id:int}/aliases/{name}", (int id, string name, TagService tagService) =>
+            tagService.RemoveAliasAsync(id, name).ToHttpResult());
+
         return group;
     }
 }

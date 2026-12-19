@@ -14,6 +14,7 @@ public class DamebooruDbContext : DbContext
     public DbSet<PostFile> PostFiles { get; set; } = null!;
     public DbSet<Tag> Tags { get; set; } = null!;
     public DbSet<PostTag> PostTags { get; set; } = null!;
+    public DbSet<TagAlias> TagAliases { get; set; } = null!;
     public DbSet<PostAiPrediction> PostAiPredictions { get; set; } = null!;
     public DbSet<PostSource> PostSources { get; set; } = null!;
     public DbSet<PostAutoTagScan> PostAutoTagScans { get; set; } = null!;
@@ -203,6 +204,15 @@ public class DamebooruDbContext : DbContext
         modelBuilder.Entity<Tag>()
             .HasIndex(t => t.Name)
             .IsUnique();
+
+        modelBuilder.Entity<TagAlias>()
+            .HasKey(a => a.Name);
+
+        modelBuilder.Entity<TagAlias>()
+            .HasOne(a => a.TargetTag)
+            .WithMany(t => t.Aliases)
+            .HasForeignKey(a => a.TargetTagId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // Duplicate detection
         modelBuilder.Entity<DuplicateGroupEntry>()

@@ -1,6 +1,5 @@
 using Damebooru.Core.Entities;
 using Damebooru.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Processing.Services;
 
@@ -10,6 +9,10 @@ internal sealed record PostTagReconciliationResult(int AddedTags, int RemovedTag
 
 internal static class PostTagReconciler
 {
+    /// <summary>
+    /// Makes the post's links from <paramref name="source"/> match the desired tags.
+    /// The post must be tracked with its PostTags and their Tag loaded.
+    /// </summary>
     public static async Task<PostTagReconciliationResult> ReconcileAsync(
         DamebooruDbContext db,
         Post post,
@@ -18,61 +21,35 @@ internal static class PostTagReconciler
         CancellationToken cancellationToken)
     {
         var desired = desiredTags
-            .Select(tag => new PostTagReconciliationTarget(Tag.NormalizeName(tag.Name), tag.Category))
-            .Where(tag => !string.IsNullOrWhiteSpace(tag.Name))
-            .GroupBy(tag => tag.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new PostTagReconciliationTarget(group.Key, PickPreferredCategory(group.Select(tag => tag.Category))))
+            .Select(tag => tag with { Name = Tag.NormalizeName(tag.Name) })
+            .Where(tag => tag.Name.Length > 0)
             .ToList();
-        var desiredNames = desired
-            .Select(tag => tag.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tagsByName = await TagResolver.ResolveAsync(db, desired.Select(tag => (tag.Name, tag.Category)), cancellationToken);
+
+        // Several names can resolve to one tag through aliases.
+        var categoryByTag = desired
+            .GroupBy(tag => tagsByName[tag.Name])
+            .ToDictionary(group => group.Key, group => TagResolver.PreferredCategory(group.Select(tag => tag.Category)));
 
         var removed = 0;
-        foreach (var link in post.PostTags.Where(link => link.Source == source && !desiredNames.Contains(link.Tag.Name)).ToList())
+        foreach (var link in post.PostTags.Where(link => link.Source == source && !categoryByTag.ContainsKey(link.Tag)).ToList())
         {
             db.PostTags.Remove(link);
             post.PostTags.Remove(link);
             removed++;
         }
 
-        var requiredNames = desired.Select(tag => tag.Name).ToList();
-        var tagsByName = db.Tags.Local
-            .Where(tag => requiredNames.Contains(tag.Name, StringComparer.OrdinalIgnoreCase))
-            .ToDictionary(tag => tag.Name, StringComparer.OrdinalIgnoreCase);
-
-        var persistedTags = await db.Tags
-            .Where(tag => requiredNames.Contains(tag.Name))
-            .ToDictionaryAsync(tag => tag.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
-
-        foreach (var existingTag in persistedTags)
-        {
-            tagsByName[existingTag.Key] = existingTag.Value;
-        }
-
         var added = 0;
         var updatedCategories = 0;
-        foreach (var desiredTag in desired)
+        foreach (var (tag, category) in categoryByTag)
         {
-            if (!tagsByName.TryGetValue(desiredTag.Name, out var tag))
+            if (tag.Category == TagCategoryKind.General && category != TagCategoryKind.General)
             {
-                tag = new Tag
-                {
-                    Name = desiredTag.Name,
-                    Category = desiredTag.Category
-                };
-                db.Tags.Add(tag);
-                tagsByName[tag.Name] = tag;
-            }
-            else if (ShouldUpgradeCategory(tag.Category, desiredTag.Category))
-            {
-                tag.Category = desiredTag.Category;
+                tag.Category = category;
                 updatedCategories++;
             }
 
-            var alreadyLinked = post.PostTags.Any(link =>
-                link.Source == source
-                && string.Equals(link.Tag.Name, desiredTag.Name, StringComparison.OrdinalIgnoreCase));
-            if (alreadyLinked)
+            if (post.PostTags.Any(link => link.Source == source && link.Tag == tag))
             {
                 continue;
             }
@@ -89,21 +66,5 @@ internal static class PostTagReconciler
         }
 
         return new PostTagReconciliationResult(added, removed, updatedCategories);
-    }
-
-    private static bool ShouldUpgradeCategory(TagCategoryKind current, TagCategoryKind discovered)
-        => current == TagCategoryKind.General && discovered != TagCategoryKind.General;
-
-    private static TagCategoryKind PickPreferredCategory(IEnumerable<TagCategoryKind> categories)
-    {
-        foreach (var category in categories)
-        {
-            if (category != TagCategoryKind.General)
-            {
-                return category;
-            }
-        }
-
-        return TagCategoryKind.General;
     }
 }

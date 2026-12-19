@@ -127,6 +127,7 @@ export interface ManagedTag {
   name: string;
   category: TagCategoryKind;
   usages: number;
+  matchedAlias?: string | null;
 }
 
 export interface DamebooruPagedResponse<T> {
@@ -142,6 +143,7 @@ export interface DamebooruTagDto {
   category: TagCategoryKind;
   usages: number;
   sources: PostTagSource[];
+  matchedAlias?: string | null;
 }
 
 export enum PostTagSource {

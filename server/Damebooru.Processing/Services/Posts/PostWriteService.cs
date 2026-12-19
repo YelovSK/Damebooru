@@ -23,14 +23,7 @@ public class PostWriteService
         tagName = Tag.NormalizeName(tagName);
         if (string.IsNullOrEmpty(tagName)) return Error.InvalidInput("Tag name cannot be empty");
 
-        var tag = await _context.Tags.FirstOrDefaultAsync(t => t.Name == tagName);
-        if (tag == null)
-        {
-            tag = new Tag { Name = tagName };
-            _context.Tags.Add(tag);
-            await _context.SaveChangesAsync();
-        }
-
+        var tag = (await TagResolver.ResolveAsync(_context, [tagName]))[tagName];
         var alreadyAssigned = await _context.PostTags.AnyAsync(pt =>
             pt.PostId == postId
             && pt.TagId == tag.Id
@@ -43,7 +36,7 @@ public class PostWriteService
         _context.PostTags.Add(new PostTag
         {
             PostId = postId,
-            TagId = tag.Id,
+            Tag = tag,
             Source = PostTagSource.Manual
         });
         await _context.SaveChangesAsync();
@@ -164,65 +157,32 @@ public class PostWriteService
                 return Error.InvalidInput($"Invalid post tag source '{invalidTag.Source}'.");
             }
 
-            var desiredTagLinks = tagsWithSources
+            var desiredNameLinks = tagsWithSources
                 .Select(tag => (Name: Tag.NormalizeName(tag.Name), tag.Source))
-                .Where(tag => !string.IsNullOrWhiteSpace(tag.Name))
-                .Distinct()
+                .Where(tag => tag.Name.Length > 0)
                 .ToList();
-            var desiredTagKeys = desiredTagLinks.ToHashSet();
+            var tagsByName = await TagResolver.ResolveAsync(_context, desiredNameLinks.Select(link => link.Name));
+            var desiredLinks = desiredNameLinks
+                .Select(link => (Tag: tagsByName[link.Name], link.Source))
+                .ToHashSet();
 
             var existingPostTags = await _context.PostTags
                 .Where(pt => pt.PostId == postId)
                 .Include(pt => pt.Tag)
                 .ToListAsync();
-
-            var toRemove = existingPostTags
-                .Where(pt => !desiredTagKeys.Contains((pt.Tag.Name, pt.Source)))
-                .ToList();
-            if (toRemove.Count > 0)
-            {
-                _context.PostTags.RemoveRange(toRemove);
-            }
-
-            var existingTagLinks = existingPostTags
-                .Select(pt => (pt.Tag.Name, pt.Source))
+            var existingLinks = existingPostTags
+                .Select(pt => (pt.Tag, pt.Source))
                 .ToHashSet();
-            var missingTagLinks = desiredTagLinks
-                .Where(link => !existingTagLinks.Contains(link))
-                .ToList();
 
-            if (missingTagLinks.Count > 0)
+            _context.PostTags.RemoveRange(existingPostTags.Where(pt => !desiredLinks.Contains((pt.Tag, pt.Source))));
+            foreach (var (tag, source) in desiredLinks.Where(link => !existingLinks.Contains(link)))
             {
-                var missingTagNames = missingTagLinks
-                    .Select(link => link.Name)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                var existingTags = await _context.Tags
-                    .Where(t => missingTagNames.Contains(t.Name))
-                    .ToListAsync();
-                var tagsByName = existingTags
-                    .ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
-
-                foreach (var tagName in missingTagNames)
+                _context.PostTags.Add(new PostTag
                 {
-                    if (!tagsByName.TryGetValue(tagName, out var tag))
-                    {
-                        tag = new Tag { Name = tagName };
-                        _context.Tags.Add(tag);
-                        tagsByName[tagName] = tag;
-                    }
-                }
-
-                foreach (var missingTagLink in missingTagLinks)
-                {
-                    _context.PostTags.Add(new PostTag
-                    {
-                        PostId = postId,
-                        Tag = tagsByName[missingTagLink.Name],
-                        Source = missingTagLink.Source
-                    });
-                }
+                    PostId = postId,
+                    Tag = tag,
+                    Source = source
+                });
             }
         }
 

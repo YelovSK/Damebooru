@@ -182,7 +182,9 @@
     @switch (suggestion.kind) {
     @case ('tag') {
     <div class="flex w-full items-center justify-between gap-3">
-        <span class="truncate text-fg">{{ suggestion.tag.name }}</span>
+        <span class="truncate text-fg">
+            @if (suggestion.tag.matchedAlias; as alias) {<span class="text-fg-subtle">{{ alias }} → </span>}{{ suggestion.tag.name }}
+        </span>
         <span class="badge">{{ suggestion.tag.usages | number }}</span>
     </div>
     }

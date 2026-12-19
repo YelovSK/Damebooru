@@ -14,6 +14,7 @@ public class Tag
     public int PostCount { get; set; }
     
     public ICollection<PostTag> PostTags { get; set; } = new List<PostTag>();
+    public ICollection<TagAlias> Aliases { get; set; } = new List<TagAlias>();
 
     public static string NormalizeName(string? name)
     {

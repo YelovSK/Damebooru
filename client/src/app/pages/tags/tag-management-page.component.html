@@ -51,13 +51,36 @@
           (selection)="onMergeSelection($event)" (valueChange)="updateEditTag({ mergeTargetName: $event, mergeTargetId: null })">
           <ng-template let-tag>
             <div class="flex w-full items-center justify-between gap-3">
-              <span class="truncate text-fg">{{ tag.name }}</span>
+              <span class="truncate text-fg">
+                @if (tag.matchedAlias; as alias) {<span class="text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
+              </span>
               <span class="badge">{{ tag.usages | number }}</span>
             </div>
           </ng-template>
         </app-autocomplete>
       </div>
       <button appButton type="button" variant="warning" (click)="mergeTag()">Merge</button>
+    </div>
+
+    <div>
+      <span class="text-sm text-fg-muted">Aliases</span>
+      <p class="text-xs text-fg-subtle">Tagging or searching with an alias uses this tag. Renames and merges leave the old name as one.</p>
+      <div class="mt-2 flex flex-wrap gap-1.5">
+        @for (alias of aliases(); track alias) {
+        <span class="inline-flex max-w-full items-center gap-0.5 rounded-md border border-line bg-sunken py-0.5 pl-2 pr-0.5 font-mono text-sm text-fg">
+          <span class="truncate">{{ alias }}</span>
+          <button appButton type="button" variant="ghost" size="icon" class="!h-5 !w-5 shrink-0 hover:!text-danger"
+            [disabled]="aliasBusy()" [appTooltip]="'Remove ' + alias" (click)="removeAlias(alias)">×</button>
+        </span>
+        } @empty {
+        <span class="text-sm italic text-fg-subtle">None</span>
+        }
+      </div>
+      <div class="mt-2 flex gap-2">
+        <input appInput class="!h-8" placeholder="Add alias..." [value]="aliasDraft()"
+          (input)="aliasDraft.set($any($event.target).value)" (keydown.enter)="addAlias()" />
+        <button appButton type="button" size="sm" [disabled]="aliasBusy() || !aliasDraft().trim()" (click)="addAlias()">Add</button>
+      </div>
     </div>
   </div>
 
