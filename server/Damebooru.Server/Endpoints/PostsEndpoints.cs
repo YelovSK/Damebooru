@@ -53,6 +53,9 @@ public static class PostsEndpoints
         group.MapDelete("/{id:int}/favorite", (int id, PostWriteService writeService) =>
             writeService.UnfavoriteAsync(id).ToHttpResult());
 
+        group.MapPut("/{id:int}/rating", (int id, SetPostRatingDto dto, PostWriteService writeService) =>
+            writeService.SetRatingAsync(id, dto.Rating).ToHttpResult());
+
         group.MapGet("/{id:int}/sources", (int id, PostReadService readService, CancellationToken ct) =>
             readService.GetPostAsync(id, ct).ToHttpResult(post => Results.Ok(post.Sources)));
 

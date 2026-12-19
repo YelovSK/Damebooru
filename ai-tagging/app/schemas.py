@@ -38,5 +38,6 @@ class TagResponse(BaseModel):
     elapsed_ms: float
     preprocess_ms: float
     inference_ms: float
+    rating: str | None
     tags: list[TagResult]
     tags_by_category: dict[str, list[TagResult]]

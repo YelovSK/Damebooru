@@ -172,6 +172,7 @@ public sealed class AiTaggingServiceTests
         public string? TaggedFileName { get; private set; }
         public int Calls { get; private set; }
         public List<AiTagData> Tags { get; set; } = [new AiTagData("ai_tag", 0.99m, TagCategoryKind.General, "general")];
+        public PostRating? Rating { get; set; }
 
         public Task<Result<AiTaggingResult>> TagAsync(
             Stream fileStream,
@@ -190,7 +191,8 @@ public sealed class AiTaggingServiceTests
                 threshold,
                 0.01m,
                 1,
-                Tags));
+                Tags,
+                Rating));
         }
     }
 }

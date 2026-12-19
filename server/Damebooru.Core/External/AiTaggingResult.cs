@@ -8,7 +8,8 @@ public sealed record AiTaggingResult(
     decimal Threshold,
     decimal MinConfidence,
     decimal ElapsedMilliseconds,
-    IReadOnlyList<AiTagData> Tags);
+    IReadOnlyList<AiTagData> Tags,
+    PostRating? Rating);
 
 public sealed record AiTagData(
     string Name,

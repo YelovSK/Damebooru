@@ -146,6 +146,20 @@ export interface DamebooruTagDto {
   matchedAlias?: string | null;
 }
 
+export enum PostRating {
+  General = 0,
+  Sensitive = 1,
+  Questionable = 2,
+  Explicit = 3,
+}
+
+export enum PostRatingSource {
+  Ai = 0,
+  Gelbooru = 1,
+  Danbooru = 2,
+  Manual = 3,
+}
+
 export enum PostTagSource {
   Manual = 0,
   Folder = 1,
@@ -167,6 +181,8 @@ export interface DamebooruPostDto {
   importDate: string;
   fileModifiedDate: string;
   isFavorite: boolean;
+  rating?: PostRating | null;
+  ratingSource?: PostRatingSource | null;
   sources: string[];
   postFiles: DamebooruPostFileDto[];
   tags: DamebooruTagDto[];

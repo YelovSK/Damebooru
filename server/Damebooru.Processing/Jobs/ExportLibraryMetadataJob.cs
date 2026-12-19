@@ -133,6 +133,7 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
             .AsNoTracking()
             .Where(pf => pf.LibraryId == libraryId && string.Compare(pf.RelativePath, after) > 0)
             .Where(pf => pf.Post.IsFavorite
+                || pf.Post.Rating != null
                 || pf.Post.Sources.Any()
                 || pf.Post.PostTags.Any(pt => pt.Source != PostTagSource.Folder))
             .OrderBy(pf => pf.RelativePath)
@@ -142,6 +143,7 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
                 pf.Post.ContentHash,
                 pf.Post.SizeBytes,
                 pf.Post.IsFavorite,
+                pf.Post.Rating,
                 pf.Post.PostTags
                     .Where(pt => pt.Source != PostTagSource.Folder)
                     .Select(pt => new ExportTag(pt.Tag.Name, pt.Tag.Category))
@@ -158,6 +160,7 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
         row.ContentHash,
         row.SizeBytes,
         row.IsFavorite ? true : null,
+        row.Rating?.ToString().ToLowerInvariant(),
         row.Tags
             .DistinctBy(t => t.Name)
             .GroupBy(t => t.Category)
@@ -174,6 +177,7 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
         string ContentHash,
         long SizeBytes,
         bool IsFavorite,
+        PostRating? Rating,
         List<ExportTag> Tags,
         List<string> Sources);
 
@@ -182,6 +186,7 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
         string Hash,
         long Size,
         bool? Favorite,
+        string? Rating,
         Dictionary<string, List<string>> Tags,
         List<string> Sources);
 }

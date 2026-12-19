@@ -33,6 +33,9 @@ public class Post
 
     public bool IsFavorite { get; set; }
 
+    public PostRating? Rating { get; set; }
+    public PostRatingSource? RatingSource { get; set; }
+
     /// <summary>When the AI tagger last ran on this post, even if it predicted nothing worth keeping.</summary>
     public DateTime? AiPredictionDate { get; set; }
 

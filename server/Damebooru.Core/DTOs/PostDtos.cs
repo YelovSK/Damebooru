@@ -19,6 +19,8 @@ public class PostDto
     public DateTime ImportDate { get; set; }
     public DateTime FileModifiedDate { get; set; }
     public bool IsFavorite { get; set; }
+    public PostRating? Rating { get; set; }
+    public PostRatingSource? RatingSource { get; set; }
     public List<string> Sources { get; set; } = [];
     public List<PostFileDto> PostFiles { get; set; } = [];
     public List<TagDto> Tags { get; set; } = [];
@@ -41,6 +43,8 @@ public class PostDto
             ImportDate = post.ImportDate,
             FileModifiedDate = post.FileModifiedDate,
             IsFavorite = post.IsFavorite,
+            Rating = post.Rating,
+            RatingSource = post.RatingSource,
             Sources = post.Sources.OrderBy(s => s.Order).Select(s => s.Url).ToList(),
             PostFiles = post.PostFiles
                 .OrderBy(pf => pf.Id)
@@ -157,6 +161,12 @@ public sealed class AiTagPreviewDto
     public decimal MinConfidence { get; set; }
     public decimal ElapsedMilliseconds { get; set; }
     public List<AiTagSuggestionDto> Tags { get; set; } = [];
+    public PostRating? Rating { get; set; }
+}
+
+public sealed class SetPostRatingDto
+{
+    public PostRating? Rating { get; set; }
 }
 
 public sealed class AiTagPostResultDto

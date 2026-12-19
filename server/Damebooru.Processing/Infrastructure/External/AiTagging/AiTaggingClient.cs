@@ -9,6 +9,7 @@ using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Results;
 using Damebooru.Processing.Infrastructure.External.Shared;
+using Damebooru.Processing.Services;
 
 namespace Damebooru.Processing.Infrastructure.External.AiTagging;
 
@@ -120,7 +121,8 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
                     tag.Score,
                     MapCategory(tag.Category),
                     tag.Category))
-                .ToList());
+                .ToList(),
+            PostRatings.Parse(payload.Rating));
     }
 
     private static string ToInvariantString(decimal value)
@@ -152,6 +154,9 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
 
         [JsonPropertyName("elapsed_ms")]
         public decimal ElapsedMilliseconds { get; set; }
+
+        [JsonPropertyName("rating")]
+        public string? Rating { get; set; }
 
         [JsonPropertyName("tags")]
         public List<AiTagDto> Tags { get; set; } = [];

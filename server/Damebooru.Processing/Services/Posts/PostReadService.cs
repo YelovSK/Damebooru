@@ -329,6 +329,18 @@ public class PostReadService
             };
         }
 
+        if (parsedQuery.IncludedRatings.Count > 0)
+        {
+            var ratings = parsedQuery.IncludedRatings.ToList();
+            query = query.Where(p => ratings.Contains(p.Rating));
+        }
+
+        if (parsedQuery.ExcludedRatings.Count > 0)
+        {
+            var ratings = parsedQuery.ExcludedRatings.ToList();
+            query = query.Where(p => !ratings.Contains(p.Rating));
+        }
+
         if (parsedQuery.FavoriteFilter.HasValue)
         {
             var isFavorite = parsedQuery.FavoriteFilter.Value;

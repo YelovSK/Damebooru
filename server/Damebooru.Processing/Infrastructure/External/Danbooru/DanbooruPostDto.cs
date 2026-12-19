@@ -10,6 +10,9 @@ internal sealed class DanbooruPostDto
     [JsonPropertyName("md5")]
     public string? Md5 { get; set; }
 
+    [JsonPropertyName("rating")]
+    public string? Rating { get; set; }
+
     [JsonPropertyName("source")]
     public string? Source { get; set; }
 

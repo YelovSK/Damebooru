@@ -83,8 +83,17 @@ public sealed class AutoTagApplyService
                     .Where(tag => tag.Provider == provider)
                     .Select(tag => new PostTagReconciliationTarget(tag.Name, tag.Category)),
                 cancellationToken));
+            PostRatings.Apply(post, step.Rating, ToPostRatingSource(provider));
         }
     }
+
+    private static PostRatingSource ToPostRatingSource(AutoTagProvider provider)
+        => provider switch
+        {
+            AutoTagProvider.Danbooru => PostRatingSource.Danbooru,
+            AutoTagProvider.Gelbooru => PostRatingSource.Gelbooru,
+            _ => throw new InvalidOperationException($"Provider {provider} does not map to a rating source.")
+        };
 
     private static PostTagSource ToPostTagSource(AutoTagProvider provider)
         => provider switch

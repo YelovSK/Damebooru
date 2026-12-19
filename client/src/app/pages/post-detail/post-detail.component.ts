@@ -49,6 +49,8 @@ import {
   type PostAutoTagProviderStatus,
   type PostAutoTagStatus,
   type AiTagPreview,
+  PostRating,
+  PostRatingSource,
 } from "@models";
 import { AutocompleteComponent } from "@shared/components/autocomplete/autocomplete.component";
 import { ProgressiveImageComponent } from "@shared/components/progressive-image/progressive-image.component";
@@ -57,6 +59,7 @@ import { ZoomPanContainerComponent } from "@shared/components/zoom-pan-container
 import { TabComponent } from "@shared/components/tabs/tab.component";
 import { TabsComponent } from "@shared/components/tabs/tabs.component";
 import { ModalComponent } from "@shared/components/modal/modal.component";
+import { FormDropdownComponent, type FormDropdownOption } from "@shared/components/dropdown/form-dropdown.component";
 import { ButtonDirective, InputDirective, TooltipDirective, MenuDirective, MenuItemDirective } from "@shared/directives";
 import { HotkeysService } from "@services/hotkeys.service";
 import { AppLinks } from "@app/app.paths";
@@ -68,6 +71,21 @@ import { DateTimePipe } from "@shared/pipes/date-time.pipe";
 import { errorMessage } from "@shared/utils/http-error";
 
 type NavigationFetchDirection = "initial" | "previous" | "next";
+
+const RATING_OPTIONS: FormDropdownOption<PostRating | null>[] = [
+  { label: "Unrated", value: null },
+  { label: "General", value: PostRating.General },
+  { label: "Sensitive", value: PostRating.Sensitive },
+  { label: "Questionable", value: PostRating.Questionable },
+  { label: "Explicit", value: PostRating.Explicit },
+];
+
+const RATING_SOURCE_LABELS: Record<PostRatingSource, string> = {
+  [PostRatingSource.Ai]: "AI",
+  [PostRatingSource.Gelbooru]: "Gelbooru",
+  [PostRatingSource.Danbooru]: "Danbooru",
+  [PostRatingSource.Manual]: "Manual",
+};
 
 @Component({
   selector: "app-post-detail",
@@ -87,6 +105,7 @@ type NavigationFetchDirection = "initial" | "previous" | "next";
     TabsComponent,
     TabComponent,
     ModalComponent,
+    FormDropdownComponent,
     ButtonDirective,
     InputDirective,
     TooltipDirective,
@@ -1096,6 +1115,31 @@ export class PostDetailComponent {
 
   getAppliedAiTagCount(preview: AiTagPreview): number {
     return preview.tags.filter(tag => tag.meetsApplyThreshold).length;
+  }
+
+  readonly ratingOptions = RATING_OPTIONS;
+
+  ratingSourceLabel(source: PostRatingSource | null | undefined): string | null {
+    return source == null ? null : RATING_SOURCE_LABELS[source];
+  }
+
+  setRating(rating: PostRating | null) {
+    const post = this.post();
+    if (!post || rating === (post.rating ?? null)) return;
+
+    this.damebooru
+      .setPostRating(post.id, rating)
+      .pipe(switchMap(() => this.damebooru.getPost(post.id)))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updatedPost) => {
+          this.replacePostInWindow(updatedPost);
+          this.reloadAuditForCurrentPost();
+        },
+        error: () => {
+          this.toastService.error("Failed to update rating");
+        },
+      });
   }
 
   toggleFavorite() {

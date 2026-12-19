@@ -6,6 +6,7 @@ using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
 using Damebooru.Processing.Infrastructure.External.Shared;
+using Damebooru.Processing.Services;
 
 namespace Damebooru.Processing.Infrastructure.External.Gelbooru;
 
@@ -64,7 +65,8 @@ internal sealed partial class GelbooruClient : IGelbooruClient
             id,
             $"https://gelbooru.com/index.php?page=post&s=view&id={id}",
             sourceUrls,
-            tags);
+            tags,
+            PostRatings.Parse(GetString(postElement, "rating")));
     }
 
     public async Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)

@@ -201,6 +201,12 @@
     $("copy").hidden = !response;
     if (!response) return;
 
+    if (response.rating) {
+      const heading = document.createElement("h2");
+      heading.textContent = `rating · ${response.rating}`;
+      results.append(heading);
+    }
+
     for (const [category, threshold, tags] of visibleTags()) {
       if (!tags.length) continue;
       const heading = document.createElement("h2");

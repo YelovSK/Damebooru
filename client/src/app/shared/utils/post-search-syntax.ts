@@ -106,6 +106,25 @@ export const SEARCH_DIRECTIVES: readonly SearchDirective[] = [
     examples: ['type:video', '-type:image,gif'],
   },
   {
+    key: 'rating',
+    aliases: [],
+    label: 'Rating',
+    description: 'Filter by content rating. Combine several with commas; none matches unrated posts.',
+    negatable: true,
+    value: {
+      kind: 'options',
+      multiple: true,
+      options: [
+        { value: 'general', label: 'General', aliases: ['g', 'safe'] },
+        { value: 'sensitive', label: 'Sensitive', aliases: ['s'] },
+        { value: 'questionable', label: 'Questionable', aliases: ['q'] },
+        { value: 'explicit', label: 'Explicit', aliases: ['e'] },
+        { value: 'none', label: 'Unrated', aliases: ['unrated'] },
+      ],
+    },
+    examples: ['rating:general', '-rating:questionable,explicit'],
+  },
+  {
     key: 'favorite',
     aliases: ['fav'],
     label: 'Favorite',

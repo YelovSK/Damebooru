@@ -43,7 +43,7 @@ public sealed class AiTaggingService
     }
 
     /// <summary>
-    /// Runs the tagger and stores its scores as the post's predictions, without touching its tags.
+    /// Runs the tagger and stores its scores as the post's predictions and its rating, without touching its tags.
     /// </summary>
     public async Task<Result<AiTagPreviewDto>> PredictAsync(int postId, CancellationToken cancellationToken = default)
     {
@@ -54,6 +54,7 @@ public sealed class AiTaggingService
             await ReplacePredictionsAsync(postId, preview.Tags, cancellationToken);
             var post = await _db.Posts.FindAsync([postId], cancellationToken);
             post!.AiPredictionDate = DateTime.UtcNow;
+            PostRatings.Apply(post, preview.Rating, PostRatingSource.Ai);
             await _db.SaveChangesAsync(cancellationToken);
         }
 
@@ -214,7 +215,8 @@ public sealed class AiTaggingService
                     RawCategory = tag.RawCategory,
                     MeetsApplyThreshold = tag.Score >= applyThreshold
                 })
-                .ToList()
+                .ToList(),
+            Rating = result.Rating
         };
     }
 

@@ -7,4 +7,5 @@ public sealed record ExternalPostDetails(
     long PostId,
     string CanonicalUrl,
     IReadOnlyList<string> SourceUrls,
-    IReadOnlyList<ExternalTagData> Tags);
+    IReadOnlyList<ExternalTagData> Tags,
+    PostRating? Rating);

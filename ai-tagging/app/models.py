@@ -17,6 +17,8 @@ class ModelSpec:
     tags_file: str
     license: str
     read_tags: Callable[[dict], TagList]
+    # The model's rating tags, mapped to Danbooru's rating names.
+    rating_tags: dict[str, str]
     image_size: int
     mean: tuple[float, float, float]
     std: tuple[float, float, float]
@@ -55,6 +57,12 @@ CAMIE_V2 = ModelSpec(
     tags_file="camie-tagger-v2-metadata.json",
     license="gpl-3.0",
     read_tags=read_camie_tags,
+    rating_tags={
+        "rating_general": "general",
+        "rating_sensitive": "sensitive",
+        "rating_questionable": "questionable",
+        "rating_explicit": "explicit",
+    },
     image_size=512,
     mean=(0.485, 0.456, 0.406),
     std=(0.229, 0.224, 0.225),
@@ -73,6 +81,12 @@ PIXAI_V1 = ModelSpec(
     tags_file="config.json",
     license="apache-2.0",
     read_tags=read_pixai_tags,
+    rating_tags={
+        "rating:g": "general",
+        "rating:s": "sensitive",
+        "rating:q": "questionable",
+        "rating:e": "explicit",
+    },
     image_size=1008,
     mean=(0.5, 0.5, 0.5),
     std=(0.5, 0.5, 0.5),
@@ -87,7 +101,6 @@ PIXAI_V1 = ModelSpec(
         "style": 0.15,
         "copyright": 0.24,
         "meta": 0.17,
-        "rating": 0.41,
     },
 )
 

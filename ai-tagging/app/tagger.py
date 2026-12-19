@@ -27,6 +27,7 @@ class TaggingError(Exception):
 
 @dataclass(frozen=True)
 class RawTaggingResult:
+    rating: str | None
     tags: list[TagResult]
     tags_by_category: dict[str, list[TagResult]]
     preprocess_ms: float
@@ -50,6 +51,11 @@ class Tagger:
         category_codes = {category: code for code, category in enumerate(self.categories)}
         self.category_codes = np.array([category_codes[category] for _, category in tags])
         self.category_thresholds = np.array([spec.threshold_for(category) for category in self.categories])
+        rating_tags = [(idx, spec.rating_tags[name]) for idx, (name, _) in enumerate(tags) if name in spec.rating_tags]
+        self.rating_indices = np.array([idx for idx, _ in rating_tags], dtype=np.int64)
+        self.rating_names = [rating for _, rating in rating_tags]
+        self.is_rating = np.zeros(len(tags), dtype=bool)
+        self.is_rating[self.rating_indices] = True
         # Requests run in parallel threads, but inference must not: OpenVINO's compiled model
         # fails with "Infer Request is busy", and ONNX Runtime's CUDA provider can hit
         # "illegal memory access" with FP16 models, which breaks the session for good.
@@ -110,7 +116,14 @@ class Tagger:
         output = outputs[self.spec.output_index]
         probabilities = (output if self.spec.outputs_probabilities else sigmoid(output))[0]
 
-        candidates = np.flatnonzero(probabilities >= min_confidence)
+        # The ratings are mutually exclusive classes, so the likeliest one is the rating whatever its score.
+        rating = (
+            self.rating_names[int(np.argmax(probabilities[self.rating_indices]))]
+            if self.rating_indices.size
+            else None
+        )
+
+        candidates = np.flatnonzero((probabilities >= min_confidence) & ~self.is_rating)
         if not include_below_threshold:
             thresholds = (
                 self.category_thresholds[self.category_codes[candidates]]
@@ -141,6 +154,7 @@ class Tagger:
         )
 
         return RawTaggingResult(
+            rating=rating,
             tags=flat_tags,
             tags_by_category=tags_by_category,
             preprocess_ms=preprocess_ms,

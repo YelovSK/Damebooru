@@ -8,6 +8,7 @@ using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
 using Damebooru.Processing.Infrastructure.External.Shared;
+using Damebooru.Processing.Services;
 
 namespace Damebooru.Processing.Infrastructure.External.Danbooru;
 
@@ -65,7 +66,8 @@ internal sealed partial class DanbooruClient : IDanbooruClient
             payload.Id,
             $"https://danbooru.donmai.us/posts/{payload.Id}",
             sourceUrls,
-            tags);
+            tags,
+            PostRatings.Parse(payload.Rating));
     }
 
     public ExternalPostReference? TryParseReference(string url, decimal score)

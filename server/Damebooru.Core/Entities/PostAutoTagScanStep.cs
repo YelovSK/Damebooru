@@ -15,4 +15,7 @@ public class PostAutoTagScanStep
     public DateTime? NextRetryAtUtc { get; set; }
     public string? LastError { get; set; }
     public long? ExternalPostId { get; set; }
+
+    /// <summary>The rating of the provider's post, found by a metadata step.</summary>
+    public PostRating? Rating { get; set; }
 }

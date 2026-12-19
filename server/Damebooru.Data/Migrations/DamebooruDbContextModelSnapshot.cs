@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219132442_AddTagAliases";
+    public override string LastMigrationId => "20261219134126_AddPostRatings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -378,6 +378,12 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("Rating")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("RatingSource")
+                    .HasColumnType("INTEGER");
+
                 b.Property<long>("SizeBytes")
                     .HasColumnType("INTEGER");
 
@@ -587,6 +593,9 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Provider")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("Rating")
                     .HasColumnType("INTEGER");
 
                 b.Property<int>("ScanId")

@@ -17,6 +17,7 @@ public sealed class MigrationSchemaTests : IAsyncLifetime
         "trg_postfiles_ai_post_file_modified_date",
         "trg_postfiles_au_post_file_modified_date",
         "trg_posts_au_audit_is_favorite",
+        "trg_posts_au_audit_rating",
         "trg_postsources_ad_audit",
         "trg_postsources_ai_audit",
         "trg_postsources_au_audit_url",

@@ -118,6 +118,15 @@
                         <span class="text-fg-muted">Details</span>
                         <span class="text-fg font-medium" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
 
+                        <span class="self-center text-fg-muted">Rating</span>
+                        <div class="flex min-w-0 items-center gap-2">
+                            <app-form-dropdown class="min-w-0 flex-1" [options]="ratingOptions" [value]="pd.rating ?? null"
+                                (valueChange)="setRating($event)" />
+                            @if (ratingSourceLabel(pd.ratingSource); as source) {
+                            <span class="shrink-0 text-xs text-fg-subtle">{{ source }}</span>
+                            }
+                        </div>
+
                     </div>
 
                     <!-- Tags section within Info tab -->

@@ -20,6 +20,7 @@ import {
   type DamebooruPostDto,
   type DamebooruPostListDto,
   type DamebooruTagDto,
+  type PostRating,
   type UpdatePostMetadata,
   type ManagedTag,
   type TagCategoryKind,
@@ -533,6 +534,10 @@ export class DamebooruService {
 
   unfavoritePost(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/posts/${id}/favorite`);
+  }
+
+  setPostRating(id: number, rating: PostRating | null): Observable<void> {
+    return this.http.put<void>(`${this.baseUrl}/posts/${id}/rating`, { rating });
   }
 
   getManagedTags(

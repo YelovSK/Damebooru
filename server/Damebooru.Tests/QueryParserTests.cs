@@ -1,3 +1,4 @@
+using Damebooru.Core.Entities;
 using Damebooru.Processing.Pipeline;
 
 namespace Damebooru.Tests;
@@ -24,6 +25,15 @@ public class QueryParserTests
 
         Assert.Equal(["cat", "artist:foo"], parsed.IncludedTags);
         Assert.Equal(["dog"], parsed.ExcludedTags);
+    }
+
+    [Fact]
+    public void Parse_RatingDirective_MapsRatingsAndUnrated()
+    {
+        var parsed = QueryParser.Parse("rating:g,none -rating:explicit");
+
+        Assert.Equal([null, PostRating.General], parsed.IncludedRatings.Order());
+        Assert.Equal([PostRating.Explicit], parsed.ExcludedRatings);
     }
 
     [Fact]

@@ -99,6 +99,26 @@ public class PostWriteService
         return new Ok();
     }
 
+    /// <summary>Sets a manual rating that no other source overrides, or clears the rating so other sources can set it again.</summary>
+    public async Task<Result> SetRatingAsync(int postId, PostRating? rating)
+    {
+        if (rating is { } value && !Enum.IsDefined(value))
+        {
+            return Error.InvalidInput($"Invalid rating '{value}'.");
+        }
+
+        var post = await _context.Posts.FindAsync(postId);
+        if (post == null)
+        {
+            return Error.NotFound("Post not found");
+        }
+
+        post.Rating = rating;
+        post.RatingSource = rating == null ? null : PostRatingSource.Manual;
+        await _context.SaveChangesAsync();
+        return new Ok();
+    }
+
     public async Task<Result> SetSourcesAsync(int postId, IEnumerable<string> sources)
     {
         var postExists = await _context.Posts.AnyAsync(p => p.Id == postId);

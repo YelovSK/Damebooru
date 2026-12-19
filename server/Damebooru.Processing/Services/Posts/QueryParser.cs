@@ -1,3 +1,6 @@
+using Damebooru.Core.Entities;
+using Damebooru.Processing.Services;
+
 namespace Damebooru.Processing.Pipeline;
 
 public enum PostMediaType
@@ -43,6 +46,9 @@ public class SearchQuery
     public List<string> ExcludedFilenames { get; set; } = new();
     public HashSet<PostMediaType> IncludedMediaTypes { get; set; } = [];
     public HashSet<PostMediaType> ExcludedMediaTypes { get; set; } = [];
+    // null stands for unrated posts.
+    public HashSet<PostRating?> IncludedRatings { get; set; } = [];
+    public HashSet<PostRating?> ExcludedRatings { get; set; } = [];
     public NumericFilter? TagCountFilter { get; set; }
     public bool? FavoriteFilter { get; set; }
     // Selects posts with a file waiting in an inbox, instead of posts in the library. A library post with an inbox copy is both.
@@ -121,6 +127,32 @@ public static class QueryParser
                 {
                     result.IncludedMediaTypes.Add(mediaType);
                 }
+            }
+
+            return parsedAny;
+        }
+
+        if (key is "rating")
+        {
+            var parsedAny = false;
+            foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                PostRating? rating;
+                if (raw.Equals("none", StringComparison.OrdinalIgnoreCase) || raw.Equals("unrated", StringComparison.OrdinalIgnoreCase))
+                {
+                    rating = null;
+                }
+                else if (PostRatings.Parse(raw) is { } parsed)
+                {
+                    rating = parsed;
+                }
+                else
+                {
+                    continue;
+                }
+
+                parsedAny = true;
+                (isNegated ? result.ExcludedRatings : result.IncludedRatings).Add(rating);
             }
 
             return parsedAny;

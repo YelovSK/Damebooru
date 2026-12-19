@@ -256,6 +256,7 @@ public sealed class AutoTagScanService
 
             ReplaceProviderSources(scan, provider, details.SourceUrls.Append(details.CanonicalUrl));
             ReplaceProviderTags(scan, provider, details.PostId, details.Tags);
+            step.Rating = details.Rating;
 
             step.Status = AutoTagScanStepStatus.Succeeded;
             step.NextRetryAtUtc = null;
@@ -302,6 +303,7 @@ public sealed class AutoTagScanService
             step.NextRetryAtUtc = null;
             step.LastError = null;
             step.ExternalPostId = null;
+            step.Rating = null;
         }
     }
 
@@ -487,6 +489,11 @@ public sealed class AutoTagScanService
 
     private static void RemoveProviderMetadata(PostAutoTagScan scan, AutoTagProvider provider)
     {
+        foreach (var step in scan.Steps.Where(step => step.Provider == provider && step.Kind == AutoTagScanStepKind.Metadata))
+        {
+            step.Rating = null;
+        }
+
         foreach (var existingSource in scan.Sources.Where(source => source.Provider == provider).ToList())
         {
             scan.Sources.Remove(existingSource);

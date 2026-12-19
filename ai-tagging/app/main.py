@@ -147,6 +147,7 @@ async def tag_image(
             elapsed_ms=elapsed_ms,
             preprocess_ms=result.preprocess_ms,
             inference_ms=result.inference_ms,
+            rating=result.rating,
             tags=result.tags,
             tags_by_category=result.tags_by_category,
         )
