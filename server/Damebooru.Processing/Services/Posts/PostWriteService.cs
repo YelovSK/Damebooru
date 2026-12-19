@@ -178,6 +178,7 @@ public class PostWriteService
             }
 
             var desiredNameLinks = tagsWithSources
+                .Where(tag => tag.Source != PostTagSource.Implication)
                 .Select(tag => (Name: Tag.NormalizeName(tag.Name), tag.Source))
                 .Where(tag => tag.Name.Length > 0)
                 .ToList();
@@ -187,7 +188,7 @@ public class PostWriteService
                 .ToHashSet();
 
             var existingPostTags = await _context.PostTags
-                .Where(pt => pt.PostId == postId)
+                .Where(pt => pt.PostId == postId && pt.Source != PostTagSource.Implication)
                 .Include(pt => pt.Tag)
                 .ToListAsync();
             var existingLinks = existingPostTags

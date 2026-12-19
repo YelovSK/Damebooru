@@ -1,0 +1,63 @@
+<p class="mb-4 max-w-3xl text-sm text-fg-muted">
+  Tags that almost always appear together with another tag. Adding an implication gives every post with the first tag
+  the second one too, including posts tagged later. Removing it from the tag takes those tags off again.
+</p>
+
+<div class="mb-4 flex flex-wrap items-end gap-x-8 gap-y-4">
+  <div class="w-36">
+    <app-form-number-input label="Min. share (%)" [min]="minSharePercentLimit" [max]="100" [ngModel]="minSharePercent()"
+      (ngModelChange)="setMinSharePercent($event)" />
+  </div>
+  <div class="w-36">
+    <app-form-number-input label="Min. posts" [min]="2" [ngModel]="minPosts()" (ngModelChange)="setMinPosts($event)" />
+  </div>
+
+  @for (filter of categoryFilters; track filter.end) {
+  <section>
+    <h3 class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-fg-subtle">{{ filter.label }}</h3>
+    <div class="flex flex-wrap gap-1.5">
+      @for (option of categoryOptions; track option.value) {
+      <button type="button" appButton size="sm" [variant]="filter.categories().has(option.value) ? 'primary' : 'secondary'"
+        (click)="toggleCategory(filter.end, option.value)">{{ option.label }}</button>
+      }
+    </div>
+  </section>
+  }
+</div>
+
+@if (result(); as list) {
+<div class="flex flex-col gap-1 transition-opacity" [class.opacity-60]="loading()">
+  <div class="mb-1 flex flex-wrap items-center gap-3 border-b border-line pb-2 text-sm">
+    <button appButton type="button" size="sm" variant="ghost" [disabled]="list.items.length === 0" (click)="selection.toggleAll()">
+      {{ selection.allSelected() ? 'Clear selection' : 'Select all' }}
+    </button>
+    <span class="flex-1 text-xs text-fg-subtle">
+      @if (list.items.length < list.totalCount) {
+      Showing {{ list.items.length | number }} of {{ list.totalCount | number }}, best supported first
+      } @else {
+      {{ list.totalCount | number }} suggestions
+      }
+      @if (loading()) { · Updating… }
+    </span>
+    <button appButton type="button" size="sm" variant="secondary" [disabled]="busy() || selection.selected().length === 0"
+      (click)="dismiss(selection.selected())">Dismiss {{ selection.selected().length | number }}</button>
+    <button appButton type="button" size="sm" variant="primary" [disabled]="busy() || selection.selected().length === 0"
+      (click)="add(selection.selected())">Add {{ selection.selected().length | number }}</button>
+  </div>
+
+  @for (suggestion of list.items; track key(suggestion)) {
+  <app-implication-row [implication]="suggestion" [selected]="selection.isSelected(suggestion)"
+    (toggled)="selection.toggle(suggestion)">
+    <span detail>
+      {{ suggestion.sharedPostCount | number }} of {{ suggestion.postCount | number }} posts · {{ sharePercent(suggestion) }}%
+    </span>
+    <button appButton type="button" size="sm" variant="ghost" [disabled]="busy()" (click)="dismiss([suggestion])">Dismiss</button>
+    <button appButton type="button" size="sm" variant="secondary" [disabled]="busy()" (click)="add([suggestion])">Add</button>
+  </app-implication-row>
+  } @empty {
+  <span class="px-3 text-sm italic text-fg-subtle">No suggestions</span>
+  }
+</div>
+} @else if (loading()) {
+<span class="text-sm text-fg-subtle">Loading…</span>
+}

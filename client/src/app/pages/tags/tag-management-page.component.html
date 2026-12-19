@@ -1,20 +1,32 @@
 <app-page heading="Tags" description="Manage tags and assign fixed categories." width="wide">
   <button appButton pageActions variant="primary" type="button" (click)="openCreateTagModal()">New Tag</button>
 
-  <div class="mb-4 max-w-md">
-    <app-search-input placeholder="Search tags..." [value]="tagsQuery()" (searchChange)="onTagsSearch($event)">
-    </app-search-input>
-  </div>
+  <app-tabs route>
+    <app-tab id="tags" label="Tags">
+      <div class="mb-4 max-w-md">
+        <app-search-input placeholder="Search tags..." [value]="tagsQuery()" (searchChange)="onTagsSearch($event)">
+        </app-search-input>
+      </div>
 
-  <app-data-table [columns]="tagColumns" [rows]="tags()" [trackBy]="trackTagRow"
-    sortMode="external" [initialSort]="tagsSort()" (sortChange)="onTagsSortChange($event)"
-    (rowClick)="openEditTagModal($event)">
-    <div tableFooter class="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-      <span class="text-xs text-fg-subtle">Showing {{ tags().length | number }} of {{ tagsTotal() | number }} tags</span>
-      <app-paginator [currentPage]="tagsPage()" [totalPages]="tagsTotalPages()" (pageChange)="onTagsPageChange($event)">
-      </app-paginator>
-    </div>
-  </app-data-table>
+      <app-data-table [columns]="tagColumns" [rows]="tags()" [trackBy]="trackTagRow"
+        sortMode="external" [initialSort]="tagsSort()" (sortChange)="onTagsSortChange($event)"
+        (rowClick)="openEditTagModal($event)">
+        <div tableFooter class="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <span class="text-xs text-fg-subtle">Showing {{ tags().length | number }} of {{ tagsTotal() | number }} tags</span>
+          <app-paginator [currentPage]="tagsPage()" [totalPages]="tagsTotalPages()" (pageChange)="onTagsPageChange($event)">
+          </app-paginator>
+        </div>
+      </app-data-table>
+    </app-tab>
+
+    <app-tab id="implications" label="Implications">
+      <app-tag-implications (editTag)="openEditTagModal($event)" />
+    </app-tab>
+
+    <app-tab id="implication-suggestions" label="Suggested implications">
+      <app-tag-implication-suggestions />
+    </app-tab>
+  </app-tabs>
 </app-page>
 
 <app-modal [open]="createTagOpen()" title="Create Tag" (closed)="closeCreateTagModal()">
@@ -81,6 +93,40 @@
           (input)="aliasDraft.set($any($event.target).value)" (keydown.enter)="addAlias()" />
         <button appButton type="button" size="sm" [disabled]="aliasBusy() || !aliasDraft().trim()" (click)="addAlias()">Add</button>
       </div>
+    </div>
+
+    <div>
+      <span class="text-sm text-fg-muted">Implies</span>
+      <p class="text-xs text-fg-subtle">Posts with this tag get these too, and whatever they imply in turn.</p>
+      <div class="mt-2 flex flex-wrap gap-1.5">
+        @for (tag of implications().implies; track tag.id) {
+        <span class="inline-flex max-w-full items-center gap-0.5 rounded-md border border-line bg-sunken py-0.5 pl-2 pr-0.5 font-mono text-sm"
+          [class]="categoryClass(tag.category)">
+          <span class="truncate">{{ tag.name }}</span>
+          <button appButton type="button" variant="ghost" size="icon" class="!h-5 !w-5 shrink-0 hover:!text-danger"
+            [disabled]="implicationBusy()" [appTooltip]="'Remove ' + tag.name" (click)="removeImplication(tag)">×</button>
+        </span>
+        } @empty {
+        <span class="text-sm italic text-fg-subtle">None</span>
+        }
+      </div>
+      <div class="mt-2">
+        <app-autocomplete [value]="implicationDraft()" [suggestions]="implicationTagSuggestions()"
+          placeholder="Add implied tag..." [debounce]="0" (queryChange)="onImplicationQueryChange($event)"
+          (selection)="addImplication($event)" (valueChange)="implicationDraft.set($event)">
+          <ng-template let-tag>
+            <div class="flex w-full items-center justify-between gap-3">
+              <span class="truncate text-fg">
+                @if (tag.matchedAlias; as alias) {<span class="text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
+              </span>
+              <span class="badge">{{ tag.usages | number }}</span>
+            </div>
+          </ng-template>
+        </app-autocomplete>
+      </div>
+      @if (impliedByNames(); as names) {
+      <p class="mt-2 text-xs text-fg-subtle">Implied by {{ names }}</p>
+      }
     </div>
   </div>
 

@@ -130,6 +130,48 @@ export interface ManagedTag {
   matchedAlias?: string | null;
 }
 
+export interface TagImplications {
+  implies: ManagedTag[];
+  impliedBy: ManagedTag[];
+}
+
+export interface TagImplication {
+  tag: ManagedTag;
+  impliedTag: ManagedTag;
+}
+
+export interface TagImplicationList {
+  items: TagImplication[];
+  totalCount: number;
+}
+
+export interface TagImplicationSuggestion extends TagImplication {
+  postCount: number;
+  sharedPostCount: number;
+}
+
+export interface TagImplicationSuggestionList {
+  items: TagImplicationSuggestion[];
+  totalCount: number;
+}
+
+export interface TagImplicationSuggestionFilter {
+  minSharePercent: number;
+  minPosts: number;
+  tagCategories: TagCategoryKind[];
+  impliedCategories: TagCategoryKind[];
+}
+
+export interface TagImplicationPair {
+  tagId: number;
+  impliedTagId: number;
+}
+
+export interface TagImplicationBulkResult {
+  added: number;
+  skipped: number;
+}
+
 export interface DamebooruPagedResponse<T> {
   items?: T[];
   Items?: T[];
@@ -166,6 +208,7 @@ export enum PostTagSource {
   Ai = 2,
   Danbooru = 3,
   Gelbooru = 4,
+  Implication = 5,
 }
 
 export interface DamebooruPostDto {

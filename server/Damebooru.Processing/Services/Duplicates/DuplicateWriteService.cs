@@ -388,8 +388,8 @@ public class DuplicateWriteService
             var post = entry.Post;
             keptPost.IsFavorite |= post.IsFavorite;
 
-            // Folder tags come from the kept post's own paths.
-            foreach (var pt in post.PostTags.Where(pt => pt.Source != PostTagSource.Folder))
+            // Folder tags come from the kept post's own paths, implied tags from its other tags.
+            foreach (var pt in post.PostTags.Where(pt => pt.Source is not (PostTagSource.Folder or PostTagSource.Implication)))
             {
                 if (existingTagAssignments.Add((pt.TagId, pt.Source)))
                 {

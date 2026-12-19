@@ -1,0 +1,14 @@
+@let row = implication();
+<div class="flex items-center gap-2 rounded-md border pr-2 text-sm transition-colors"
+  [class]="selected() ? 'border-accent bg-accent/15' : 'border-transparent hover:bg-raised'">
+  <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5 text-left"
+    [attr.aria-pressed]="selected()" (click)="toggled.emit()">
+    <span class="min-w-0 flex-1 truncate">
+      <span [class]="categoryClass(row.tag.category)">{{ row.tag.name }}</span>
+      <span class="text-fg-subtle"> → </span>
+      <span [class]="categoryClass(row.impliedTag.category)">{{ row.impliedTag.name }}</span>
+    </span>
+    <span class="shrink-0 text-xs tabular-nums text-fg-subtle"><ng-content select="[detail]" /></span>
+  </button>
+  <ng-content />
+</div>

@@ -106,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<InboxSortService>();
         services.AddScoped<FolderSuggestionService>();
         services.AddScoped<TagService>();
+        services.AddScoped<TagImplicationService>();
         services.AddScoped<DuplicateWriteService>();
         services.AddScoped<DuplicateReadService>();
         services.AddScoped<DuplicateLookupService>();

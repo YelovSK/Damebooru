@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219134126_AddPostRatings";
+    public override string LastMigrationId => "20261219161305_AddTagImplications";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -799,6 +799,36 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("TagAliases");
             });
 
+        modelBuilder.Entity("Damebooru.Core.Entities.TagImplication", b =>
+            {
+                b.Property<int>("TagId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ImpliedTagId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("TagId", "ImpliedTagId");
+
+                b.HasIndex("ImpliedTagId");
+
+                b.ToTable("TagImplications");
+            });
+
+        modelBuilder.Entity("Damebooru.Core.Entities.TagImplicationDismissal", b =>
+            {
+                b.Property<int>("TagId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ImpliedTagId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("TagId", "ImpliedTagId");
+
+                b.HasIndex("ImpliedTagId");
+
+                b.ToTable("TagImplicationDismissals");
+            });
+
         modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroupEntry", b =>
             {
                 b.HasOne("Damebooru.Core.Entities.DuplicateGroup", "DuplicateGroup")
@@ -986,6 +1016,44 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("TargetTag");
+            });
+
+        modelBuilder.Entity("Damebooru.Core.Entities.TagImplication", b =>
+            {
+                b.HasOne("Damebooru.Core.Entities.Tag", "ImpliedTag")
+                    .WithMany()
+                    .HasForeignKey("ImpliedTagId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Damebooru.Core.Entities.Tag", "Tag")
+                    .WithMany()
+                    .HasForeignKey("TagId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("ImpliedTag");
+
+                b.Navigation("Tag");
+            });
+
+        modelBuilder.Entity("Damebooru.Core.Entities.TagImplicationDismissal", b =>
+            {
+                b.HasOne("Damebooru.Core.Entities.Tag", "ImpliedTag")
+                    .WithMany()
+                    .HasForeignKey("ImpliedTagId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Damebooru.Core.Entities.Tag", "Tag")
+                    .WithMany()
+                    .HasForeignKey("TagId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("ImpliedTag");
+
+                b.Navigation("Tag");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroup", b =>

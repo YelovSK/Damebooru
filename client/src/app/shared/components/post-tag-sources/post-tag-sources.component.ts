@@ -40,6 +40,11 @@ const SOURCE_ICONS: Record<PostTagSource, SourceIcon> = {
     strokeWidth: 2.4,
     paths: ['M19.37 6.84A9 9 0 1 0 21 12h-8'],
   },
+  [PostTagSource.Implication]: {
+    label: 'Implied',
+    viewBox: '0 0 24 24',
+    paths: ['M4 12h15', 'M13 6l6 6-6 6'],
+  },
 };
 
 @Component({

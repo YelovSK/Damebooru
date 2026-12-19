@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Data;
 
-public class DamebooruDbContext : DbContext
+public partial class DamebooruDbContext : DbContext
 {
     public DamebooruDbContext(DbContextOptions<DamebooruDbContext> options) : base(options)
     {
@@ -15,6 +15,8 @@ public class DamebooruDbContext : DbContext
     public DbSet<Tag> Tags { get; set; } = null!;
     public DbSet<PostTag> PostTags { get; set; } = null!;
     public DbSet<TagAlias> TagAliases { get; set; } = null!;
+    public DbSet<TagImplication> TagImplications { get; set; } = null!;
+    public DbSet<TagImplicationDismissal> TagImplicationDismissals { get; set; } = null!;
     public DbSet<PostAiPrediction> PostAiPredictions { get; set; } = null!;
     public DbSet<PostSource> PostSources { get; set; } = null!;
     public DbSet<PostAutoTagScan> PostAutoTagScans { get; set; } = null!;
@@ -213,6 +215,22 @@ public class DamebooruDbContext : DbContext
             .WithMany(t => t.Aliases)
             .HasForeignKey(a => a.TargetTagId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<TagImplication>(implication =>
+        {
+            implication.HasKey(i => new { i.TagId, i.ImpliedTagId });
+            implication.HasOne(i => i.Tag).WithMany().HasForeignKey(i => i.TagId).OnDelete(DeleteBehavior.Cascade);
+            implication.HasOne(i => i.ImpliedTag).WithMany().HasForeignKey(i => i.ImpliedTagId).OnDelete(DeleteBehavior.Cascade);
+            implication.HasIndex(i => i.ImpliedTagId);
+        });
+
+        modelBuilder.Entity<TagImplicationDismissal>(dismissal =>
+        {
+            dismissal.HasKey(d => new { d.TagId, d.ImpliedTagId });
+            dismissal.HasOne(d => d.Tag).WithMany().HasForeignKey(d => d.TagId).OnDelete(DeleteBehavior.Cascade);
+            dismissal.HasOne(d => d.ImpliedTag).WithMany().HasForeignKey(d => d.ImpliedTagId).OnDelete(DeleteBehavior.Cascade);
+            dismissal.HasIndex(d => d.ImpliedTagId);
+        });
 
         // Duplicate detection
         modelBuilder.Entity<DuplicateGroupEntry>()

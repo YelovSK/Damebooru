@@ -161,8 +161,12 @@
                                 <div class="flex items-center gap-2 rounded-md px-2 py-1 text-sm odd:bg-raised/70 hover:bg-raised">
                                     <span class="min-w-0 flex-1 truncate text-fg">{{ tag.name }}</span>
                                     <app-post-tag-sources [sources]="tag.sources"></app-post-tag-sources>
+                                    @if (canRemoveTag(tag)) {
                                     <button appButton type="button" variant="ghost" size="icon" (click)="removeTag(tag)"
                                         class="!h-6 !w-6 hover:!text-danger" [attr.aria-label]="'Remove ' + tag.name">×</button>
+                                    } @else {
+                                    <span class="w-6 shrink-0"></span>
+                                    }
                                 </div>
                                 }
                             </div>

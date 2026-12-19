@@ -1043,6 +1043,10 @@ export class PostDetailComponent {
     }
   }
 
+  canRemoveTag(tag: PostEditTag): boolean {
+    return this.editService.canRemoveTag(tag);
+  }
+
   removeTag(tag: PostEditTag) {
     this.editService.removeTag(tag);
   }

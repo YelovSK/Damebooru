@@ -208,11 +208,31 @@ public class TagService
             alias.TargetTagId = target.Id;
         }
 
+        await MoveImplicationsAsync(source.Id, target.Id);
+
         _context.TagAliases.Add(new TagAlias { Name = source.Name, TargetTagId = target.Id });
 
         _context.Tags.Remove(source);
         await _context.SaveChangesAsync();
         return new Ok();
+    }
+
+    private async Task MoveImplicationsAsync(int sourceTagId, int targetTagId)
+    {
+        var implications = await _context.TagImplications
+            .Where(i => i.TagId == sourceTagId || i.ImpliedTagId == sourceTagId || i.TagId == targetTagId || i.ImpliedTagId == targetTagId)
+            .ToListAsync();
+        var moved = implications
+            .Select(i => (
+                TagId: i.TagId == sourceTagId ? targetTagId : i.TagId,
+                ImpliedTagId: i.ImpliedTagId == sourceTagId ? targetTagId : i.ImpliedTagId))
+            .Where(i => i.TagId != i.ImpliedTagId)
+            .ToHashSet();
+
+        _context.TagImplications.RemoveRange(implications.Where(i => !moved.Contains((i.TagId, i.ImpliedTagId))));
+        _context.TagImplications.AddRange(moved
+            .Where(i => !implications.Any(existing => existing.TagId == i.TagId && existing.ImpliedTagId == i.ImpliedTagId))
+            .Select(i => new TagImplication { TagId = i.TagId, ImpliedTagId = i.ImpliedTagId }));
     }
 
     public async Task<Result<List<string>>> GetAliasesAsync(int tagId, CancellationToken cancellationToken = default)
@@ -279,6 +299,9 @@ public class TagService
     public async Task<Result> DeleteTagAsync(int id)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
+        var impliedTagPostIds = await _context.TagImplications.AnyAsync(i => i.TagId == id)
+            ? await _context.PostTags.Where(pt => pt.TagId == id).Select(pt => pt.PostId).Distinct().ToListAsync()
+            : [];
         await _context.PostTags.Where(pt => pt.TagId == id).ExecuteDeleteAsync();
         var deleted = await _context.Tags.Where(t => t.Id == id).ExecuteDeleteAsync();
         if (deleted == 0)
@@ -286,6 +309,7 @@ public class TagService
             return Error.NotFound("Tag not found.");
         }
 
+        await _context.SyncImpliedTagsAsync(impliedTagPostIds);
         await transaction.CommitAsync();
         return new Ok();
     }

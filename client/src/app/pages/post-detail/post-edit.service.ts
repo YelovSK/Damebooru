@@ -114,13 +114,21 @@ export class PostEditService {
     });
   }
 
+  /** Implied tags follow the tags that imply them, so only the other sources can be removed. */
+  canRemoveTag(tag: PostEditTag): boolean {
+    return tag.sources.some(source => source !== PostTagSource.Implication);
+  }
+
   removeTag(tag: PostEditTag) {
     const targetKey = this.getTagKey(tag);
     this.editState.update(state => {
       if (!state) return state;
       return {
         ...state,
-        tags: state.tags.filter(t => this.getTagKey(t) !== targetKey),
+        tags: state.tags.flatMap(t => {
+          if (this.getTagKey(t) !== targetKey) return [t];
+          return t.sources.includes(PostTagSource.Implication) ? [{ ...t, sources: [PostTagSource.Implication] }] : [];
+        }),
       };
     });
   }

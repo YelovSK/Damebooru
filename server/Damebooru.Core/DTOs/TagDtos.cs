@@ -70,6 +70,73 @@ public class AddTagAliasDto
     public string Name { get; set; } = string.Empty;
 }
 
+public class TagImplicationsDto
+{
+    public List<TagDto> Implies { get; set; } = [];
+    public List<TagDto> ImpliedBy { get; set; } = [];
+}
+
+public class AddTagImplicationDto
+{
+    [Required]
+    [Range(1, int.MaxValue)]
+    public int ImpliedTagId { get; set; }
+}
+
+public class TagImplicationSuggestionDto
+{
+    public TagDto Tag { get; set; } = null!;
+    public TagDto ImpliedTag { get; set; } = null!;
+    public int PostCount { get; set; }
+    public int SharedPostCount { get; set; }
+}
+
+public class TagImplicationDto
+{
+    public TagDto Tag { get; set; } = null!;
+    public TagDto ImpliedTag { get; set; } = null!;
+}
+
+public class TagImplicationListDto
+{
+    public List<TagImplicationDto> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+}
+
+public class TagImplicationSuggestionListDto
+{
+    public List<TagImplicationSuggestionDto> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+}
+
+/// <summary>Empty or null category lists allow every category.</summary>
+public sealed record TagImplicationSuggestionFilter(
+    int MinSharePercent,
+    int MinPosts,
+    IReadOnlyCollection<TagCategoryKind>? TagCategories,
+    IReadOnlyCollection<TagCategoryKind>? ImpliedCategories);
+
+public class TagImplicationPairDto
+{
+    [Range(1, int.MaxValue)]
+    public int TagId { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int ImpliedTagId { get; set; }
+}
+
+public class TagImplicationPairsDto
+{
+    [Required]
+    public List<TagImplicationPairDto> Pairs { get; set; } = [];
+}
+
+public class TagImplicationBulkResultDto
+{
+    public int Added { get; set; }
+    public int Skipped { get; set; }
+}
+
 public class TagListDto
 {
     public List<TagDto> Items { get; set; } = [];

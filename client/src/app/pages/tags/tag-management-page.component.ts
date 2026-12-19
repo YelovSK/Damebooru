@@ -2,20 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Subject, catchError, map, of, switchMap } from 'rxjs';
+import { type Observable, Subject, catchError, map, of, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
-import { type ManagedTag, TagCategoryKind } from '@services/api/damebooru/models';
+import { type ManagedTag, TagCategoryKind, type TagImplications } from '@services/api/damebooru/models';
 import { ToastService } from '@services/toast.service';
 import { ButtonDirective, InputDirective, TooltipDirective } from '@shared/directives';
 import { PaginatorComponent } from '@shared/components/paginator/paginator.component';
 import { SearchInputComponent } from '@shared/components/search-input/search-input.component';
-import { FormDropdownComponent, type FormDropdownOption } from '@shared/components/dropdown/form-dropdown.component';
+import { FormDropdownComponent } from '@shared/components/dropdown/form-dropdown.component';
 import { FormInputComponent } from '@shared/components/form-input/form-input.component';
 import { type DataTableColumn, DataTableComponent, type DataTableSort } from '@shared/components/data-table/data-table.component';
 import { ModalComponent } from '@shared/components/modal/modal.component';
 import { ConfirmService } from '@services/confirm.service';
 import { AutocompleteComponent } from '@shared/components/autocomplete/autocomplete.component';
 import { PageComponent } from '@shared/components/page/page.component';
+import { TabComponent } from '@shared/components/tabs/tab.component';
+import { TabsComponent } from '@shared/components/tabs/tabs.component';
+import { CATEGORY_OPTIONS, CATEGORY_TEXT_CLASSES } from './tag-categories';
+import { TagImplicationSuggestionsComponent } from './tag-implication-suggestions.component';
+import { TagImplicationsComponent } from './tag-implications.component';
 import { errorMessage } from '@shared/utils/http-error';
 
 interface EditTagModel {
@@ -27,22 +32,6 @@ interface EditTagModel {
 }
 
 type TagSortKey = 'name' | 'category' | 'usages';
-
-const CATEGORY_OPTIONS: FormDropdownOption<TagCategoryKind>[] = [
-  { label: 'General', value: TagCategoryKind.General },
-  { label: 'Artist', value: TagCategoryKind.Artist },
-  { label: 'Character', value: TagCategoryKind.Character },
-  { label: 'Copyright', value: TagCategoryKind.Copyright },
-  { label: 'Meta', value: TagCategoryKind.Meta },
-];
-
-const CATEGORY_TEXT_CLASSES: Record<TagCategoryKind, string> = {
-  [TagCategoryKind.General]: 'text-tag-general',
-  [TagCategoryKind.Artist]: 'text-tag-artist',
-  [TagCategoryKind.Character]: 'text-tag-character',
-  [TagCategoryKind.Copyright]: 'text-tag-copyright',
-  [TagCategoryKind.Meta]: 'text-tag-meta',
-};
 
 @Component({
   selector: 'app-tag-management-page',
@@ -61,6 +50,10 @@ const CATEGORY_TEXT_CLASSES: Record<TagCategoryKind, string> = {
     DataTableComponent,
     ModalComponent,
     AutocompleteComponent,
+    TabsComponent,
+    TabComponent,
+    TagImplicationSuggestionsComponent,
+    TagImplicationsComponent,
   ],
   templateUrl: './tag-management-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -95,18 +88,18 @@ export class TagManagementPageComponent {
   aliasDraft = signal('');
   aliasBusy = signal(false);
   private readonly mergeQuery$ = new Subject<string>();
-  mergeTagSuggestions = toSignal(
-    this.mergeQuery$.pipe(
-      switchMap(query => {
-        if (!query) return of([] as ManagedTag[]);
-        return this.api.getManagedTags(query, 0, 10).pipe(
-          map(result => result.results.filter(tag => tag.id !== this.editTag()?.id)),
-          catchError(() => of([] as ManagedTag[])),
-        );
-      }),
-    ),
-    { initialValue: [] as ManagedTag[] },
+  mergeTagSuggestions = this.searchTags(this.mergeQuery$, tag => tag.id !== this.editTag()?.id);
+
+  implications = signal<TagImplications>({ implies: [], impliedBy: [] });
+  implicationDraft = signal('');
+  implicationBusy = signal(false);
+  impliedByNames = computed(() => this.implications().impliedBy.map(tag => tag.name).join(', '));
+  private readonly implicationQuery$ = new Subject<string>();
+  implicationTagSuggestions = this.searchTags(
+    this.implicationQuery$,
+    tag => tag.id !== this.editTag()?.id && !this.implications().implies.some(implied => implied.id === tag.id),
   );
+
 
   constructor() {
     this.loadTags();
@@ -170,6 +163,10 @@ export class TagManagementPageComponent {
     this.aliases.set([]);
     this.aliasDraft.set('');
     this.loadAliases(tag.id);
+    this.implicationQuery$.next('');
+    this.implications.set({ implies: [], impliedBy: [] });
+    this.implicationDraft.set('');
+    this.loadImplications(tag.id);
   }
 
   closeEditTagModal(): void {
@@ -269,6 +266,52 @@ export class TagManagementPageComponent {
     });
   }
 
+  onImplicationQueryChange(query: string): void {
+    this.implicationQuery$.next(query);
+  }
+
+  addImplication(tag: ManagedTag): void {
+    const model = this.editTag();
+    if (!model || this.implicationBusy()) return;
+
+    this.implicationBusy.set(true);
+    this.api.addTagImplication(model.id, tag.id).subscribe({
+      next: () => {
+        this.implicationBusy.set(false);
+        this.implicationDraft.set('');
+        this.implicationQuery$.next('');
+        this.loadImplications(model.id);
+        this.loadTags();
+      },
+      error: err => {
+        this.implicationBusy.set(false);
+        this.toast.error(errorMessage('Failed to add implication', err));
+      },
+    });
+  }
+
+  removeImplication(tag: ManagedTag): void {
+    const model = this.editTag();
+    if (!model || this.implicationBusy()) return;
+
+    this.implicationBusy.set(true);
+    this.api.removeTagImplication(model.id, tag.id).subscribe({
+      next: () => {
+        this.implicationBusy.set(false);
+        this.implications.update(current => ({ ...current, implies: current.implies.filter(implied => implied.id !== tag.id) }));
+        this.loadTags();
+      },
+      error: err => {
+        this.implicationBusy.set(false);
+        this.toast.error(errorMessage('Failed to remove implication', err));
+      },
+    });
+  }
+
+  categoryClass(category: TagCategoryKind): string {
+    return CATEGORY_TEXT_CLASSES[category];
+  }
+
   deleteTagFromEdit(): void {
     const model = this.editTag();
     if (!model) return;
@@ -294,6 +337,32 @@ export class TagManagementPageComponent {
 
   getCategoryLabel(category: TagCategoryKind): string {
     return CATEGORY_OPTIONS.find(option => option.value === category)?.label ?? 'General';
+  }
+
+  private searchTags(query$: Observable<string>, include: (tag: ManagedTag) => boolean) {
+    return toSignal(
+      query$.pipe(
+        switchMap(query => {
+          if (!query) return of([] as ManagedTag[]);
+          return this.api.getManagedTags(query, 0, 10).pipe(
+            map(result => result.results.filter(include)),
+            catchError(() => of([] as ManagedTag[])),
+          );
+        }),
+      ),
+      { initialValue: [] as ManagedTag[] },
+    );
+  }
+
+  private loadImplications(tagId: number): void {
+    this.api.getTagImplications(tagId).subscribe({
+      next: implications => {
+        if (this.editTag()?.id === tagId) {
+          this.implications.set(implications);
+        }
+      },
+      error: err => this.toast.error(errorMessage('Failed to load implications', err)),
+    });
   }
 
   private loadAliases(tagId: number): void {

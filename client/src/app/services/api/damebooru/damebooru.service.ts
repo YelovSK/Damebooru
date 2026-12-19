@@ -23,6 +23,12 @@ import {
   type PostRating,
   type UpdatePostMetadata,
   type ManagedTag,
+  type TagImplications,
+  type TagImplicationBulkResult,
+  type TagImplicationList,
+  type TagImplicationPair,
+  type TagImplicationSuggestionFilter,
+  type TagImplicationSuggestionList,
   type TagCategoryKind,
   type DamebooruPostsAroundDto,
   type FolderPostOrder,
@@ -617,6 +623,48 @@ export class DamebooruService {
 
   removeTagAlias(id: number, name: string): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/tags/${id}/aliases/${encodeURIComponent(name)}`);
+  }
+
+  getTagImplications(id: number): Observable<TagImplications> {
+    return this.http.get<TagImplications>(`${this.baseUrl}/tags/${id}/implications`);
+  }
+
+  addTagImplication(id: number, impliedTagId: number): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/tags/${id}/implications`, { impliedTagId });
+  }
+
+  removeTagImplication(id: number, impliedTagId: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/tags/${id}/implications/${impliedTagId}`);
+  }
+
+  getAllTagImplications(query: string): Observable<TagImplicationList> {
+    return this.http.get<TagImplicationList>(`${this.baseUrl}/tags/implications`, { params: new HttpParams().set("query", query) });
+  }
+
+  removeTagImplications(pairs: TagImplicationPair[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/tags/implications/removals`, { pairs });
+  }
+
+  addTagImplications(pairs: TagImplicationPair[]): Observable<TagImplicationBulkResult> {
+    return this.http.post<TagImplicationBulkResult>(`${this.baseUrl}/tags/implications`, { pairs });
+  }
+
+  getTagImplicationSuggestions(filter: TagImplicationSuggestionFilter): Observable<TagImplicationSuggestionList> {
+    let params = new HttpParams()
+      .set("minSharePercent", filter.minSharePercent)
+      .set("minPosts", filter.minPosts);
+    for (const category of filter.tagCategories) {
+      params = params.append("tagCategories", category);
+    }
+    for (const category of filter.impliedCategories) {
+      params = params.append("impliedCategories", category);
+    }
+
+    return this.http.get<TagImplicationSuggestionList>(`${this.baseUrl}/tags/implication-suggestions`, { params });
+  }
+
+  dismissTagImplicationSuggestions(pairs: TagImplicationPair[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/tags/implication-suggestions/dismissals`, { pairs });
   }
 
   // --- Duplicates ---

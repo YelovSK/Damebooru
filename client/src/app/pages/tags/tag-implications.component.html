@@ -1,0 +1,36 @@
+<div class="mb-4 max-w-md">
+  <app-search-input placeholder="Search either tag..." [value]="query()" (searchChange)="onSearch($event)" />
+</div>
+
+@if (result(); as list) {
+<div class="flex flex-col gap-1 transition-opacity" [class.opacity-60]="loading()">
+  <div class="mb-1 flex flex-wrap items-center gap-3 border-b border-line pb-2 text-sm">
+    <button appButton type="button" size="sm" variant="ghost" [disabled]="list.items.length === 0" (click)="selection.toggleAll()">
+      {{ selection.allSelected() ? 'Clear selection' : 'Select all' }}
+    </button>
+    <span class="flex-1 text-xs text-fg-subtle">
+      @if (list.items.length < list.totalCount) {
+      Showing {{ list.items.length | number }} of {{ list.totalCount | number }}
+      } @else {
+      {{ list.totalCount | number }} implications
+      }
+    </span>
+    <button appButton type="button" size="sm" variant="danger" [disabled]="busy() || selection.selected().length === 0"
+      (click)="confirmRemove(selection.selected())">Remove {{ selection.selected().length | number }}</button>
+  </div>
+
+  @for (implication of list.items; track key(implication)) {
+  <app-implication-row [implication]="implication" [selected]="selection.isSelected(implication)"
+    (toggled)="selection.toggle(implication)">
+    <span detail>{{ implication.tag.usages | number }} posts</span>
+    <button appButton type="button" size="sm" variant="ghost" (click)="editTag.emit(implication.tag)">Edit</button>
+    <button appButton type="button" size="sm" variant="ghost" class="hover:!text-danger" [disabled]="busy()"
+      (click)="confirmRemove([implication])">Remove</button>
+  </app-implication-row>
+  } @empty {
+  <span class="px-3 text-sm italic text-fg-subtle">No implications</span>
+  }
+</div>
+} @else if (loading()) {
+<span class="text-sm text-fg-subtle">Loading…</span>
+}
