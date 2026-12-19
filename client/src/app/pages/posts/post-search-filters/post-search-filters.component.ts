@@ -45,7 +45,8 @@ export class PostSearchFiltersComponent {
   queryChange = output<string>();
   searchTrigger = output<void>();
 
-  readonly chipDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'options' || d.value.kind === 'flag');
+  readonly optionDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'options');
+  readonly flagDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'flag');
   readonly rangeDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'range');
   readonly otherDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'text' || d.value.kind === 'sort');
   readonly sortDirectionOptions: FormDropdownOption<string>[] = SORT_DIRECTIONS.map(d => ({ label: d.label, value: d.value }));

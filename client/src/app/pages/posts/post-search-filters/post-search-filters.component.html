@@ -44,9 +44,23 @@
 
 <ng-template #panel>
     <div class="space-y-4">
-        @for (directive of chipDirectives; track directive.key) {
+        @for (directive of optionDirectives; track directive.key) {
         <ng-container [ngTemplateOutlet]="directiveSection" [ngTemplateOutletContext]="{ $implicit: directive }" />
         }
+
+        <section>
+            <h3 class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-fg-subtle">Status</h3>
+            <div class="flex flex-wrap gap-1.5">
+                @for (directive of flagDirectives; track directive.key) {
+                @if (directive.value.kind === 'flag') {
+                <button type="button" appButton size="sm" [variant]="chipVariant(directive, 'true')"
+                    [appTooltip]="chipHint(directive, 'true')" (click)="toggleValue(directive, 'true')">
+                    {{ directive.value.label }}
+                </button>
+                }
+                }
+            </div>
+        </section>
 
         <div class="grid grid-cols-2 gap-x-3 gap-y-2">
             @for (directive of rangeDirectives; track directive.key) {
@@ -89,12 +103,6 @@
                 </button>
                 }
             </div>
-            }
-            @case ('flag') {
-            <button type="button" appButton size="sm" [variant]="chipVariant(directive, 'true')"
-                [appTooltip]="chipHint(directive, 'true')" (click)="toggleValue(directive, 'true')">
-                {{ directive.value.label }}
-            </button>
             }
             @case ('text') {
             <div class="flex items-center gap-2">
