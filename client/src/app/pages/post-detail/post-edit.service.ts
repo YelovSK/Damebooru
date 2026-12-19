@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type Observable, of, catchError, tap, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { ToastService } from '@services/toast.service';
-import { type DamebooruPostDto, type UpdatePostMetadata, PostTagSource, type TagCategoryKind } from '@models';
+import { type DamebooruPostDto, type UpdatePostMetadata, PostTagSource, type TagCategoryKind, type PostRating } from '@models';
 import { areArraysEqual, areSetsEqual } from '@shared/utils/utils';
 import { errorMessage } from '@shared/utils/http-error';
 
@@ -17,6 +17,7 @@ export interface PostEditTag {
 export interface PostEditState {
   sources: string[];
   tags: PostEditTag[];
+  rating: PostRating | null;
 }
 
 @Injectable()
@@ -47,7 +48,8 @@ export class PostEditService {
 
     return (
       !areArraysEqual(originalSources, current.sources) ||
-      !areSetsEqual(originalTags, currentTags)
+      !areSetsEqual(originalTags, currentTags) ||
+      (original.rating ?? null) !== current.rating
     );
   });
 
@@ -61,6 +63,7 @@ export class PostEditService {
         sources: [...t.sources],
         category: t.category,
       })),
+      rating: post.rating ?? null,
     });
     this.isEditing.set(true);
   }
@@ -72,6 +75,10 @@ export class PostEditService {
 
   setSources(sources: string[]) {
     this.editState.update(state => state ? { ...state, sources } : null);
+  }
+
+  setRating(rating: PostRating | null) {
+    this.editState.update(state => state ? { ...state, rating } : null);
   }
 
   addTag(tag: string, tagId?: number, category?: TagCategoryKind) {
@@ -161,7 +168,10 @@ export class PostEditService {
         .filter(t => !!t.name);
     }
 
+    const ratingChanged = (post.rating ?? null) !== state.rating;
+
     return this.damebooru.updatePost(post.id, payload).pipe(
+      switchMap(() => ratingChanged ? this.damebooru.setPostRating(post.id, state.rating) : of(undefined)),
       switchMap(() => this.damebooru.getPost(post.id)),
       tap(updatedPost => {
         this.isSaving.set(false);

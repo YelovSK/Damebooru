@@ -51,6 +51,7 @@ import {
   type AiTagPreview,
   PostRating,
   PostRatingSource,
+  PostTagSource,
 } from "@models";
 import { AutocompleteComponent } from "@shared/components/autocomplete/autocomplete.component";
 import { ProgressiveImageComponent } from "@shared/components/progressive-image/progressive-image.component";
@@ -80,11 +81,11 @@ const RATING_OPTIONS: FormDropdownOption<PostRating | null>[] = [
   { label: "Explicit", value: PostRating.Explicit },
 ];
 
-const RATING_SOURCE_LABELS: Record<PostRatingSource, string> = {
-  [PostRatingSource.Ai]: "AI",
-  [PostRatingSource.Gelbooru]: "Gelbooru",
-  [PostRatingSource.Danbooru]: "Danbooru",
-  [PostRatingSource.Manual]: "Manual",
+const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
+  [PostRatingSource.Ai]: PostTagSource.Ai,
+  [PostRatingSource.Gelbooru]: PostTagSource.Gelbooru,
+  [PostRatingSource.Danbooru]: PostTagSource.Danbooru,
+  [PostRatingSource.Manual]: PostTagSource.Manual,
 };
 
 @Component({
@@ -1123,27 +1124,12 @@ export class PostDetailComponent {
 
   readonly ratingOptions = RATING_OPTIONS;
 
-  ratingSourceLabel(source: PostRatingSource | null | undefined): string | null {
-    return source == null ? null : RATING_SOURCE_LABELS[source];
+  ratingLabel(rating: PostRating | null | undefined): string {
+    return RATING_OPTIONS.find(option => option.value === (rating ?? null))?.label ?? "Unrated";
   }
 
-  setRating(rating: PostRating | null) {
-    const post = this.post();
-    if (!post || rating === (post.rating ?? null)) return;
-
-    this.damebooru
-      .setPostRating(post.id, rating)
-      .pipe(switchMap(() => this.damebooru.getPost(post.id)))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (updatedPost) => {
-          this.replacePostInWindow(updatedPost);
-          this.reloadAuditForCurrentPost();
-        },
-        error: () => {
-          this.toastService.error("Failed to update rating");
-        },
-      });
+  ratingSourceIcons(source: PostRatingSource | null | undefined): PostTagSource[] {
+    return source == null ? [] : [RATING_SOURCE_TAG_SOURCES[source]];
   }
 
   toggleFavorite() {

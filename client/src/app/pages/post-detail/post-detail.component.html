@@ -131,13 +131,15 @@
                         }
 
                         <span class="self-center text-fg-muted">Rating</span>
+                        @if (editService.isEditing() && editService.currentState(); as state) {
+                        <app-form-dropdown class="min-w-0" [options]="ratingOptions" [value]="state.rating"
+                            (valueChange)="editService.setRating($event)" />
+                        } @else {
                         <div class="flex min-w-0 items-center gap-2">
-                            <app-form-dropdown class="min-w-0 flex-1" [options]="ratingOptions" [value]="pd.rating ?? null"
-                                (valueChange)="setRating($event)" />
-                            @if (ratingSourceLabel(pd.ratingSource); as source) {
-                            <span class="shrink-0 text-xs text-fg-subtle">{{ source }}</span>
-                            }
+                            <span class="text-fg font-medium">{{ ratingLabel(pd.rating) }}</span>
+                            <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
                         </div>
+                        }
 
                     </div>
 
