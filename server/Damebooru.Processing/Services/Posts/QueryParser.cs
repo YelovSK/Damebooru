@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Damebooru.Core.Entities;
 using Damebooru.Processing.Services;
 
@@ -18,7 +20,8 @@ public enum SearchSortField
     Width,
     Height,
     SizeBytes,
-    Id
+    Id,
+    Random
 }
 
 public enum SearchSortDirection
@@ -27,40 +30,54 @@ public enum SearchSortDirection
     Desc
 }
 
-public enum NumericComparisonOperator
+/// <summary>Values from <see cref="From"/> (inclusive) up to <see cref="Before"/> (exclusive); a null bound is open.</summary>
+public sealed record SearchRange<T>(T? From, T? Before) where T : struct, IComparable<T>
 {
-    Equal,
-    GreaterThan,
-    GreaterThanOrEqual,
-    LessThan,
-    LessThanOrEqual
-}
+    public static readonly SearchRange<T> All = new(null, null);
 
-public sealed record NumericFilter(NumericComparisonOperator Operator, int Value);
+    public SearchRange<T> Intersect(SearchRange<T> other) => new(
+        From is { } a && other.From is { } b ? (a.CompareTo(b) >= 0 ? a : b) : From ?? other.From,
+        Before is { } c && other.Before is { } d ? (c.CompareTo(d) <= 0 ? c : d) : Before ?? other.Before);
+}
 
 public class SearchQuery
 {
     public List<string> IncludedTags { get; set; } = new();
     public List<string> ExcludedTags { get; set; } = new();
+    // Tags prefixed with ~: a post needs at least one of them.
+    public List<string> AnyOfTags { get; set; } = new();
     public List<string> IncludedFilenames { get; set; } = new();
     public List<string> ExcludedFilenames { get; set; } = new();
+    // "none" stands for posts without sources.
+    public List<string> IncludedSources { get; set; } = new();
+    public List<string> ExcludedSources { get; set; } = new();
     public HashSet<PostMediaType> IncludedMediaTypes { get; set; } = [];
     public HashSet<PostMediaType> ExcludedMediaTypes { get; set; } = [];
     // null stands for unrated posts.
     public HashSet<PostRating?> IncludedRatings { get; set; } = [];
     public HashSet<PostRating?> ExcludedRatings { get; set; } = [];
-    public NumericFilter? TagCountFilter { get; set; }
+    public SearchRange<int>? TagCount { get; set; }
+    public SearchRange<int>? Width { get; set; }
+    public SearchRange<int>? Height { get; set; }
+    public SearchRange<double>? Ratio { get; set; }
+    public SearchRange<long>? SizeBytes { get; set; }
+    public SearchRange<DateTime>? FileModifiedDate { get; set; }
+    public SearchRange<DateTime>? ImportDate { get; set; }
     public bool? FavoriteFilter { get; set; }
     // Selects posts with a file waiting in an inbox, instead of posts in the library. A library post with an inbox copy is both.
     public bool InboxFilter { get; set; }
     public SearchSortField SortField { get; set; } = SearchSortField.FileModifiedDate;
     public SearchSortDirection SortDirection { get; set; } = SearchSortDirection.Desc;
+    public int RandomSeed { get; set; }
 }
 
 public static class QueryParser
 {
-    public static SearchQuery Parse(string query)
+    private const double RatioTolerance = 0.01;
+
+    public static SearchQuery Parse(string query, DateTime? utcNow = null)
     {
+        var now = utcNow ?? DateTime.UtcNow;
         var result = new SearchQuery();
         if (string.IsNullOrWhiteSpace(query)) return result;
 
@@ -74,8 +91,14 @@ public static class QueryParser
                 continue;
             }
 
-            if (TryParseDirective(result, token, isNegated))
+            if (TryParseDirective(result, token, isNegated, now))
             {
+                continue;
+            }
+
+            if (!isNegated && token.Length > 1 && token[0] == '~')
+            {
+                result.AnyOfTags.Add(UnescapeToken(token[1..]));
                 continue;
             }
 
@@ -93,7 +116,7 @@ public static class QueryParser
         return result;
     }
 
-    private static bool TryParseDirective(SearchQuery result, string token, bool isNegated)
+    private static bool TryParseDirective(SearchQuery result, string token, bool isNegated, DateTime now)
     {
         var separatorIndex = IndexOfUnescapedColon(token);
         if (separatorIndex <= 0 || separatorIndex == token.Length - 1)
@@ -158,20 +181,30 @@ public static class QueryParser
             return parsedAny;
         }
 
-        if (key is "tag-count" or "tagcount")
+        // Negated ranges are ignored rather than turned into tags; a range with both bounds says the same more clearly.
+        switch (key)
         {
-            if (!TryParseNumericFilter(value, out var numericFilter))
-            {
+            case "tag-count" or "tagcount":
+                SetRange<int>(value, isNegated, TryParseInteger, range => result.TagCount = range);
                 return true;
-            }
-
-            // Negative tag-count is uncommon and ambiguous; ignore it instead of turning it into a tag token.
-            if (!isNegated)
-            {
-                result.TagCountFilter = numericFilter;
-            }
-
-            return true;
+            case "width":
+                SetRange<int>(value, isNegated, TryParseInteger, range => result.Width = range);
+                return true;
+            case "height":
+                SetRange<int>(value, isNegated, TryParseInteger, range => result.Height = range);
+                return true;
+            case "ratio" or "aspect":
+                SetRange<double>(value, isNegated, TryParseRatio, range => result.Ratio = range);
+                return true;
+            case "size" or "filesize":
+                SetRange<long>(value, isNegated, TryParseSize, range => result.SizeBytes = range);
+                return true;
+            case "date":
+                SetRange<DateTime>(value, isNegated, (string text, out ValueSpan<DateTime> span) => TryParseDate(text, now, out span), range => result.FileModifiedDate = range);
+                return true;
+            case "imported" or "import-date":
+                SetRange<DateTime>(value, isNegated, (string text, out ValueSpan<DateTime> span) => TryParseDate(text, now, out span), range => result.ImportDate = range);
+                return true;
         }
 
         if (key is "favorite" or "fav")
@@ -197,7 +230,13 @@ public static class QueryParser
 
         if (key is "sort" or "order")
         {
-            if (TryParseSort(value, out var sortField, out var sortDirection))
+            if (TryParseRandomSort(value, out var seed))
+            {
+                result.SortField = SearchSortField.Random;
+                result.SortDirection = SearchSortDirection.Asc;
+                result.RandomSeed = seed;
+            }
+            else if (TryParseSort(value, out var sortField, out var sortDirection))
             {
                 result.SortField = sortField;
                 result.SortDirection = sortDirection;
@@ -228,6 +267,16 @@ public static class QueryParser
             }
 
             return parsedAny;
+        }
+
+        if (key is "source")
+        {
+            foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                (isNegated ? result.ExcludedSources : result.IncludedSources).Add(raw);
+            }
+
+            return true;
         }
 
         return false;
@@ -411,55 +460,204 @@ public static class QueryParser
         }
     }
 
-    private static bool TryParseNumericFilter(string value, out NumericFilter filter)
+    private static bool TryParseRandomSort(string value, out int seed)
     {
-        var text = value.Trim();
-        if (string.IsNullOrEmpty(text))
+        seed = 0;
+        var parts = value.Trim().ToLowerInvariant().Split(':');
+        return parts[0] == "random"
+            && (parts.Length == 1 || (parts.Length == 2 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out seed)));
+    }
+
+    // A typed value covers a span: 5 is [5, 6), 2024-05 the whole month, 1.5mb up to 1.6mb. Operators compare
+    // against the span, so >2024 starts in 2025 and <=2024 includes all of it. Ages (7d) are points in time
+    // counted backwards, so their operators flip: <7d is newer than seven days ago.
+    private readonly record struct ValueSpan<T>(T Low, T High, bool IsAge = false);
+
+    private delegate bool SpanParser<T>(string text, out ValueSpan<T> span);
+
+    private static void SetRange<T>(string value, bool isNegated, SpanParser<T> parse, Action<SearchRange<T>> set)
+        where T : struct, IComparable<T>
+    {
+        if (!isNegated && TryParseRange(value, parse, out var range))
         {
-            filter = default!;
+            set(range);
+        }
+    }
+
+    private static bool TryParseRange<T>(string text, SpanParser<T> parse, out SearchRange<T> range)
+        where T : struct, IComparable<T>
+    {
+        range = SearchRange<T>.All;
+        var dots = text.IndexOf("..", StringComparison.Ordinal);
+        if (dots < 0)
+        {
+            return TryParseComparison(text, parse, out range);
+        }
+
+        var low = text[..dots].Trim();
+        var high = text[(dots + 2)..].Trim();
+        if (low.Length == 0 && high.Length == 0)
+        {
             return false;
         }
 
-        NumericComparisonOperator @operator;
-        string numberPart;
-        if (text.StartsWith(">="))
+        if (low.Length > 0)
         {
-            @operator = NumericComparisonOperator.GreaterThanOrEqual;
-            numberPart = text[2..];
-        }
-        else if (text.StartsWith("<="))
-        {
-            @operator = NumericComparisonOperator.LessThanOrEqual;
-            numberPart = text[2..];
-        }
-        else if (text.StartsWith('>'))
-        {
-            @operator = NumericComparisonOperator.GreaterThan;
-            numberPart = text[1..];
-        }
-        else if (text.StartsWith('<'))
-        {
-            @operator = NumericComparisonOperator.LessThan;
-            numberPart = text[1..];
-        }
-        else if (text.StartsWith('='))
-        {
-            @operator = NumericComparisonOperator.Equal;
-            numberPart = text[1..];
-        }
-        else
-        {
-            @operator = NumericComparisonOperator.Equal;
-            numberPart = text;
+            if (!TryParseComparison(">=" + low, parse, out var from))
+            {
+                return false;
+            }
+
+            range = range.Intersect(from);
         }
 
-        if (!int.TryParse(numberPart.Trim(), out var valueNumber))
+        if (high.Length > 0)
         {
-            filter = default!;
+            if (!TryParseComparison("<=" + high, parse, out var to))
+            {
+                return false;
+            }
+
+            range = range.Intersect(to);
+        }
+
+        return true;
+    }
+
+    private static bool TryParseComparison<T>(string text, SpanParser<T> parse, out SearchRange<T> range)
+        where T : struct, IComparable<T>
+    {
+        range = SearchRange<T>.All;
+        var operatorLength = text.StartsWith(">=") || text.StartsWith("<=") ? 2 : text.Length > 0 && text[0] is '>' or '<' or '=' ? 1 : 0;
+        var @operator = text[..operatorLength];
+        if (!parse(text[operatorLength..].Trim().ToLowerInvariant(), out var span))
+        {
             return false;
         }
 
-        filter = new NumericFilter(@operator, valueNumber);
+        if (span.IsAge)
+        {
+            @operator = @operator switch
+            {
+                ">" => "<",
+                ">=" => "<=",
+                "<=" => ">=",
+                _ => ">",
+            };
+        }
+
+        range = @operator switch
+        {
+            ">" => new SearchRange<T>(span.High, null),
+            ">=" => new SearchRange<T>(span.Low, null),
+            "<" => new SearchRange<T>(null, span.Low),
+            "<=" => new SearchRange<T>(null, span.High),
+            _ => new SearchRange<T>(span.Low, span.High),
+        };
+        return true;
+    }
+
+    private static bool TryParseInteger(string text, out ValueSpan<int> span)
+    {
+        var parsed = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value < int.MaxValue;
+        span = new ValueSpan<int>(value, value + 1);
+        return parsed;
+    }
+
+    private static bool TryParseRatio(string text, out ValueSpan<double> span)
+    {
+        span = default;
+        var parts = text.Split(':', '/');
+        if (parts.Length > 2
+            || !double.TryParse(parts[0], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var ratio))
+        {
+            return false;
+        }
+
+        if (parts.Length == 2)
+        {
+            if (!double.TryParse(parts[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var divisor) || divisor <= 0)
+            {
+                return false;
+            }
+
+            ratio /= divisor;
+        }
+
+        span = new ValueSpan<double>(ratio - RatioTolerance, ratio + RatioTolerance);
+        return true;
+    }
+
+    private static readonly Regex SizePattern = new(@"^(\d+)(?:\.(\d+))?(b|kb|mb|gb)?$", RegexOptions.Compiled);
+
+    private static bool TryParseSize(string text, out ValueSpan<long> span)
+    {
+        span = default;
+        var match = SizePattern.Match(text);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        var unit = match.Groups[3].Value switch
+        {
+            "kb" => 1024L,
+            "mb" => 1024L * 1024,
+            "gb" => 1024L * 1024 * 1024,
+            _ => 1L,
+        };
+        var fraction = match.Groups[2].Value;
+        var value = decimal.Parse($"{match.Groups[1].Value}.{(fraction.Length > 0 ? fraction : "0")}", CultureInfo.InvariantCulture);
+        if (value * unit >= long.MaxValue / 2)
+        {
+            return false;
+        }
+
+        // The precision typed sets the span's width: 1.5mb covers up to 1.6mb.
+        var step = Math.Max(1L, (long)(unit / (decimal)Math.Pow(10, fraction.Length)));
+        var low = (long)(value * unit);
+        span = new ValueSpan<long>(low, low + step);
+        return true;
+    }
+
+    private static readonly Regex DatePattern = new(@"^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$", RegexOptions.Compiled);
+    private static readonly Regex AgePattern = new(@"^(\d{1,5})(d|w|mo|y)$", RegexOptions.Compiled);
+
+    private static bool TryParseDate(string text, DateTime now, out ValueSpan<DateTime> span)
+    {
+        span = default;
+        var age = AgePattern.Match(text);
+        if (age.Success)
+        {
+            var amount = int.Parse(age.Groups[1].Value, CultureInfo.InvariantCulture);
+            var point = age.Groups[2].Value switch
+            {
+                "d" => now.AddDays(-amount),
+                "w" => now.AddDays(-7 * amount),
+                "mo" => now.AddMonths(-amount),
+                _ => now.AddYears(-Math.Min(amount, now.Year - 1)),
+            };
+            span = new ValueSpan<DateTime>(point, point, IsAge: true);
+            return true;
+        }
+
+        var date = DatePattern.Match(text);
+        if (!date.Success)
+        {
+            return false;
+        }
+
+        var year = int.Parse(date.Groups[1].Value, CultureInfo.InvariantCulture);
+        var month = date.Groups[2].Success ? int.Parse(date.Groups[2].Value, CultureInfo.InvariantCulture) : 1;
+        var day = date.Groups[3].Success ? int.Parse(date.Groups[3].Value, CultureInfo.InvariantCulture) : 1;
+        if (year is < 1 or > 9998 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
+        {
+            return false;
+        }
+
+        var start = new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc);
+        var end = date.Groups[3].Success ? start.AddDays(1) : date.Groups[2].Success ? start.AddMonths(1) : start.AddYears(1);
+        span = new ValueSpan<DateTime>(start, end);
         return true;
     }
 

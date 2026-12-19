@@ -10,7 +10,8 @@ export type SearchDirectiveValue =
   | { kind: 'options'; options: readonly SearchValueOption[]; multiple: boolean }
   /** A yes/no filter; `key:false` and `-key:true` both mean excluded. `label` names the included state. */
   | { kind: 'flag'; label: string }
-  | { kind: 'number' }
+  /** One comparison (`>=5`) or range (`2..10`) of the unit's values. */
+  | { kind: 'range'; unit: SearchRangeUnit; placeholder: string }
   | { kind: 'text'; placeholder: string }
   | {
     kind: 'sort';
@@ -48,8 +49,16 @@ export interface ActiveSearchValue {
   negated: boolean;
 }
 
-export const NUMBER_OPERATORS = ['=', '>', '>=', '<', '<='] as const;
-export type NumberOperator = (typeof NUMBER_OPERATORS)[number];
+export type SearchRangeUnit = 'count' | 'size' | 'ratio' | 'date';
+
+const RANGE_VALUE_PATTERNS: Record<SearchRangeUnit, RegExp> = {
+  count: /^\d+$/,
+  size: /^\d+(\.\d+)?(b|kb|mb|gb)?$/,
+  ratio: /^\d+(\.\d+)?([:/]\d+(\.\d+)?)?$/,
+  date: /^(\d{4}(-\d{1,2}(-\d{1,2})?)?|\d{1,5}(d|w|mo|y))$/,
+};
+
+export const RANDOM_SORT_FIELD = 'random';
 
 const BOOLEAN_OPTIONS: readonly SearchValueOption[] = [
   { value: 'true', label: 'Yes', aliases: ['yes', 'on', '1'] },
@@ -65,7 +74,7 @@ export const SORT_DIRECTIVE = {
   key: 'sort',
   aliases: ['order'],
   label: 'Sort',
-  description: 'Sort results. Fields sort ascending unless a direction is given; new and old sort by file date, newest or oldest first. Without a sort, newest files come first.',
+  description: 'Sort results. Fields sort ascending unless a direction is given; new and old sort by file date, newest or oldest first. Without a sort, newest files come first. random shuffles; the number after it picks the shuffle and is added when you search.',
   negatable: false,
   value: {
     kind: 'sort',
@@ -77,6 +86,7 @@ export const SORT_DIRECTIVE = {
       { value: 'width', label: 'Width' },
       { value: 'height', label: 'Height' },
       { value: 'id', label: 'ID' },
+      { value: RANDOM_SORT_FIELD, label: 'Random' },
     ],
     presets: [
       { value: 'new', label: 'File date, newest first', aliases: ['newest'], sort: 'modified-date:desc' },
@@ -84,7 +94,7 @@ export const SORT_DIRECTIVE = {
     ],
     defaultSort: 'modified-date:desc',
   },
-  examples: ['sort:new', 'sort:tag-count:desc'],
+  examples: ['sort:new', 'sort:tag-count:desc', 'sort:random'],
 } satisfies SearchDirective;
 
 export const SEARCH_DIRECTIVES: readonly SearchDirective[] = [
@@ -146,19 +156,82 @@ export const SEARCH_DIRECTIVES: readonly SearchDirective[] = [
     key: 'tag-count',
     aliases: ['tagcount'],
     label: 'Tag count',
-    description: `Filter by number of tags. Operators: ${NUMBER_OPERATORS.join(', ')}.`,
+    description: 'Filter by number of tags.',
     negatable: false,
-    value: { kind: 'number' },
+    value: { kind: 'range', unit: 'count', placeholder: '0, >=5, 2..10' },
     examples: ['tag-count:0', 'tag-count:>=5'],
+  },
+  {
+    key: 'width',
+    aliases: [],
+    label: 'Width',
+    description: 'Filter by width in pixels.',
+    negatable: false,
+    value: { kind: 'range', unit: 'count', placeholder: '>=1920' },
+    examples: ['width:>=1920'],
+  },
+  {
+    key: 'height',
+    aliases: [],
+    label: 'Height',
+    description: 'Filter by height in pixels.',
+    negatable: false,
+    value: { kind: 'range', unit: 'count', placeholder: '<1000' },
+    examples: ['height:1080', 'height:<1000'],
+  },
+  {
+    key: 'ratio',
+    aliases: ['aspect'],
+    label: 'Aspect ratio',
+    description: 'Filter by width divided by height, as a decimal or W:H. Exact values allow a small tolerance; >1 is landscape, <1 portrait.',
+    negatable: false,
+    value: { kind: 'range', unit: 'ratio', placeholder: '16:9, >1' },
+    examples: ['ratio:16:9', 'ratio:>1'],
+  },
+  {
+    key: 'size',
+    aliases: ['filesize'],
+    label: 'File size',
+    description: 'Filter by file size in b, kb, mb or gb. The precision typed sets how close a match must be: 1.5mb covers up to 1.6mb.',
+    negatable: false,
+    value: { kind: 'range', unit: 'size', placeholder: '>5mb, 100kb..2mb' },
+    examples: ['size:>5mb', 'size:100kb..2mb'],
+  },
+  {
+    key: 'date',
+    aliases: [],
+    label: 'File date',
+    description: 'Filter by file date. A year, month or day covers the whole period. Ages like 7d, 2w, 3mo or 1y count back from now, so <30d is the last 30 days.',
+    negatable: false,
+    value: { kind: 'range', unit: 'date', placeholder: '2024, >=2024-05, <30d' },
+    examples: ['date:2024', 'date:2023..2024-06', 'date:<30d'],
+  },
+  {
+    key: 'imported',
+    aliases: ['import-date'],
+    label: 'Import date',
+    description: 'Filter by when the file was imported, with the same values as the file date.',
+    negatable: false,
+    value: { kind: 'range', unit: 'date', placeholder: '<7d, 2025-01' },
+    examples: ['imported:<7d', 'imported:2025-01'],
   },
   {
     key: 'filename',
     aliases: ['file'],
     label: 'Filename',
-    description: 'Match text in the relative file path. Supports * and ? wildcards.',
+    description: 'Match text in the relative file path, folders included. Supports * and ? wildcards.',
     negatable: true,
     value: { kind: 'text', placeholder: 'Path contains… (* and ? wildcards)' },
-    examples: ['filename:abc.jpg', 'filename:*wallpaper*', '-filename:tmp'],
+    examples: ['filename:abc.jpg', 'filename:*wallpaper*', 'file:rezero/emilia/*', '-filename:tmp'],
+  },
+  {
+    key: 'source',
+    aliases: [],
+    label: 'Source',
+    description: 'Match text in source URLs; * matches anything. none matches posts without sources.',
+    negatable: true,
+    value: { kind: 'text', placeholder: 'URL contains… (none for no sources)' },
+    examples: ['source:none', 'source:pixiv', '-source:twitter'],
   },
   SORT_DIRECTIVE,
 ];
@@ -170,8 +243,8 @@ export function formatSearchDirectiveSyntax(directive: SearchDirective): string 
       return `${directive.key}:${value.options.map(o => o.value).join(value.multiple ? ',' : '|')}`;
     case 'flag':
       return `${directive.key}:true|false`;
-    case 'number':
-      return `${directive.key}:[op]N`;
+    case 'range':
+      return `${directive.key}:[=|>|>=|<|<=]VALUE or ${directive.key}:FROM..TO`;
     case 'text':
       return `${directive.key}:TEXT`;
     case 'sort':
@@ -329,19 +402,24 @@ export function getSearchSyntaxSuggestions(word: string): SearchSyntaxSuggestion
       const directionIndex = typedValue.indexOf(':');
       if (directionIndex >= 0) {
         const field = typedValue.slice(0, directionIndex);
+        if (field === RANDOM_SORT_FIELD) {
+          return [];
+        }
         return matchOptions(SORT_DIRECTIONS, typedValue.slice(directionIndex + 1))
           .map(d => ({ text: `${head}${field}:${d.value}`, label: d.label, complete: true }));
       }
 
       return [
         ...matchOptions(value.presets, typedValue).map(p => ({ text: head + p.value, label: p.label, complete: true })),
-        ...matchOptions(value.fields, typedValue).map(f => ({ text: `${head}${f.value}:`, label: f.label, complete: false })),
+        ...matchOptions(value.fields, typedValue).map(f => f.value === RANDOM_SORT_FIELD
+          ? { text: head + f.value, label: f.label, complete: true }
+          : { text: `${head}${f.value}:`, label: f.label, complete: false }),
       ];
     }
     case 'flag':
       return matchOptions(BOOLEAN_OPTIONS, typedValue)
         .map(o => ({ text: head + o.value, label: o.label, complete: true }));
-    case 'number':
+    case 'range':
     case 'text':
       return [];
   }
@@ -388,6 +466,11 @@ function canonicalValue(directive: SearchDirective, raw: string): string | null 
         return preset.sort;
       }
 
+      const random = /^random(?::(\d+))?$/.exec(typed);
+      if (random) {
+        return random[1] === undefined ? RANDOM_SORT_FIELD : `${RANDOM_SORT_FIELD}:${random[1]}`;
+      }
+
       const [fieldPart, directionPart, ...rest] = typed.split(':');
       const field = findOption(value.fields, fieldPart);
       const direction = directionPart === undefined ? 'asc' : findOption(SORT_DIRECTIONS, directionPart)?.value;
@@ -397,18 +480,50 @@ function canonicalValue(directive: SearchDirective, raw: string): string | null 
       const flag = parseBoolean(raw);
       return flag === null ? null : String(flag);
     }
-    case 'number': {
-      const filter = parseNumberFilter(raw);
-      return filter ? `${filter.operator}${filter.value}` : null;
-    }
+    case 'range':
+      return isValidRangeValue(value.unit, typed) ? typed : null;
     case 'text':
       return raw.length > 0 ? raw : null;
   }
 }
 
-export function parseNumberFilter(raw: string): { operator: NumberOperator; value: number } | null {
-  const match = /^(>=|<=|>|<|=)?\s*(\d+)$/.exec(raw.trim());
-  return match ? { operator: (match[1] ?? '=') as NumberOperator, value: Number(match[2]) } : null;
+export function isValidRangeValue(unit: SearchRangeUnit, raw: string): boolean {
+  const value = raw.trim().toLowerCase();
+  const dots = value.indexOf('..');
+  if (dots < 0) {
+    return isValidRangeOperand(unit, value.replace(/^(>=|<=|>|<|=)/, ''));
+  }
+
+  const bounds = [value.slice(0, dots), value.slice(dots + 2)];
+  return bounds.some(Boolean) && bounds.every(b => b === '' || isValidRangeOperand(unit, b));
+}
+
+function isValidRangeOperand(unit: SearchRangeUnit, value: string): boolean {
+  if (!RANGE_VALUE_PATTERNS[unit].test(value)) {
+    return false;
+  }
+  if (unit === 'ratio') {
+    return !/[:/]0+(\.0+)?$/.test(value);
+  }
+  if (unit === 'date' && value.includes('-')) {
+    const [year, month, day] = value.split('-').map(Number);
+    return month >= 1 && month <= 12 && (day === undefined || (day >= 1 && day <= new Date(year, month, 0).getDate()));
+  }
+  return true;
+}
+
+/** Fills in a seed for a seedless `sort:random`, so paging and prev/next keep one shuffle. */
+export function withRandomSeed(query: string): string {
+  return query.split(/(\s+)/).map(token => {
+    const parsed = parseDirectiveToken(token);
+    return parsed?.directive === SORT_DIRECTIVE && parsed.value.toLowerCase() === RANDOM_SORT_FIELD
+      ? `${token}:${newRandomSeed()}`
+      : token;
+  }).join('');
+}
+
+export function newRandomSeed(): number {
+  return Math.floor(Math.random() * 1_000_000);
 }
 
 function parseBoolean(raw: string): boolean | null {

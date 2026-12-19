@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Damebooru.Core.DTOs;
 using Damebooru.Core.Entities;
 using Damebooru.Data;
@@ -74,15 +75,33 @@ public static class PostQueryExtensions
             .ThenBy(p => p.Id);
 
     public static IOrderedQueryable<Post> ApplySorting(this IQueryable<Post> query, SearchQuery searchQuery)
-        => query.ApplySorting(searchQuery.SortField, searchQuery.SortDirection);
+        => query.ApplySorting(searchQuery.SortField, searchQuery.SortDirection, searchQuery.RandomSeed);
+
+    /// <summary>
+    /// A shuffle the seed fixes, so every page and prev/next agree on one order: x = (id * a + seed) mod 2^31,
+    /// then x xor (x >> 16), times b, mod 2^31. SQLite has no xor, so it is spelled (x | y) - (x & y). Every step
+    /// stays below 2^63, because SQLite turns overflowing integers into floats.
+    /// </summary>
+    public static Expression<Func<Post, long>> RandomOrderKey(int seed)
+        => p => ((((p.Id * 1103515245L + seed) % 2147483648L) | ((p.Id * 1103515245L + seed) % 2147483648L / 65536))
+                - (((p.Id * 1103515245L + seed) % 2147483648L) & ((p.Id * 1103515245L + seed) % 2147483648L / 65536)))
+            * 747796405L % 2147483648L;
 
     public static IOrderedQueryable<Post> ApplySorting(
         this IQueryable<Post> query,
         SearchSortField sortField,
-        SearchSortDirection sortDirection)
+        SearchSortDirection sortDirection,
+        int randomSeed)
     {
         return (sortField, sortDirection) switch
         {
+            (SearchSortField.Random, SearchSortDirection.Asc) => query
+                .OrderBy(RandomOrderKey(randomSeed))
+                .ThenBy(p => p.Id),
+            (SearchSortField.Random, SearchSortDirection.Desc) => query
+                .OrderByDescending(RandomOrderKey(randomSeed))
+                .ThenByDescending(p => p.Id),
+
             (SearchSortField.FileModifiedDate, SearchSortDirection.Asc) => query
                 .OrderBy(p => p.FileModifiedDate)
                 .ThenBy(p => p.Id),

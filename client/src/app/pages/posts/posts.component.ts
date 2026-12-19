@@ -43,7 +43,7 @@ import { HotkeysService } from "@services/hotkeys.service";
 import { type DamebooruPostDto } from "@models";
 import { AutocompleteComponent } from "@shared/components/autocomplete/autocomplete.component";
 import { escapeTagName } from "@shared/utils/utils";
-import { getSearchSyntaxSuggestions, isSearchDirectiveWord } from "@shared/utils/post-search-syntax";
+import { getSearchSyntaxSuggestions, isSearchDirectiveWord, withRandomSeed } from "@shared/utils/post-search-syntax";
 import { AppLinks, AppPaths } from "@app/app.paths";
 import { StorageService, STORAGE_KEYS } from "@services/storage.service";
 import { SettingsService } from "@services/settings.service";
@@ -241,7 +241,7 @@ export class PostsComponent implements AfterViewInit {
         const syntax = getSearchSyntaxSuggestions(word).map(
           (suggestion): SearchSuggestion => ({ kind: "syntax", syntax: suggestion }),
         );
-        const tagWord = word.startsWith("-") ? word.substring(1) : word;
+        const tagWord = word.replace(/^[-~]/, "");
         if (tagWord.length < 1 || isSearchDirectiveWord(word)) {
           return of(syntax);
         }
@@ -394,7 +394,7 @@ export class PostsComponent implements AfterViewInit {
     const lastPart = parts[parts.length - 1] || "";
 
     const token = suggestion.kind === "tag"
-      ? (lastPart.startsWith("-") ? "-" : "") + escapeTagName(suggestion.tag.name)
+      ? (/^[-~]/.exec(lastPart)?.[0] ?? "") + escapeTagName(suggestion.tag.name)
       : suggestion.syntax.text;
     const complete = suggestion.kind === "tag" || suggestion.syntax.complete;
 
@@ -404,7 +404,7 @@ export class PostsComponent implements AfterViewInit {
   }
 
   onSearch(q: string): void {
-    const nextQuery = q.trim();
+    const nextQuery = withRandomSeed(q.trim());
     this.router.navigate([], {
       queryParams: {
         query: nextQuery.length > 0 ? nextQuery : null,

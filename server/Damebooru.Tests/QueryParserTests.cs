@@ -14,7 +14,7 @@ public class QueryParserTests
         Assert.Empty(parsed.ExcludedTags);
         Assert.Equal(SearchSortField.FileModifiedDate, parsed.SortField);
         Assert.Equal(SearchSortDirection.Desc, parsed.SortDirection);
-        Assert.Null(parsed.TagCountFilter);
+        Assert.Null(parsed.TagCount);
         Assert.Null(parsed.FavoriteFilter);
     }
 
@@ -46,24 +46,120 @@ public class QueryParserTests
         Assert.Contains(PostMediaType.Animation, parsed.ExcludedMediaTypes);
     }
 
-    [Fact]
-    public void Parse_TagCountDirective_ParsesOperatorAndValue()
+    [Theory]
+    [InlineData("12", 12, 13)]
+    [InlineData("=12", 12, 13)]
+    [InlineData(">12", 13, null)]
+    [InlineData(">=12", 12, null)]
+    [InlineData("<12", null, 12)]
+    [InlineData("<=12", null, 13)]
+    [InlineData("5..12", 5, 13)]
+    [InlineData("5..", 5, null)]
+    [InlineData("..12", null, 13)]
+    public void Parse_TagCountDirective_ParsesOperatorsAndRanges(string value, int? from, int? before)
     {
-        var parsed = QueryParser.Parse("tag-count:>=12");
+        var parsed = QueryParser.Parse("tag-count:" + value);
 
-        Assert.NotNull(parsed.TagCountFilter);
-        Assert.Equal(NumericComparisonOperator.GreaterThanOrEqual, parsed.TagCountFilter!.Operator);
-        Assert.Equal(12, parsed.TagCountFilter.Value);
+        Assert.Equal(new SearchRange<int>(from, before), parsed.TagCount);
     }
 
-    [Fact]
-    public void Parse_InvalidTagCountDirective_DoesNotFallbackToTag()
+    [Theory]
+    [InlineData("tag-count:abc")]
+    [InlineData("width:..")]
+    [InlineData("date:2024-13")]
+    [InlineData("-width:>100")]
+    public void Parse_InvalidOrNegatedRange_IsIgnoredInsteadOfBecomingATag(string query)
     {
-        var parsed = QueryParser.Parse("tag-count:abc");
+        var parsed = QueryParser.Parse(query);
 
-        Assert.Null(parsed.TagCountFilter);
+        Assert.Null(parsed.TagCount);
+        Assert.Null(parsed.Width);
+        Assert.Null(parsed.FileModifiedDate);
         Assert.Empty(parsed.IncludedTags);
+        Assert.Empty(parsed.ExcludedTags);
     }
+
+    [Theory]
+    [InlineData("2024", "2024-01-01", "2025-01-01")]
+    [InlineData("2024-05", "2024-05-01", "2024-06-01")]
+    [InlineData("2024-05-03", "2024-05-03", "2024-05-04")]
+    [InlineData(">2024", "2025-01-01", null)]
+    [InlineData("<=2024-05", null, "2024-06-01")]
+    [InlineData("2023..2024", "2023-01-01", "2025-01-01")]
+    public void Parse_DateDirective_CoversTheWholeTypedPeriod(string value, string? from, string? before)
+    {
+        var parsed = QueryParser.Parse("date:" + value);
+
+        Assert.Equal(new SearchRange<DateTime>(ParseDate(from), ParseDate(before)), parsed.FileModifiedDate);
+    }
+
+    [Fact]
+    public void Parse_Ages_CountBackwardsFromNow()
+    {
+        var now = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(new SearchRange<DateTime>(now.AddDays(-7), null), QueryParser.Parse("imported:<7d", now).ImportDate);
+        Assert.Equal(new SearchRange<DateTime>(now.AddDays(-7), null), QueryParser.Parse("imported:7d", now).ImportDate);
+        Assert.Equal(new SearchRange<DateTime>(null, now.AddMonths(-1)), QueryParser.Parse("imported:>1mo", now).ImportDate);
+        Assert.Equal(new SearchRange<DateTime>(now.AddDays(-14), now.AddDays(-7)), QueryParser.Parse("date:1w..2w", now).FileModifiedDate);
+    }
+
+    [Theory]
+    [InlineData("500", 500L, 501L)]
+    [InlineData("2kb", 2048L, 3072L)]
+    [InlineData("1.5mb", 1572864L, 1677721L)]
+    [InlineData(">1gb", 2147483648L, null)]
+    public void Parse_SizeDirective_ReadsUnitsAndPrecision(string value, long? from, long? before)
+    {
+        var parsed = QueryParser.Parse("size:" + value);
+
+        Assert.Equal(new SearchRange<long>(from, before), parsed.SizeBytes);
+    }
+
+    [Theory]
+    [InlineData("ratio:16:9", 16.0 / 9 - 0.01, 16.0 / 9 + 0.01)]
+    [InlineData("ratio:16/9", 16.0 / 9 - 0.01, 16.0 / 9 + 0.01)]
+    [InlineData("ratio:>1", 1.01, null)]
+    public void Parse_RatioDirective_AllowsATolerance(string query, double? from, double? before)
+    {
+        var range = QueryParser.Parse(query).Ratio!;
+
+        Assert.Equal(from ?? double.NaN, range.From ?? double.NaN, 1e-9);
+        Assert.Equal(before ?? double.NaN, range.Before ?? double.NaN, 1e-9);
+    }
+
+    [Theory]
+    [InlineData("sort:random", 0)]
+    [InlineData("sort:random:4821", 4821)]
+    public void Parse_RandomSort_ReadsTheSeed(string query, int seed)
+    {
+        var parsed = QueryParser.Parse(query);
+
+        Assert.Equal(SearchSortField.Random, parsed.SortField);
+        Assert.Equal(seed, parsed.RandomSeed);
+    }
+
+    [Fact]
+    public void Parse_TildeTags_FormOneAnyOfGroup()
+    {
+        var parsed = QueryParser.Parse("~rem ~ram cat -~dog");
+
+        Assert.Equal(["rem", "ram"], parsed.AnyOfTags);
+        Assert.Equal(["cat"], parsed.IncludedTags);
+        Assert.Equal(["~dog"], parsed.ExcludedTags);
+    }
+
+    [Fact]
+    public void Parse_SourceDirective_KeepsUrlsWithColons()
+    {
+        var parsed = QueryParser.Parse("source:none -source:https://pixiv.net,twitter");
+
+        Assert.Equal(["none"], parsed.IncludedSources);
+        Assert.Equal(["https://pixiv.net", "twitter"], parsed.ExcludedSources);
+    }
+
+    private static DateTime? ParseDate(string? value)
+        => value == null ? null : DateTime.SpecifyKind(DateTime.Parse(value, System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc);
 
     [Fact]
     public void Parse_FavoriteDirective_HandlesNegation()

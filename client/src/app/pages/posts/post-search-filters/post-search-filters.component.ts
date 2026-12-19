@@ -5,9 +5,8 @@ import { ButtonDirective, type ButtonVariant } from '@shared/directives/button.d
 import { TooltipDirective } from '@shared/directives/tooltip.directive';
 import { FormDropdownComponent, type FormDropdownOption } from '@shared/components/dropdown/form-dropdown.component';
 import { FormInputComponent } from '@shared/components/form-input/form-input.component';
-import { FormNumberInputComponent } from '@shared/components/form-number-input/form-number-input.component';
 import {
-  NUMBER_OPERATORS,
+  RANDOM_SORT_FIELD,
   SEARCH_DIRECTIVES,
   SORT_DIRECTIONS,
   SORT_DIRECTIVE,
@@ -15,10 +14,10 @@ import {
   clearSearchDirective,
   flipSearchDirective,
   getActiveSearchValues,
-  parseNumberFilter,
+  isValidRangeValue,
+  newRandomSeed,
   removeSearchDirective,
   type ActiveSearchValue,
-  type NumberOperator,
   type SearchDirective,
 } from '@shared/utils/post-search-syntax';
 
@@ -31,7 +30,6 @@ import {
     TooltipDirective,
     FormDropdownComponent,
     FormInputComponent,
-    FormNumberInputComponent,
   ],
   templateUrl: './post-search-filters.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,15 +45,14 @@ export class PostSearchFiltersComponent {
   queryChange = output<string>();
   searchTrigger = output<void>();
 
-  readonly directives = SEARCH_DIRECTIVES;
-  readonly operatorOptions: FormDropdownOption<NumberOperator>[] = NUMBER_OPERATORS.map(op => ({ label: op, value: op }));
+  readonly chipDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'options' || d.value.kind === 'flag');
+  readonly rangeDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'range');
+  readonly otherDirectives = SEARCH_DIRECTIVES.filter(d => d.value.kind === 'text' || d.value.kind === 'sort');
   readonly sortDirectionOptions: FormDropdownOption<string>[] = SORT_DIRECTIONS.map(d => ({ label: d.label, value: d.value }));
 
   readonly open = signal(false);
-  /** Pending text values per directive, added to the query on Add. */
-  readonly drafts = signal<Readonly<Record<string, string>>>({});
-  /** Operator to use for number directives that aren't in the query yet. */
-  private readonly preferredOperators = signal<Readonly<Record<string, NumberOperator>>>({});
+  /** Values being typed per directive: text values are added on Add, ranges replace the query's on Enter or leaving the field. */
+  readonly drafts = signal<Readonly<Partial<Record<string, string>>>>({});
 
   readonly activeValues = computed(() => getActiveSearchValues(this.query()));
 
@@ -67,6 +64,7 @@ export class PostSearchFiltersComponent {
   });
   readonly sortField = computed(() => this.sort().field);
   readonly sortDirection = computed(() => this.sort().direction);
+  readonly isRandomSort = computed(() => this.sortField() === RANDOM_SORT_FIELD);
 
   toggle(): void {
     this.open.update(open => !open);
@@ -103,7 +101,16 @@ export class PostSearchFiltersComponent {
   }
 
   setSortField(field: string | null): void {
-    this.setSort(field ?? this.sortField(), this.sortDirection());
+    const next = field ?? this.sortField();
+    if (next === RANDOM_SORT_FIELD) {
+      this.shuffle();
+    } else {
+      this.setSort(next, this.isRandomSort() ? 'desc' : this.sortDirection());
+    }
+  }
+
+  shuffle(): void {
+    this.add(SORT_DIRECTIVE, `${RANDOM_SORT_FIELD}:${newRandomSeed()}`);
   }
 
   setSortDirection(direction: string | null): void {
@@ -133,31 +140,27 @@ export class PostSearchFiltersComponent {
     this.setDraft(directive, '');
   }
 
-  operator(directive: SearchDirective): NumberOperator {
-    return this.numberFilter(directive)?.operator ?? this.preferredOperators()[directive.key] ?? '>=';
+  rangeText(directive: SearchDirective): string {
+    return this.drafts()[directive.key] ?? this.activeValuesOf(directive)[0]?.value ?? '';
   }
 
-  numberValue(directive: SearchDirective): number | null {
-    return this.numberFilter(directive)?.value ?? null;
+  rangeInvalid(directive: SearchDirective): boolean {
+    const draft = this.drafts()[directive.key];
+    return draft !== undefined && !this.isValidRange(directive, draft);
   }
 
-  // Number directives are single-valued, so the fields edit the query token directly; clearing the value removes it.
-  setOperator(directive: SearchDirective, operator: NumberOperator | null): void {
-    const next = operator ?? '>=';
-    this.preferredOperators.update(operators => ({ ...operators, [directive.key]: next }));
-    const value = this.numberValue(directive);
-    if (value !== null) {
-      this.add(directive, `${next}${value}`);
+  /** Ranges are single-valued, so a valid value replaces the query's and an empty one removes it. */
+  commitRange(directive: SearchDirective): void {
+    const draft = this.drafts()[directive.key];
+    if (draft === undefined || !this.isValidRange(directive, draft)) {
+      return;
     }
-  }
 
-  setNumberValue(directive: SearchDirective, value: number | null): void {
-    const active = this.activeValuesOf(directive)[0];
-    if (value !== null) {
-      this.add(directive, `${this.operator(directive)}${value}`);
-    } else if (active) {
-      this.remove(active);
-    }
+    const value = normalizeRange(draft);
+    this.queryChange.emit(value === ''
+      ? clearSearchDirective(this.query(), directive)
+      : applySearchDirective(this.query(), directive, value));
+    this.drafts.update(({ [directive.key]: _, ...rest }) => rest);
   }
 
   flip(active: ActiveSearchValue): void {
@@ -191,9 +194,9 @@ export class PostSearchFiltersComponent {
     this.queryChange.emit(applySearchDirective(this.query(), directive, value, negated));
   }
 
-  private numberFilter(directive: SearchDirective) {
-    const active = this.activeValuesOf(directive)[0];
-    return active ? parseNumberFilter(active.value) : null;
+  private isValidRange(directive: SearchDirective, draft: string): boolean {
+    const value = normalizeRange(draft);
+    return value === '' || (directive.value.kind === 'range' && isValidRangeValue(directive.value.unit, value));
   }
 
   /** The default order is expressed by having no sort token at all. */
@@ -207,4 +210,9 @@ export class PostSearchFiltersComponent {
   private findActive(directive: SearchDirective, value: string): ActiveSearchValue | undefined {
     return this.activeValues().find(a => a.directive === directive && a.value === value);
   }
+}
+
+// The query is split on whitespace, so a range can't keep any.
+function normalizeRange(draft: string): string {
+  return draft.replace(/\s+/g, '').toLowerCase();
 }

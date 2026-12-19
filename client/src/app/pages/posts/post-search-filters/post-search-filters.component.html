@@ -44,7 +44,38 @@
 
 <ng-template #panel>
     <div class="space-y-4">
-        @for (directive of directives; track directive.key) {
+        @for (directive of chipDirectives; track directive.key) {
+        <ng-container [ngTemplateOutlet]="directiveSection" [ngTemplateOutletContext]="{ $implicit: directive }" />
+        }
+
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2">
+            @for (directive of rangeDirectives; track directive.key) {
+            @if (directive.value.kind === 'range') {
+            <div class="min-w-0">
+                <app-form-input [label]="directive.label" [placeholder]="directive.value.placeholder"
+                    [ngModel]="rangeText(directive)" (ngModelChange)="setDraft(directive, $event)"
+                    (keydown.enter)="commitRange(directive)" (focusout)="commitRange(directive)" />
+                @if (rangeInvalid(directive)) {
+                <p class="mt-1 text-xs text-danger">Not a valid value</p>
+                }
+            </div>
+            }
+            }
+        </div>
+
+        @for (directive of otherDirectives; track directive.key) {
+        <ng-container [ngTemplateOutlet]="directiveSection" [ngTemplateOutletContext]="{ $implicit: directive }" />
+        }
+
+        <div class="flex justify-end border-t border-line pt-3">
+            <button type="button" appButton variant="primary" size="sm" (click)="onSearch()">
+                Search
+            </button>
+        </div>
+    </div>
+</ng-template>
+
+<ng-template #directiveSection let-directive>
         <section>
             <h3 class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-fg-subtle">{{ directive.label }}</h3>
 
@@ -64,16 +95,6 @@
                 [appTooltip]="chipHint(directive, 'true')" (click)="toggleValue(directive, 'true')">
                 {{ directive.value.label }}
             </button>
-            }
-            @case ('number') {
-            <div class="flex items-center gap-2">
-                <div class="w-24 shrink-0">
-                    <app-form-dropdown [options]="operatorOptions" [value]="operator(directive)"
-                        (valueChange)="setOperator(directive, $event)" />
-                </div>
-                <app-form-number-input class="min-w-0 flex-1" [min]="0" placeholder="Any"
-                    [ngModel]="numberValue(directive)" (ngModelChange)="setNumberValue(directive, $event)" />
-            </div>
             }
             @case ('text') {
             <div class="flex items-center gap-2">
@@ -103,18 +124,16 @@
             <div class="flex items-center gap-2">
                 <app-form-dropdown class="min-w-0 flex-1" [options]="sortFieldOptions" [value]="sortField()"
                     (valueChange)="setSortField($event)" />
+                @if (isRandomSort()) {
+                <button type="button" appButton variant="secondary" class="min-w-0 flex-1" (click)="shuffle()">
+                    Shuffle
+                </button>
+                } @else {
                 <app-form-dropdown class="min-w-0 flex-1" [options]="sortDirectionOptions" [value]="sortDirection()"
                     (valueChange)="setSortDirection($event)" />
+                }
             </div>
             }
             }
         </section>
-        }
-
-        <div class="flex justify-end border-t border-line pt-3">
-            <button type="button" appButton variant="primary" size="sm" (click)="onSearch()">
-                Search
-            </button>
-        </div>
-    </div>
 </ng-template>

@@ -41,6 +41,8 @@ export class HelpComponent {
   searchSyntax: SearchSyntaxItem[] = [
     { syntax: 'tag_name', aliases: [], description: 'Include tag', examples: ['landscape'] },
     { syntax: '-tag_name', aliases: [], description: 'Exclude tag', examples: ['-nsfw'] },
+    { syntax: '~tag_name', aliases: [], description: 'Require at least one of the ~ tags', examples: ['~rem ~ram'] },
+    { syntax: 'tag*', aliases: [], description: 'Match every tag fitting the pattern; works with - and ~ too', examples: ['*_(re_zero)', '-rem*'] },
     ...SEARCH_DIRECTIVES.map(toSyntaxItem),
   ];
 

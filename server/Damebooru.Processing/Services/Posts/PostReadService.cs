@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Damebooru.Core.Entities;
 using Damebooru.Core.DTOs;
 using Damebooru.Core.Results;
@@ -105,24 +107,35 @@ public class PostReadService
             return Error.NotFound("Post not found");
         }
 
+        if (parsedQuery.SortField == SearchSortField.Random)
+        {
+            current = current with
+            {
+                RandomKey = await _context.Posts
+                    .Where(p => p.Id == id)
+                    .Select(PostQueryExtensions.RandomOrderKey(parsedQuery.RandomSeed))
+                    .FirstAsync(cancellationToken),
+            };
+        }
+
         var query = await ApplySearchFiltersAsync(_context.Posts.AsNoTracking(), parsedQuery, cancellationToken);
         var isAsc = parsedQuery.SortDirection == SearchSortDirection.Asc;
         var prevQuery = isAsc
-            ? FilterBeforeInAscendingOrder(query, parsedQuery.SortField, current)
-            : FilterAfterInAscendingOrder(query, parsedQuery.SortField, current);
+            ? FilterBeforeInAscendingOrder(query, parsedQuery, current)
+            : FilterAfterInAscendingOrder(query, parsedQuery, current);
         var nextQuery = isAsc
-            ? FilterAfterInAscendingOrder(query, parsedQuery.SortField, current)
-            : FilterBeforeInAscendingOrder(query, parsedQuery.SortField, current);
+            ? FilterAfterInAscendingOrder(query, parsedQuery, current)
+            : FilterBeforeInAscendingOrder(query, parsedQuery, current);
         var reverseDirection = isAsc ? SearchSortDirection.Desc : SearchSortDirection.Asc;
 
         var prevIds = await prevQuery
-            .ApplySorting(parsedQuery.SortField, reverseDirection)
+            .ApplySorting(parsedQuery.SortField, reverseDirection, parsedQuery.RandomSeed)
             .Select(p => p.Id)
             .Take(windowSize)
             .ToListAsync(cancellationToken);
 
         var nextIds = await nextQuery
-            .ApplySorting(parsedQuery.SortField, parsedQuery.SortDirection)
+            .ApplySorting(parsedQuery)
             .Select(p => p.Id)
             .Take(windowSize)
             .ToListAsync(cancellationToken);
@@ -130,10 +143,11 @@ public class PostReadService
         return new AroundPostIds(prevIds, nextIds);
     }
 
-    private static IQueryable<Post> FilterBeforeInAscendingOrder(IQueryable<Post> query, SearchSortField sortField, AnchorPost current)
+    private static IQueryable<Post> FilterBeforeInAscendingOrder(IQueryable<Post> query, SearchQuery searchQuery, AnchorPost current)
     {
-        return sortField switch
+        return searchQuery.SortField switch
         {
+            SearchSortField.Random => query.Where(CompareToAnchor(PostQueryExtensions.RandomOrderKey(searchQuery.RandomSeed), current, before: true)),
             SearchSortField.FileModifiedDate => query.Where(p =>
                 p.FileModifiedDate < current.FileModifiedDate
                 || (p.FileModifiedDate == current.FileModifiedDate && p.Id < current.Id)),
@@ -159,10 +173,11 @@ public class PostReadService
         };
     }
 
-    private static IQueryable<Post> FilterAfterInAscendingOrder(IQueryable<Post> query, SearchSortField sortField, AnchorPost current)
+    private static IQueryable<Post> FilterAfterInAscendingOrder(IQueryable<Post> query, SearchQuery searchQuery, AnchorPost current)
     {
-        return sortField switch
+        return searchQuery.SortField switch
         {
+            SearchSortField.Random => query.Where(CompareToAnchor(PostQueryExtensions.RandomOrderKey(searchQuery.RandomSeed), current, before: false)),
             SearchSortField.FileModifiedDate => query.Where(p =>
                 p.FileModifiedDate > current.FileModifiedDate
                 || (p.FileModifiedDate == current.FileModifiedDate && p.Id > current.Id)),
@@ -188,6 +203,20 @@ public class PostReadService
         };
     }
 
+    /// <summary>Orders by the key, then by ID like every sort does.</summary>
+    private static Expression<Func<Post, bool>> CompareToAnchor(Expression<Func<Post, long>> key, AnchorPost current, bool before)
+    {
+        var anchorKey = Expression.Constant(current.RandomKey);
+        var id = Expression.Property(key.Parameters[0], nameof(Post.Id));
+        var anchorId = Expression.Constant(current.Id);
+        var body = Expression.OrElse(
+            before ? Expression.LessThan(key.Body, anchorKey) : Expression.GreaterThan(key.Body, anchorKey),
+            Expression.AndAlso(
+                Expression.Equal(key.Body, anchorKey),
+                before ? Expression.LessThan(id, anchorId) : Expression.GreaterThan(id, anchorId)));
+        return Expression.Lambda<Func<Post, bool>>(body, key.Parameters);
+    }
+
     private sealed record AnchorPost(
         int Id,
         DateTime FileModifiedDate,
@@ -195,7 +224,10 @@ public class PostReadService
         int? Width,
         int? Height,
         long SizeBytes,
-        int TagCount);
+        int TagCount)
+    {
+        public long RandomKey { get; init; }
+    }
 
     public async Task<Result<PostAuditListDto>> GetPostAuditAsync(int postId, long? beforeId, int take, CancellationToken cancellationToken)
     {
@@ -248,41 +280,40 @@ public class PostReadService
 
     private async Task<IQueryable<Post>> ApplySearchFiltersAsync(IQueryable<Post> query, SearchQuery parsedQuery, CancellationToken cancellationToken)
     {
-        var queriedTags = parsedQuery.IncludedTags.Concat(parsedQuery.ExcludedTags).Select(Tag.NormalizeName);
-        var canonicalNames = await TagResolver.CanonicalNamesAsync(_context, queriedTags, cancellationToken);
-        var includedTags = parsedQuery.IncludedTags.Select(tag => canonicalNames[Tag.NormalizeName(tag)]).Distinct().ToList();
-        var excludedTags = parsedQuery.ExcludedTags.Select(tag => canonicalNames[Tag.NormalizeName(tag)]).Distinct().ToList();
-        var includedFilenames = parsedQuery.IncludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var excludedFilenames = parsedQuery.ExcludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var allTagNames = includedTags.Concat(excludedTags).Distinct().ToList();
+        var tagIds = await ResolveTagTermsAsync(
+            parsedQuery.IncludedTags.Concat(parsedQuery.ExcludedTags).Concat(parsedQuery.AnyOfTags),
+            cancellationToken);
 
-        if (allTagNames.Count > 0)
+        foreach (var term in parsedQuery.IncludedTags)
         {
-            var tagIdsByName = await _context.Tags
-                .Where(t => allTagNames.Contains(t.Name))
-                .Select(t => new { t.Name, t.Id })
-                .ToDictionaryAsync(t => t.Name, t => t.Id, cancellationToken);
-
-            if (includedTags.Any(tag => !tagIdsByName.ContainsKey(tag)))
+            var ids = tagIds[Tag.NormalizeName(term)];
+            if (ids.Count == 0)
             {
                 return query.Where(_ => false);
             }
 
-            foreach (var tag in includedTags)
+            query = query.Where(HasAnyTag(ids));
+        }
+
+        foreach (var term in parsedQuery.ExcludedTags)
+        {
+            var ids = tagIds[Tag.NormalizeName(term)];
+            if (ids.Count > 0)
             {
-                var tagId = tagIdsByName[tag];
-                query = query.Where(p => p.PostTags.Any(pt => pt.TagId == tagId));
+                var hasAnyTag = HasAnyTag(ids);
+                query = query.Where(Expression.Lambda<Func<Post, bool>>(Expression.Not(hasAnyTag.Body), hasAnyTag.Parameters));
+            }
+        }
+
+        if (parsedQuery.AnyOfTags.Count > 0)
+        {
+            var ids = parsedQuery.AnyOfTags.SelectMany(term => tagIds[Tag.NormalizeName(term)]).Distinct().ToList();
+            if (ids.Count == 0)
+            {
+                return query.Where(_ => false);
             }
 
-            foreach (var tag in excludedTags)
-            {
-                if (!tagIdsByName.TryGetValue(tag, out var tagId))
-                {
-                    continue;
-                }
-
-                query = query.Where(p => !p.PostTags.Any(pt => pt.TagId == tagId));
-            }
+            query = query.Where(HasAnyTag(ids));
         }
 
         if (parsedQuery.IncludedMediaTypes.Count > 0)
@@ -315,19 +346,13 @@ public class PostReadService
             }
         }
 
-        if (parsedQuery.TagCountFilter != null)
-        {
-            var count = parsedQuery.TagCountFilter.Value;
-            query = parsedQuery.TagCountFilter.Operator switch
-            {
-                NumericComparisonOperator.Equal => query.Where(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count() == count),
-                NumericComparisonOperator.GreaterThan => query.Where(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count() > count),
-                NumericComparisonOperator.GreaterThanOrEqual => query.Where(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count() >= count),
-                NumericComparisonOperator.LessThan => query.Where(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count() < count),
-                NumericComparisonOperator.LessThanOrEqual => query.Where(p => p.PostTags.Select(pt => pt.TagId).Distinct().Count() <= count),
-                _ => query
-            };
-        }
+        query = WhereInRange(query, parsedQuery.TagCount, p => p.PostTags.Select(pt => pt.TagId).Distinct().Count());
+        query = WhereInRange(query, parsedQuery.Width, p => p.Width);
+        query = WhereInRange(query, parsedQuery.Height, p => p.Height);
+        query = WhereInRange(query, parsedQuery.Ratio, p => (double?)p.Width / p.Height);
+        query = WhereInRange(query, parsedQuery.SizeBytes, p => p.SizeBytes);
+        query = WhereInRange(query, parsedQuery.FileModifiedDate, p => p.FileModifiedDate);
+        query = WhereInRange(query, parsedQuery.ImportDate, p => p.ImportDate);
 
         if (parsedQuery.IncludedRatings.Count > 0)
         {
@@ -351,34 +376,115 @@ public class PostReadService
             ? query.WhereInInbox()
             : await query.WhereSortedAsync(_context, cancellationToken);
 
-        foreach (var filename in includedFilenames)
+        foreach (var filename in parsedQuery.IncludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var pattern = BuildFilenamePattern(filename);
-            query = query.Where(p => p.PostFiles.Any(pf => EF.Functions.Like(pf.RelativePath, pattern)));
+            var pattern = LikePatterns.Contains(filename, questionMarkWildcard: true);
+            query = query.Where(p => p.PostFiles.Any(pf => EF.Functions.Like(pf.RelativePath, pattern, LikePatterns.EscapeCharacter)));
         }
 
-        foreach (var filename in excludedFilenames)
+        foreach (var filename in parsedQuery.ExcludedFilenames.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var pattern = BuildFilenamePattern(filename);
-            query = query.Where(p => !p.PostFiles.Any(pf => EF.Functions.Like(pf.RelativePath, pattern)));
+            var pattern = LikePatterns.Contains(filename, questionMarkWildcard: true);
+            query = query.Where(p => !p.PostFiles.Any(pf => EF.Functions.Like(pf.RelativePath, pattern, LikePatterns.EscapeCharacter)));
+        }
+
+        foreach (var source in parsedQuery.IncludedSources)
+        {
+            if (IsNoneSource(source))
+            {
+                query = query.Where(p => !p.Sources.Any());
+                continue;
+            }
+
+            var pattern = LikePatterns.Contains(source);
+            query = query.Where(p => p.Sources.Any(s => EF.Functions.Like(s.Url, pattern, LikePatterns.EscapeCharacter)));
+        }
+
+        foreach (var source in parsedQuery.ExcludedSources)
+        {
+            if (IsNoneSource(source))
+            {
+                query = query.Where(p => p.Sources.Any());
+                continue;
+            }
+
+            var pattern = LikePatterns.Contains(source);
+            query = query.Where(p => !p.Sources.Any(s => EF.Functions.Like(s.Url, pattern, LikePatterns.EscapeCharacter)));
         }
 
         return query;
     }
 
-    private static string BuildFilenamePattern(string rawFilenameFilter)
+    /// <summary>
+    /// Maps each normalized term to the IDs of the tags it means: the alias-resolved tag for a plain name,
+    /// every matching tag for a name with *. An empty list means nothing matched.
+    /// </summary>
+    private async Task<Dictionary<string, List<int>>> ResolveTagTermsAsync(IEnumerable<string> rawTerms, CancellationToken cancellationToken)
     {
-        var filter = rawFilenameFilter.Trim();
-        if (string.IsNullOrEmpty(filter))
+        var terms = rawTerms.Select(Tag.NormalizeName).Distinct().ToList();
+        var result = new Dictionary<string, List<int>>();
+
+        var names = terms.Where(term => !term.Contains('*')).ToList();
+        if (names.Count > 0)
         {
-            return "%";
+            var canonicalNames = await TagResolver.CanonicalNamesAsync(_context, names, cancellationToken);
+            var canonicalList = canonicalNames.Values.Distinct().ToList();
+            var idsByName = await _context.Tags
+                .Where(t => canonicalList.Contains(t.Name))
+                .Select(t => new { t.Name, t.Id })
+                .ToDictionaryAsync(t => t.Name, t => t.Id, cancellationToken);
+
+            foreach (var name in names)
+            {
+                result[name] = idsByName.TryGetValue(canonicalNames[name], out var id) ? [id] : [];
+            }
         }
 
-        if (filter.Contains('*') || filter.Contains('?'))
+        foreach (var term in terms.Where(term => term.Contains('*')))
         {
-            return filter.Replace('*', '%').Replace('?', '_');
+            var pattern = LikePatterns.FromWildcards(term);
+            result[term] = await _context.Tags
+                .Where(t => EF.Functions.Like(t.Name, pattern, LikePatterns.EscapeCharacter))
+                .Select(t => t.Id)
+                .ToListAsync(cancellationToken);
         }
 
-        return $"%{filter}%";
+        return result;
     }
+
+    private static Expression<Func<Post, bool>> HasAnyTag(List<int> ids)
+    {
+        if (ids.Count == 1)
+        {
+            var id = ids[0];
+            return p => p.PostTags.Any(pt => pt.TagId == id);
+        }
+
+        return p => p.PostTags.Any(pt => ids.Contains(pt.TagId));
+    }
+
+    private static IQueryable<Post> WhereInRange<T, TValue>(IQueryable<Post> query, SearchRange<T>? range, Expression<Func<Post, TValue>> value)
+        where T : struct, IComparable<T>
+    {
+        if (range?.From is { } from)
+        {
+            query = query.Where(Compare(value, ExpressionType.GreaterThanOrEqual, (TValue)(object)from));
+        }
+
+        if (range?.Before is { } before)
+        {
+            query = query.Where(Compare(value, ExpressionType.LessThan, (TValue)(object)before));
+        }
+
+        return query;
+    }
+
+    private static Expression<Func<Post, bool>> Compare<TValue>(Expression<Func<Post, TValue>> value, ExpressionType comparison, TValue bound)
+    {
+        // Read the bound from a captured box, so EF sends it as a parameter rather than inlining a literal.
+        var parameter = Expression.Field(Expression.Constant(new StrongBox<TValue>(bound)), nameof(StrongBox<TValue>.Value));
+        return Expression.Lambda<Func<Post, bool>>(Expression.MakeBinary(comparison, value.Body, parameter), value.Parameters);
+    }
+
+    private static bool IsNoneSource(string source) => source.Equals("none", StringComparison.OrdinalIgnoreCase);
 }
