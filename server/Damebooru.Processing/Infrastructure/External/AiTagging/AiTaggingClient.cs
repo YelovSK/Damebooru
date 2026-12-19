@@ -116,11 +116,9 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
             payload.MinConfidence,
             payload.ElapsedMilliseconds,
             payload.Tags
-                .Select(tag => new AiTagData(
-                    tag.Name,
-                    tag.Score,
-                    MapCategory(tag.Category),
-                    tag.Category))
+                .Select(tag => (Tag: tag, Category: MapCategory(tag.Category)))
+                .Where(tag => tag.Category != null)
+                .Select(tag => new AiTagData(tag.Tag.Name, tag.Tag.Score, tag.Category!.Value, tag.Tag.Category))
                 .ToList(),
             PostRatings.Parse(payload.Rating));
     }
@@ -128,14 +126,15 @@ internal sealed class AiTaggingClient(HttpClient httpClient, DamebooruConfig con
     private static string ToInvariantString(decimal value)
         => value.ToString(CultureInfo.InvariantCulture);
 
-    private static TagCategoryKind MapCategory(string category)
+    private static TagCategoryKind? MapCategory(string category)
         => category.ToLowerInvariant() switch
         {
+            "general" => TagCategoryKind.General,
             "artist" or "style" => TagCategoryKind.Artist,
             "copyright" => TagCategoryKind.Copyright,
             "character" => TagCategoryKind.Character,
             "meta" => TagCategoryKind.Meta,
-            _ => TagCategoryKind.General,
+            _ => null,
         };
 
     private sealed class AiTaggingResponseDto
