@@ -66,6 +66,18 @@ internal static class PostFileWriter
     }
 
     /// <summary>
+    /// Gives all of a post's files new content at once, so the post keeps its tags instead of its files splitting off.
+    /// </summary>
+    public static void ReplaceContent(Post post, IReadOnlyList<(PostFile PostFile, FileSnapshot Snapshot)> files)
+    {
+        SetContent(post, files[0].Snapshot);
+        foreach (var (postFile, snapshot) in files)
+        {
+            CopySnapshot(postFile, snapshot);
+        }
+    }
+
+    /// <summary>
     /// Whether a file still looks like the tracked one, in which case its content is trusted without rehashing.
     /// </summary>
     public static bool IsUnchanged(MediaSourceItem item, long trackedSizeBytes, DateTime trackedModifiedUtc)
@@ -115,7 +127,7 @@ internal static class PostFileWriter
         => dbContext.PostFiles.Local.Any(pf => pf != postFile && pf.PostId == postFile.PostId)
             || await dbContext.PostFiles.AnyAsync(pf => pf.PostId == postFile.PostId && pf.Id != postFile.Id, cancellationToken);
 
-    private static async Task<Post?> FindPostByHashAsync(
+    public static async Task<Post?> FindPostByHashAsync(
         DamebooruDbContext dbContext,
         string hash,
         CancellationToken cancellationToken)

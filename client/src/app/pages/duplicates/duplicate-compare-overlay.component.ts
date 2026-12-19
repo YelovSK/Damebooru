@@ -139,7 +139,7 @@ export class DuplicateCompareOverlayComponent {
   }
 
   getPostContentUrl(post: DuplicateComparePost): string {
-    return this.damebooru.getPostContentUrl(post.id);
+    return this.damebooru.getPostContentUrl(post);
   }
 
   isVideo(post: DuplicateComparePost): boolean {

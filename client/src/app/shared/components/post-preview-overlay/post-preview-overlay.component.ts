@@ -48,7 +48,7 @@ export class PostPreviewOverlayComponent {
   }
 
   getPostContentUrl(post: DamebooruPostDto): string {
-    return this.damebooru.getPostContentUrl(post.id);
+    return this.damebooru.getPostContentUrl(post);
   }
 
   getMediaType(contentType: string) {

@@ -11,4 +11,4 @@ public sealed record ExternalPostDetails(
     PostRating? Rating,
     ExternalPostFile? File = null);
 
-public sealed record ExternalPostFile(int Width, int Height, long? SizeBytes);
+public sealed record ExternalPostFile(int Width, int Height, long? SizeBytes, string? Url);

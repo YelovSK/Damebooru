@@ -122,10 +122,10 @@
                         <span class="text-fg-muted">Better copy</span>
                         <div class="flex min-w-0 flex-col">
                             @for (copy of pd.betterCopies; track copy.url) {
-                            <a [href]="copy.url" target="_blank" rel="noopener noreferrer"
-                                class="truncate font-medium text-accent no-underline hover:underline">
+                            <button type="button" (click)="openBetterCopy.set(copy)"
+                                class="cursor-pointer truncate text-left font-medium text-accent hover:underline">
                                 {{ getProviderLabel(copy.provider) }} · {{ copy | dimensions }}@if (copy.sizeBytes) { · {{ copy.sizeBytes | fileSize }}}
-                            </a>
+                            </button>
                             }
                         </div>
                         }
@@ -497,6 +497,13 @@
         class="h-12 w-12 animate-spin rounded-full border-3 border-accent/30 border-t-accent">
     </div>
 </div>
+}
+
+@if (openBetterCopy(); as copy) {
+@if (post(); as betterCopyPost) {
+<app-better-copy-modal [post]="betterCopyPost" [copy]="copy" (closed)="openBetterCopy.set(null)"
+    (replaced)="onBetterCopyReplaced($event)" />
+}
 }
 
 @if (aiTagPreview(); as preview) {

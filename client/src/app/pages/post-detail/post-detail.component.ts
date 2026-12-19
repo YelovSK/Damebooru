@@ -42,13 +42,14 @@ import {
   type SimilarPost,
   type PostAuditEntry,
   TagCategoryKind,
-  AutoTagProvider,
+  type AutoTagProvider,
   AutoTagScanStatus,
   AutoTagScanStepStatus,
   type PostAutoTagCandidate,
   type PostAutoTagProviderStatus,
   type PostAutoTagStatus,
   type AiTagPreview,
+  type BetterCopy,
   PostRating,
   PostRatingSource,
   PostTagSource,
@@ -70,6 +71,8 @@ import { DimensionsPipe } from "@shared/pipes/dimensions.pipe";
 import { FileNamePipe } from "@shared/pipes/file-name.pipe";
 import { DateTimePipe } from "@shared/pipes/date-time.pipe";
 import { errorMessage } from "@shared/utils/http-error";
+import { getAutoTagProviderLabel } from "@shared/utils/auto-tag-provider";
+import { BetterCopyModalComponent } from "./better-copy-modal.component";
 
 type NavigationFetchDirection = "initial" | "previous" | "next";
 
@@ -112,6 +115,7 @@ const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
     TooltipDirective,
     FileSizePipe,
     FileNamePipe,
+    BetterCopyModalComponent,
   ],
   providers: [PostEditService],
   templateUrl: "./post-detail.component.html",
@@ -164,6 +168,7 @@ export class PostDetailComponent {
   sidebarCollapsed = signal(false);
   mobileImageViewerOpen = signal(false);
   postFilesExpanded = signal(false);
+  readonly openBetterCopy = signal<BetterCopy | null>(null);
 
   private readonly zoomPan = viewChild<ZoomPanContainerComponent>("zoomPan");
   private readonly mediaContainer = viewChild<ElementRef<HTMLElement>>("mediaContainer");
@@ -1175,7 +1180,13 @@ export class PostDetailComponent {
   }
 
   getPostContentUrl(post: DamebooruPostDto): string {
-    return this.damebooru.getPostContentUrl(post.id);
+    return this.damebooru.getPostContentUrl(post);
+  }
+
+  onBetterCopyReplaced(updatedPost: DamebooruPostDto): void {
+    this.openBetterCopy.set(null);
+    this.replacePostInWindow(updatedPost);
+    this.reloadAuditForCurrentPost();
   }
 
   getSimilarPostThumbnailUrl(post: SimilarPost): string {
@@ -1257,20 +1268,7 @@ export class PostDetailComponent {
     }
   }
 
-  getProviderLabel(provider: AutoTagProvider): string {
-    switch (provider) {
-      case AutoTagProvider.SauceNao:
-        return 'SauceNAO';
-      case AutoTagProvider.Iqdb:
-        return 'IQDB';
-      case AutoTagProvider.Danbooru:
-        return 'Danbooru';
-      case AutoTagProvider.Gelbooru:
-        return 'Gelbooru';
-      default:
-        return 'Unknown';
-    }
-  }
+  readonly getProviderLabel = getAutoTagProviderLabel;
 
   getProviderStatusLabel(providerStatus: PostAutoTagProviderStatus): string {
     if (!providerStatus.isEnabled) {

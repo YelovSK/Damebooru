@@ -401,57 +401,9 @@ public class LibrarySyncService : ILibrarySyncProcessor
 
         foreach (var postFile in filesToEnrich)
         {
-            await EnrichAsync(dbContext, library, postFile, cancellationToken);
+            await _mediaEnrichmentService.EnrichAsync(postFile.Post, Path.Combine(library.Path, postFile.RelativePath), cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// Fills in whatever media data the file's post is still missing; a file joining an existing post usually needs nothing.
-    /// </summary>
-    private async Task EnrichAsync(DamebooruDbContext dbContext, Library library, PostFile postFile, CancellationToken cancellationToken)
-    {
-        var post = postFile.Post;
-        var target = new PostEnrichmentTarget(post.Id, post.ContentHash, Path.Combine(library.Path, postFile.RelativePath));
-
-        if (post.Width == null)
-        {
-            try
-            {
-                var metadata = await _mediaEnrichmentService.ExtractMetadataAsync(target, cancellationToken);
-                post.Width = metadata.Width;
-                post.Height = metadata.Height;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to enrich metadata for post {Id}: {Path}", post.Id, postFile.RelativePath);
-            }
-        }
-
-        if (string.IsNullOrEmpty(post.PdqHash256))
-        {
-            try
-            {
-                post.PdqHash256 = await _mediaEnrichmentService.ComputeSimilarityAsync(target, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to enrich similarity for post {Id}: {Path}", post.Id, postFile.RelativePath);
-            }
-        }
-
-        if (!_mediaEnrichmentService.HasGeneratedImages(target))
-        {
-            try
-            {
-                await _mediaEnrichmentService.GenerateImagesAsync(target, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to enrich thumbnail/preview for post {Id}: {Path}", post.Id, postFile.RelativePath);
-            }
-        }
-
-        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task ReconcileLibraryFolderTagsAsync(int libraryId, CancellationToken cancellationToken)

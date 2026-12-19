@@ -1,4 +1,5 @@
 using Damebooru.Core.DTOs;
+using Damebooru.Core.Entities;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.AiTagging;
 using Damebooru.Processing.Services.AutoTagging;
@@ -65,6 +66,25 @@ public static class PostsEndpoints
         group.MapGet("/{id:int}/content", (int id, PostContentService contentService, CancellationToken ct) =>
             contentService.GetPostContentAsync(id, ct)
                 .ToHttpResult(descriptor => Results.File(descriptor.FullPath, descriptor.ContentType, enableRangeProcessing: true)));
+
+        group.MapGet("/{id:int}/better-copies/{provider}/content", (
+            int id,
+            AutoTagProvider provider,
+            BetterCopyService betterCopyService,
+            CancellationToken ct) =>
+            betterCopyService.OpenAsync(id, provider, ct)
+                .ToHttpResult(content => Results.Stream(async body =>
+                {
+                    using var response = content.Response;
+                    await response.Content.CopyToAsync(body, ct);
+                }, content.ContentType)));
+
+        group.MapPost("/{id:int}/better-copies/{provider}/replace", (
+            int id,
+            AutoTagProvider provider,
+            BetterCopyService betterCopyService,
+            CancellationToken ct) =>
+            betterCopyService.ReplaceAsync(id, provider, ct).ToHttpResult());
 
         group.MapGet("/{id:int}/audit", (
             int id,

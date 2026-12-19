@@ -177,5 +177,7 @@ public sealed class AutoTagScanServiceTests : IDisposable
         public ExternalPostReference? TryParseReference(string url, decimal score) => null;
         public Task<ExternalPostDetails?> GetPostDetailsAsync(long postId, CancellationToken cancellationToken = default)
             => Task.FromResult<ExternalPostDetails?>(null);
+        public Task<HttpResponseMessage> GetFileAsync(string url, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
     }
 }

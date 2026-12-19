@@ -69,9 +69,12 @@ internal sealed partial class DanbooruClient : IDanbooruClient
             tags,
             PostRatings.Parse(payload.Rating),
             payload is { ImageWidth: > 0, ImageHeight: > 0 }
-                ? new ExternalPostFile(payload.ImageWidth.Value, payload.ImageHeight.Value, payload.FileSize)
+                ? new ExternalPostFile(payload.ImageWidth.Value, payload.ImageHeight.Value, payload.FileSize, payload.FileUrl)
                 : null);
     }
+
+    public Task<HttpResponseMessage> GetFileAsync(string url, CancellationToken cancellationToken = default)
+        => ExternalFileDownloader.GetAsync(_httpClient, Provider, url, cancellationToken);
 
     public ExternalPostReference? TryParseReference(string url, decimal score)
     {

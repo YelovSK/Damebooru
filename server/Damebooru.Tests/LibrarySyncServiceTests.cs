@@ -11,7 +11,6 @@ using Damebooru.Processing.Services.Scanning;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -565,31 +564,5 @@ public sealed class LibrarySyncServiceTests
             {
             }
         }
-    }
-
-    private sealed class TestHostEnvironment(string contentRoot) : IHostEnvironment
-    {
-        public string EnvironmentName { get; set; } = "Test";
-        public string ApplicationName { get; set; } = "Damebooru.Tests";
-        public string ContentRootPath { get; set; } = contentRoot;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-    }
-
-    private sealed class StubMediaFileProcessor : IMediaFileProcessor
-    {
-        public Task GenerateImagesAsync(string sourcePath, string previewPath, string thumbnailPath, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public Task<MediaMetadata> GetMetadataAsync(string filePath, CancellationToken cancellationToken = default)
-            => Task.FromResult(new MediaMetadata { Width = 10, Height = 10 });
-    }
-
-    private sealed class StubSimilarityService : ISimilarityService
-    {
-        public Task<SimilarityHashes> ComputeHashesAsync(Stream stream, CancellationToken cancellationToken = default)
-            => Task.FromResult(new SimilarityHashes(new string('0', 64)));
-
-        public Task<SimilarityHashes> ComputeHashesAsync(string filePath, CancellationToken cancellationToken = default)
-            => Task.FromResult(new SimilarityHashes(new string('0', 64)));
     }
 }

@@ -19,6 +19,10 @@ internal sealed class DanbooruPostDto
     [JsonPropertyName("file_size")]
     public long? FileSize { get; set; }
 
+    /// <summary>Missing for posts the account can't see the file of.</summary>
+    [JsonPropertyName("file_url")]
+    public string? FileUrl { get; set; }
+
     [JsonPropertyName("rating")]
     public string? Rating { get; set; }
 

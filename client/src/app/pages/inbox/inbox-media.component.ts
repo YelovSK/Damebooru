@@ -21,6 +21,6 @@ export class InboxMediaComponent {
 
   readonly isVideo = computed(() => getMediaType(this.post().contentType) === 'video');
   readonly previewUrl = computed(() => this.damebooru.getPreviewUrl(this.post().contentHash));
-  readonly contentUrl = computed(() => this.damebooru.getPostContentUrl(this.post().id));
+  readonly contentUrl = computed(() => this.damebooru.getPostContentUrl(this.post()));
   readonly fileName = computed(() => getFileNameFromPath(this.post().relativePath));
 }

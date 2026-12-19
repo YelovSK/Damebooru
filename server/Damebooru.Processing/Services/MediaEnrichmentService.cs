@@ -1,6 +1,8 @@
 using Damebooru.Core;
+using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
+using Microsoft.Extensions.Logging;
 
 namespace Damebooru.Processing.Services;
 
@@ -15,8 +17,50 @@ public sealed record PostEnrichmentTarget(
 public class MediaEnrichmentService(
     IMediaFileProcessor mediaFileProcessor,
     ISimilarityService similarityService,
-    GeneratedImagePaths paths)
+    GeneratedImagePaths paths,
+    ILogger<MediaEnrichmentService> logger)
 {
+    /// <summary>
+    /// Fills in whatever media data the tracked post is still missing, read from one of its files; the caller saves.
+    /// Failures are logged and left for the missing-mode jobs.
+    /// </summary>
+    public async Task EnrichAsync(Post post, string fullPath, CancellationToken cancellationToken)
+    {
+        var target = new PostEnrichmentTarget(post.Id, post.ContentHash, fullPath);
+
+        if (post.Width == null)
+        {
+            await TryAsync("metadata", async () =>
+            {
+                var metadata = await ExtractMetadataAsync(target, cancellationToken);
+                post.Width = metadata.Width;
+                post.Height = metadata.Height;
+            });
+        }
+
+        if (string.IsNullOrEmpty(post.PdqHash256))
+        {
+            await TryAsync("similarity", async () => post.PdqHash256 = await ComputeSimilarityAsync(target, cancellationToken));
+        }
+
+        if (!HasGeneratedImages(target))
+        {
+            await TryAsync("thumbnail/preview", () => GenerateImagesAsync(target, cancellationToken));
+        }
+
+        async Task TryAsync(string what, Func<Task> step)
+        {
+            try
+            {
+                await step();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Failed to enrich {What} for post {Id}: {Path}", what, post.Id, fullPath);
+            }
+        }
+    }
+
     public bool HasGeneratedImages(PostEnrichmentTarget target)
         => File.Exists(GetPreviewPath(target)) && File.Exists(GetThumbnailPath(target));
 

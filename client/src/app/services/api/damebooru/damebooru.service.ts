@@ -4,6 +4,7 @@ import { type Observable, of } from "rxjs";
 import { catchError, finalize, map, shareReplay } from "rxjs/operators";
 import { environment } from "@env/environment";
 import {
+  type AutoTagProvider,
   type AddLibraryAutoTagExcludedPathResult,
   type AddLibraryIgnoredPathResult,
   type AuthSessionResponse,
@@ -375,8 +376,17 @@ export class DamebooruService {
     return this.joinMediaUrl(`/previews/${contentHash}.webp`);
   }
 
-  getPostContentUrl(postId: number): string {
-    return this.joinMediaUrl(`${this.baseUrl}/posts/${postId}/content`);
+  /** Keyed by content hash too, since a post's content can be replaced. */
+  getPostContentUrl(post: { id: number; contentHash: string }): string {
+    return this.joinMediaUrl(`${this.baseUrl}/posts/${post.id}/content?v=${post.contentHash}`);
+  }
+
+  getBetterCopyContentUrl(postId: number, provider: AutoTagProvider): string {
+    return this.joinMediaUrl(`${this.baseUrl}/posts/${postId}/better-copies/${provider}/content`);
+  }
+
+  replaceWithBetterCopy(postId: number, provider: AutoTagProvider): Observable<DamebooruPostDto> {
+    return this.http.post<DamebooruPostDto>(`${this.baseUrl}/posts/${postId}/better-copies/${provider}/replace`, null);
   }
 
   getStatsOverview(): Observable<StatsOverviewDto> {

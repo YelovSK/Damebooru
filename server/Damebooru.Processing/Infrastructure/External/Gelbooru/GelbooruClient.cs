@@ -68,7 +68,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
             tags,
             PostRatings.Parse(GetString(postElement, "rating")),
             GetInt32(postElement, "width") is > 0 and var width && GetInt32(postElement, "height") is > 0 and var height
-                ? new ExternalPostFile(width, height, null)
+                ? new ExternalPostFile(width, height, null, GetString(postElement, "file_url"))
                 : null);
     }
 
@@ -112,6 +112,9 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         var canonicalUrl = $"https://gelbooru.com/index.php?page=post&s=view&id={id.Value}";
         return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
+
+    public Task<HttpResponseMessage> GetFileAsync(string url, CancellationToken cancellationToken = default)
+        => ExternalFileDownloader.GetAsync(_httpClient, Provider, url, cancellationToken);
 
     public ExternalPostReference? TryParseReference(string url, decimal score)
     {

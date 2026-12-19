@@ -4,6 +4,7 @@ using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
 using Damebooru.Core.Results;
 using Damebooru.Data;
+using Damebooru.Processing.Services.Files;
 using Damebooru.Processing.Services.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -43,11 +44,9 @@ public class InboxSortService
 
     public async Task<Result<List<SortInboxPostResultDto>>> SortAsync(SortInboxPostsDto dto, CancellationToken cancellationToken)
     {
-        // A running scan works from a snapshot of post files taken before the move and would treat moved files as gone.
-        var libraryIds = await _context.Libraries.Select(l => l.Id).ToListAsync(cancellationToken);
-        if (_jobService.IsRunning(JobKeys.ScanAllLibraries) || libraryIds.Any(id => _jobService.IsRunning(JobKeys.ScanLibrary(id))))
+        if (await RunningScans.CheckIdleAsync(_context, _jobService, cancellationToken) is { } busy)
         {
-            return Error.Conflict("A library scan is running. Try again when it finishes.");
+            return busy;
         }
 
         var results = new List<SortInboxPostResultDto>(dto.Posts.Count);
@@ -152,7 +151,7 @@ public class InboxSortService
         }
         catch (Exception ex)
         {
-            DeleteQuietly(targets.Select(t => t.StagedPath));
+            StagedFiles.DeleteQuietly(_logger, targets.Select(t => t.StagedPath));
             _logger.LogWarning(ex, "Failed to stage {Path} for sorting", sourcePath);
             result.Error = $"Failed to copy the file: {ex.Message}";
             return result;
@@ -166,7 +165,7 @@ public class InboxSortService
         }
         catch (Exception ex)
         {
-            DeleteQuietly(targets.Select(t => t.StagedPath));
+            StagedFiles.DeleteQuietly(_logger, targets.Select(t => t.StagedPath));
             // Unsaved changes would otherwise be saved along with the next post in the batch.
             _context.ChangeTracker.Clear();
             _logger.LogWarning(ex, "Failed to save sorted post files for {Path}", sourcePath);
@@ -185,8 +184,8 @@ public class InboxSortService
         }
         catch (Exception ex)
         {
-            DeleteQuietly(placed.Select(t => t.FullPath));
-            DeleteQuietly(targets.Except(placed).Select(t => t.StagedPath));
+            StagedFiles.DeleteQuietly(_logger, placed.Select(t => t.FullPath));
+            StagedFiles.DeleteQuietly(_logger, targets.Except(placed).Select(t => t.StagedPath));
             (postFile.LibraryId, postFile.RelativePath, postFile.FileIdentityDevice, postFile.FileIdentityValue, postFile.FileModifiedDate) = original;
             _context.PostFiles.RemoveRange(copies);
             await _context.SaveChangesAsync(CancellationToken.None);
@@ -319,7 +318,7 @@ public class InboxSortService
                 library,
                 relativePath,
                 Path.Combine(directoryPath, Path.GetFileName(relativePath)),
-                Path.Combine(directoryPath, $".damebooru-sort-{Guid.NewGuid():N}.tmp")));
+                StagedFiles.NewPath(directoryPath, "sort")));
         }
 
         return targets;
@@ -338,9 +337,7 @@ public class InboxSortService
         {
             var candidateName = number == 1 ? fileName : $"{stem} ({number}){extension}";
             var relativePath = string.IsNullOrEmpty(folder) ? candidateName : $"{folder}/{candidateName}";
-            var taken = File.Exists(Path.Combine(directoryPath, candidateName))
-                || await _context.PostFiles.AnyAsync(pf => pf.LibraryId == library.Id && pf.RelativePath == relativePath, cancellationToken);
-            if (!taken)
+            if (!await StagedFiles.IsTakenAsync(_context, library.Id, relativePath, Path.Combine(directoryPath, candidateName), cancellationToken))
             {
                 return relativePath;
             }
@@ -402,21 +399,6 @@ public class InboxSortService
         postFile.FileIdentityDevice = identity?.Device;
         postFile.FileIdentityValue = identity?.Value;
         postFile.FileModifiedDate = File.GetLastWriteTimeUtc(target.StagedPath);
-    }
-
-    private void DeleteQuietly(IEnumerable<string> paths)
-    {
-        foreach (var path in paths)
-        {
-            try
-            {
-                File.Delete(path);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to clean up {Path}", path);
-            }
-        }
     }
 
     private sealed record Target(Library Library, string RelativePath, string FullPath, string StagedPath);

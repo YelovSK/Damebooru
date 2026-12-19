@@ -98,6 +98,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostReadService>();
         services.AddScoped<PostWriteService>();
         services.AddScoped<PostContentService>();
+        services.AddScoped<BetterCopyService>();
         services.AddScoped<PostAutoTaggingService>();
         services.AddScoped<AiTaggingService>();
         services.AddScoped<AiTaggingSettingsService>();
