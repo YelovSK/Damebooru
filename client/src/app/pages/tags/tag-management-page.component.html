@@ -48,7 +48,7 @@
       <div class="grow">
         <app-autocomplete [value]="model.mergeTargetName" [suggestions]="mergeTagSuggestions()"
           placeholder="Search target tag..." [debounce]="0" (queryChange)="onMergeQueryChange($event)"
-          (selection)="onMergeSelection($event)" (valueChange)="updateEditTag({ mergeTargetName: $event })">
+          (selection)="onMergeSelection($event)" (valueChange)="updateEditTag({ mergeTargetName: $event, mergeTargetId: null })">
           <ng-template let-tag>
             <div class="flex w-full items-center justify-between gap-3">
               <span class="truncate text-fg">{{ tag.name }}</span>

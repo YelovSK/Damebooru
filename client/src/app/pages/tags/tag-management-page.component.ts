@@ -23,6 +23,7 @@ interface EditTagModel {
   name: string;
   category: TagCategoryKind;
   mergeTargetName: string;
+  mergeTargetId: number | null;
 }
 
 type TagSortKey = 'name' | 'category' | 'usages';
@@ -101,7 +102,6 @@ export class TagManagementPageComponent {
     ),
     { initialValue: [] as ManagedTag[] },
   );
-  mergeTargetId = signal<number | null>(null);
 
   constructor() {
     this.loadTags();
@@ -159,8 +159,8 @@ export class TagManagementPageComponent {
       name: tag.name,
       category: tag.category,
       mergeTargetName: '',
+      mergeTargetId: null,
     });
-    this.mergeTargetId.set(null);
     this.mergeQuery$.next('');
   }
 
@@ -197,15 +197,14 @@ export class TagManagementPageComponent {
   }
 
   onMergeSelection(tag: ManagedTag): void {
-    this.mergeTargetId.set(tag.id);
-    this.updateEditTag({ mergeTargetName: tag.name });
+    this.updateEditTag({ mergeTargetName: tag.name, mergeTargetId: tag.id });
   }
 
   mergeTag(): void {
     const model = this.editTag();
     if (!model) return;
 
-    const targetId = this.mergeTargetId();
+    const targetId = model.mergeTargetId;
     if (!targetId) {
       this.toast.warning('Select a target tag from the suggestions');
       return;
@@ -220,7 +219,6 @@ export class TagManagementPageComponent {
       next: () => {
         this.toast.success('Tag merged');
         this.editTag.set(null);
-        this.mergeTargetId.set(null);
         this.loadTags();
       },
       error: err => this.toast.error(errorMessage('Failed to merge tag', err)),
