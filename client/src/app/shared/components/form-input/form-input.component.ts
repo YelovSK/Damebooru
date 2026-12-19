@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { type ControlValueAccessor, NgControl, FormsModule } from '@angular/forms';
 
@@ -21,8 +21,8 @@ export class FormInputComponent implements ControlValueAccessor {
   id = input<string>(generateId());
 
   // Internal state
-  value = '';
-  disabled = false;
+  value = signal('');
+  disabled = signal(false);
 
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   onChange: (value: string) => void = () => { };
@@ -37,10 +37,12 @@ export class FormInputComponent implements ControlValueAccessor {
     }
   }
 
-  hasError = computed(() => !!(this.ngControl?.errors && this.ngControl.touched));
+  hasError(): boolean {
+    return !!(this.ngControl?.errors && this.ngControl.touched);
+  }
 
   writeValue(value: string): void {
-    this.value = value || '';
+    this.value.set(value || '');
   }
 
   registerOnChange(fn: (value: string) => void): void {
@@ -52,13 +54,13 @@ export class FormInputComponent implements ControlValueAccessor {
   }
 
   setDisabledState(isDisabled: boolean): void {
-    this.disabled = isDisabled;
+    this.disabled.set(isDisabled);
   }
 
   handleInput(event: Event): void {
     const target = event.target as HTMLInputElement;
-    this.value = target.value;
-    this.onChange(this.value);
+    this.value.set(target.value);
+    this.onChange(target.value);
   }
 
   handleBlur(): void {

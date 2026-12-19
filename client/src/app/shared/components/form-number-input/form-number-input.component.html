@@ -16,10 +16,10 @@
       [min]="min()"
       [max]="max()"
       [step]="step()"
-      [ngModel]="displayValue"
+      [ngModel]="displayValue()"
       (input)="handleInput($event)"
       (blur)="handleBlur()"
-      [disabled]="disabled"
+      [disabled]="disabled()"
       appInput class="!pr-10 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-inner-spin-button]:m-0"
       [invalid]="hasError()"
     />
@@ -27,7 +27,7 @@
     <div class="absolute right-1 top-1 bottom-1 w-7 overflow-hidden rounded-md border border-line bg-surface grid grid-rows-2">
       <button
         type="button"
-        [disabled]="disabled"
+        [disabled]="disabled()"
         (click)="stepBy(1)"
         class="appearance-none m-0 p-0 w-full h-full flex items-center justify-center border-b border-line text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 leading-none"
         [attr.aria-label]="'Increase ' + (label() || 'value')"
@@ -38,7 +38,7 @@
       </button>
       <button
         type="button"
-        [disabled]="disabled"
+        [disabled]="disabled()"
         (click)="stepBy(-1)"
         class="appearance-none m-0 p-0 w-full h-full flex items-center justify-center text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 leading-none"
         [attr.aria-label]="'Decrease ' + (label() || 'value')"

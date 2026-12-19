@@ -12,10 +12,10 @@
     [id]="id()"
     [type]="type()"
     [placeholder]="placeholder()"
-    [ngModel]="value"
+    [ngModel]="value()"
     (input)="handleInput($event)"
     (blur)="handleBlur()"
-    [disabled]="disabled"
+    [disabled]="disabled()"
     appInput
     [invalid]="hasError()"
   />

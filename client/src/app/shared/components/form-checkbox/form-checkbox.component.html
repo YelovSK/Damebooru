@@ -1,22 +1,22 @@
   <div
     (click)="toggle()"
     class="group flex items-center cursor-pointer select-none w-fit"
-    [class.opacity-50]="disabled"
-    [class.pointer-events-none]="disabled"
+    [class.opacity-50]="disabled()"
+    [class.pointer-events-none]="disabled()"
     tabindex="0"
     role="checkbox"
-    [attr.aria-checked]="value"
+    [attr.aria-checked]="value()"
     (keydown.enter)="toggle()"
     (keydown.space)="toggle()"
   >
     <div
       class="relative w-10 h-6 transition-colors duration-200 rounded-full shrink-0"
-      [class.bg-accent]="value"
-      [class.bg-line-strong]="!value"
+      [class.bg-accent]="value()"
+      [class.bg-line-strong]="!value()"
     >
       <div
         class="absolute top-1/2 left-1 h-4 w-4 -translate-y-1/2 rounded-full bg-white transition-transform duration-200"
-        [class.translate-x-4]="value"
+        [class.translate-x-4]="value()"
       ></div>
     </div>
     @if (label()) {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { type ControlValueAccessor, NgControl, FormsModule } from '@angular/forms';
 
@@ -24,8 +24,8 @@ export class FormNumberInputComponent implements ControlValueAccessor {
 
   // Internal state
   value: number | null = null;
-  displayValue = '';
-  disabled = false;
+  displayValue = signal('');
+  disabled = signal(false);
 
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   onChange: (value: number | null) => void = () => { };
@@ -40,11 +40,13 @@ export class FormNumberInputComponent implements ControlValueAccessor {
     }
   }
 
-  hasError = computed(() => !!(this.ngControl?.errors && this.ngControl.touched));
+  hasError(): boolean {
+    return !!(this.ngControl?.errors && this.ngControl.touched);
+  }
 
   writeValue(value: number | null): void {
     this.value = value !== null && value !== undefined ? Number(value) : null;
-    this.displayValue = this.formatValue(this.value);
+    this.displayValue.set(this.formatValue(this.value));
   }
 
   registerOnChange(fn: (value: number | null) => void): void {
@@ -56,24 +58,24 @@ export class FormNumberInputComponent implements ControlValueAccessor {
   }
 
   setDisabledState(isDisabled: boolean): void {
-    this.disabled = isDisabled;
+    this.disabled.set(isDisabled);
   }
 
   handleInput(event: Event): void {
     const target = event.target as HTMLInputElement;
-    this.displayValue = target.value;
+    this.displayValue.set(target.value);
   }
 
   handleBlur(): void {
     const next = this.parseDisplayValue();
     this.value = next;
-    this.displayValue = this.formatValue(next);
+    this.displayValue.set(this.formatValue(next));
     this.onChange(next);
     this.onTouched();
   }
 
   stepBy(direction: 1 | -1): void {
-    if (this.disabled) {
+    if (this.disabled()) {
       return;
     }
 
@@ -86,13 +88,13 @@ export class FormNumberInputComponent implements ControlValueAccessor {
     const next = Number(clamped.toFixed(this.getDecimalPlaces(step)));
 
     this.value = next;
-    this.displayValue = this.formatValue(next);
+    this.displayValue.set(this.formatValue(next));
     this.onChange(next);
     this.onTouched();
   }
 
   private parseDisplayValue(): number | null {
-    const trimmed = this.displayValue.trim();
+    const trimmed = this.displayValue().trim();
     if (trimmed.length === 0) {
       return null;
     }
