@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  HostListener,
   type TemplateRef,
   ViewContainerRef,
   computed,
@@ -13,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { type OverlayRef } from '@angular/cdk/overlay';
 import { TemplatePortal } from '@angular/cdk/portal';
 
@@ -24,7 +24,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [CommonModule, ButtonDirective, InputDirective],
+  imports: [CommonModule, CdkTrapFocus, ButtonDirective, InputDirective],
   templateUrl: './confirm-dialog.component.html',
   styleUrl: './confirm-dialog.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -75,13 +75,6 @@ export class ConfirmDialogComponent implements AfterViewInit {
 
   ngAfterViewInit(): void {
     this.viewReady.set(true);
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscapeKey(): void {
-    if (this.confirmService.options()) {
-      this.cancel();
-    }
   }
 
   confirm(): void {

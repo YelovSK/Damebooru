@@ -4,6 +4,9 @@
       tabindex="-1"
       role="dialog"
       aria-modal="true"
+      cdkTrapFocus
+      cdkTrapFocusAutoCapture
+      (keydown)="$event.stopPropagation()"
       (keydown.esc)="cancel()">
       <h3 class="text-lg font-bold text-fg m-0">{{ options.title }}</h3>
       <p class="whitespace-pre-line text-fg-muted text-[0.9rem] m-0">{{ options.message }}</p>
