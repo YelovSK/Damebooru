@@ -14,6 +14,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
 {
     private readonly HttpClient _httpClient;
     private readonly GelbooruApiConfig _config;
+    private static readonly Uri GelbooruReferrer = new("https://gelbooru.com/");
 
     public AutoTagProvider Provider => AutoTagProvider.Gelbooru;
 
@@ -113,8 +114,9 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
+    // Gelbooru's image servers redirect requests that don't come from gelbooru.com to the post page.
     public Task<HttpResponseMessage> GetFileAsync(string url, CancellationToken cancellationToken = default)
-        => ExternalFileDownloader.GetAsync(_httpClient, Provider, url, cancellationToken);
+        => ExternalFileDownloader.GetAsync(_httpClient, Provider, url, cancellationToken, GelbooruReferrer);
 
     public ExternalPostReference? TryParseReference(string url, decimal score)
     {

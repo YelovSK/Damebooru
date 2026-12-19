@@ -9,9 +9,12 @@ internal static class ExternalFileDownloader
         HttpClient httpClient,
         AutoTagProvider provider,
         string url,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Uri? referrer = null)
     {
-        var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Referrer = referrer;
+        var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             response.Dispose();
@@ -19,6 +22,14 @@ internal static class ExternalFileDownloader
                 provider,
                 $"{provider} file download failed with status code {(int)response.StatusCode}.",
                 response.StatusCode);
+        }
+
+        // A blocked download can still end in a 200, on an HTML page the booru redirected to.
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (mediaType == null || !(mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || mediaType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)))
+        {
+            response.Dispose();
+            throw new ExternalProviderException(provider, $"{provider} sent {mediaType ?? "an untyped response"} instead of the file.");
         }
 
         return response;
