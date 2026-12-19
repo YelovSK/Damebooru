@@ -1,4 +1,4 @@
-import { inject, type ApplicationConfig, provideAppInitializer, provideZoneChangeDetection } from '@angular/core';
+import { inject, type ApplicationConfig, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
@@ -10,7 +10,7 @@ import { SettingsService } from '@services/settings.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideZoneChangeDetection({ eventCoalescing: true }),
+    provideZonelessChangeDetection(),
     provideAppInitializer(() => {
       inject(SettingsService);
     }),

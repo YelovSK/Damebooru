@@ -3,7 +3,6 @@ import {
   Component,
   DestroyRef,
   type ElementRef,
-  NgZone,
   afterNextRender,
   computed,
   effect,
@@ -76,7 +75,6 @@ export class ZoomPanContainerComponent {
   private readonly positionCompletionDistance = 0.25;
   private readonly animationKeyframeCount = 30;
   private readonly destroyRef = inject(DestroyRef);
-  private readonly zone = inject(NgZone);
   private readonly container =
     viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
@@ -131,9 +129,7 @@ export class ZoomPanContainerComponent {
 
     afterNextRender(() => {
       this.render(this.renderedViewport);
-      this.zone.runOutsideAngular(() =>
-        this.listen(this.container().nativeElement),
-      );
+      this.listen(this.container().nativeElement);
     });
 
     this.destroyRef.onDestroy(() => this.cancelAnimation());
@@ -486,11 +482,9 @@ export class ZoomPanContainerComponent {
     if (!el) return;
 
     const { frames, duration, easing } = motion;
-    const animation = this.zone.runOutsideAngular(() =>
-      el.animate(
-        frames.map((frame) => ({ transform: this.toTransform(frame) })),
-        { duration, easing },
-      ),
+    const animation = el.animate(
+      frames.map((frame) => ({ transform: this.toTransform(frame) })),
+      { duration, easing },
     );
     animation.onfinish = () => {
       if (this.animation === animation) {

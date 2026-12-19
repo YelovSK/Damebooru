@@ -10,7 +10,6 @@ import {
   inject,
   input,
   signal,
-  NgZone,
   viewChild,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
@@ -121,7 +120,6 @@ export class PostsComponent implements AfterViewInit {
   private readonly rangeCacheStore = inject(PostsRangeCacheStore);
   private readonly fastScroller = inject(PostsFastScrollerController);
   readonly hoverPreview = inject(PostHoverPreview);
-  private readonly zone = inject(NgZone);
 
   readonly appLinks = AppLinks;
   readonly appPaths = AppPaths;
@@ -346,42 +344,37 @@ export class PostsComponent implements AfterViewInit {
           }
         });
 
-      // Emits outside the Angular zone; signal writes schedule change detection only when values change.
       viewport
         .elementScrolled()
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe(() => this.onViewportScrolled());
 
-      this.zone.runOutsideAngular(() => {
-        const el = viewport.elementRef.nativeElement;
-        fromEvent<MouseEvent>(el, "mouseover")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.handleViewportMouseOver(e));
-        fromEvent<MouseEvent>(el, "mouseout")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.handleViewportMouseOut(e));
-        fromEvent<MouseEvent>(el, "mousemove")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.handleViewportMouseMove(e));
-      });
+      const el = viewport.elementRef.nativeElement;
+      fromEvent<MouseEvent>(el, "mouseover")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.handleViewportMouseOver(e));
+      fromEvent<MouseEvent>(el, "mouseout")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.handleViewportMouseOut(e));
+      fromEvent<MouseEvent>(el, "mousemove")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.handleViewportMouseMove(e));
     }
 
     const rail = this.fastScrollerRailRef()?.nativeElement;
     if (rail) {
-      this.zone.runOutsideAngular(() => {
-        fromEvent<PointerEvent>(rail, "pointerdown")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.onFastScrollerPointerDown(e));
-        fromEvent<PointerEvent>(rail, "pointermove")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.onFastScrollerPointerMove(e));
-        fromEvent<PointerEvent>(rail, "pointerup")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.onFastScrollerPointerUp(e));
-        fromEvent<PointerEvent>(rail, "pointercancel")
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((e) => this.onFastScrollerPointerCancel(e));
-      });
+      fromEvent<PointerEvent>(rail, "pointerdown")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.onFastScrollerPointerDown(e));
+      fromEvent<PointerEvent>(rail, "pointermove")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.onFastScrollerPointerMove(e));
+      fromEvent<PointerEvent>(rail, "pointerup")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.onFastScrollerPointerUp(e));
+      fromEvent<PointerEvent>(rail, "pointercancel")
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((e) => this.onFastScrollerPointerCancel(e));
     }
 
     queueMicrotask(() => {
@@ -873,17 +866,15 @@ export class PostsComponent implements AfterViewInit {
       return;
     }
 
-    this.zone.run(() =>
-      this.router.navigate([], {
-        queryParams: {
-          query: query.length > 0 ? query : null,
-          page: null,
-          offset,
-        },
-        queryParamsHandling: "merge",
-        replaceUrl: true,
-      }),
-    );
+    this.router.navigate([], {
+      queryParams: {
+        query: query.length > 0 ? query : null,
+        page: null,
+        offset,
+      },
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+    });
   }
 
   private parseCssPixels(value: string | null | undefined): number {
