@@ -15,7 +15,6 @@ import {
   type SortInboxPost,
   type SortInboxPostResult,
   type LibraryBrowseResponse,
-  type LibraryFolderNode,
   type PagedSearchResult,
   type DamebooruPagedResponse,
   type DamebooruPostDto,
@@ -26,7 +25,6 @@ import {
   type TagCategoryKind,
   type DamebooruPostsAroundDto,
   type FolderPostOrder,
-  type Comment as DamebooruComment,
   type JobViewModel,
   type JobHistoryResponse,
   type ScheduledJob,
@@ -66,7 +64,6 @@ export class DamebooruService {
   private authCheckInFlight$: Observable<boolean> | null = null;
 
   // Client auth state.
-  authHeader = signal<string | null>(null);
   currentUser = signal<string | null>(null);
   authEnabled = signal(true);
   isLoggedIn = computed(() => !!this.currentUser());
@@ -240,21 +237,6 @@ export class DamebooruService {
 
     return this.http.get<LibraryBrowseResponse>(
       `${this.baseUrl}/libraries/${libraryId}/browse`,
-      { params },
-    );
-  }
-
-  getLibraryFolders(
-    libraryId: number,
-    path = "",
-  ): Observable<LibraryFolderNode[]> {
-    let params = new HttpParams();
-    if (path.trim().length > 0) {
-      params = params.set("path", path.trim());
-    }
-
-    return this.http.get<LibraryFolderNode[]>(
-      `${this.baseUrl}/libraries/${libraryId}/folders`,
       { params },
     );
   }
@@ -476,10 +458,6 @@ export class DamebooruService {
       );
   }
 
-  getComments(): Observable<PagedSearchResult<DamebooruComment>> {
-    return of({ query: "", offset: 0, limit: 100, total: 0, results: [] });
-  }
-
   getPostsAround(
     id: number,
     query = "",
@@ -539,10 +517,6 @@ export class DamebooruService {
 
   autoTagPost(id: number): Observable<AutoTagPostResult> {
     return this.http.post<AutoTagPostResult>(`${this.baseUrl}/posts/${id}/auto-tag`, {});
-  }
-
-  previewAiTags(id: number): Observable<AiTagPreview> {
-    return this.http.post<AiTagPreview>(`${this.baseUrl}/posts/${id}/ai-tags/preview`, {});
   }
 
   applyAiTags(id: number): Observable<AiTagPostResult> {

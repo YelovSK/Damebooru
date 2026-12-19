@@ -129,16 +129,6 @@ export interface ManagedTag {
   usages: number;
 }
 
-export interface Comment {
-  id: number;
-  postId: number;
-  text: string;
-  creationTime: string;
-  lastEditTime: string;
-  score: number;
-  ownScore: number;
-}
-
 export interface DamebooruPagedResponse<T> {
   items?: T[];
   Items?: T[];

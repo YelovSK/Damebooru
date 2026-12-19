@@ -10,11 +10,7 @@
       <div class="grow">
         <div class="text-[0.9rem] font-medium text-fg">
           {{ toast.message }}
-        </div>
-        @if (toast.progress !== undefined) {
-          <app-progress-bar class="mt-2" [progress]="toast.progress" [heightClass]="'h-1.5'" [trackClass]="'bg-sunken'" [fillClass]="'bg-accent'"></app-progress-bar>
-        }
-      </div>
+        </div>      </div>
 
       <button (click)="toastService.remove(toast.id)" 
         class="shrink-0 text-fg-muted hover:text-fg transition-colors cursor-pointer">

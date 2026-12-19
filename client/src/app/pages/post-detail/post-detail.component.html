@@ -426,8 +426,7 @@
         }
 
         @if (getMediaType(pd.contentType) === 'video') {
-        <video [src]="getPostContentUrl(pd)" (loadeddata)="imageLoading.set(false)"
-            class="w-full h-full object-contain" controls [autoplay]="autoPlayVideos()" [muted]="startVideosMuted()"
+        <video [src]="getPostContentUrl(pd)"            class="w-full h-full object-contain" controls [autoplay]="autoPlayVideos()" [muted]="startVideosMuted()"
             loop></video>
         } @else {
         <app-zoom-pan-container #zoomPan [doubleClickZoomEnabled]="!isMobileViewport()">

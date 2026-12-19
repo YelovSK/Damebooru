@@ -266,7 +266,6 @@ export class PostDetailComponent {
   private similarPostsLoadedForPostId: number | null = null;
 
   suppressFullImage = signal(false);
-  imageLoading = signal(true);
   auditEntries = signal<PostAuditEntry[]>([]);
   auditHasMore = signal(false);
   private auditRequestInFlight = false;
@@ -287,7 +286,6 @@ export class PostDetailComponent {
       }
 
       this.lastResetPostId = postId;
-      this.imageLoading.set(true);
       this.mobileImageViewerOpen.set(false);
       this.postFilesExpanded.set(false);
       untracked(() => {
@@ -536,7 +534,6 @@ export class PostDetailComponent {
     const existingIndexById = new Map(existing.map((post, index) => [post.id, index]));
     let firstIncomingOverlap = -1;
     let firstExistingOverlap = -1;
-    let lastIncomingOverlap = -1;
     let lastExistingOverlap = -1;
 
     for (let index = 0; index < incoming.length; index++) {
@@ -550,7 +547,6 @@ export class PostDetailComponent {
         firstExistingOverlap = existingIndex;
       }
 
-      lastIncomingOverlap = index;
       lastExistingOverlap = existingIndex;
     }
 
@@ -1138,10 +1134,6 @@ export class PostDetailComponent {
     }
 
     return `min(100vw, 100dvh * ${post.width} / ${post.height})`;
-  }
-
-  getThumbnailUrl(post: DamebooruPostDto): string {
-    return this.damebooru.getThumbnailUrl(post.contentHash);
   }
 
   getPreviewUrl(post: DamebooruPostDto): string {

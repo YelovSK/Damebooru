@@ -4,7 +4,7 @@ import { type Observable, of, catchError, tap, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { ToastService } from '@services/toast.service';
 import { type DamebooruPostDto, type UpdatePostMetadata, PostTagSource, type TagCategoryKind } from '@models';
-import { areArraysEqual } from '@shared/utils/utils';
+import { areArraysEqual, areSetsEqual } from '@shared/utils/utils';
 import { errorMessage } from '@shared/utils/http-error';
 
 export interface PostEditTag {
@@ -47,7 +47,7 @@ export class PostEditService {
 
     return (
       !areArraysEqual(originalSources, current.sources) ||
-      !this.areSetsEqual(originalTags, currentTags)
+      !areSetsEqual(originalTags, currentTags)
     );
   });
 
@@ -72,46 +72,6 @@ export class PostEditService {
 
   setSources(sources: string[]) {
     this.editState.update(state => state ? { ...state, sources } : null);
-  }
-
-  setTags(tags: string[]) {
-    const normalized = this.normalizeManualTags(tags);
-    this.editState.update(state => {
-      if (!state) return null;
-
-      const normalizedSet = new Set(normalized);
-      const nextTags = state.tags
-        .map(tag => {
-          const hasManualSource = tag.sources.includes(PostTagSource.Manual);
-          const shouldHaveManualSource = normalizedSet.has(tag.name);
-          if (hasManualSource === shouldHaveManualSource) {
-            return tag;
-          }
-
-          const nextSources = shouldHaveManualSource
-            ? [...tag.sources, PostTagSource.Manual]
-            : tag.sources.filter(source => source !== PostTagSource.Manual);
-
-          return {
-            ...tag,
-            sources: this.normalizeSources(nextSources),
-          };
-        })
-        .filter(tag => tag.sources.length > 0);
-
-      for (const name of normalized) {
-        if (nextTags.some(tag => tag.name === name)) {
-          continue;
-        }
-
-        nextTags.push({
-          name,
-          sources: [PostTagSource.Manual],
-        });
-      }
-
-      return { ...state, tags: nextTags };
-    });
   }
 
   addTag(tag: string, tagId?: number, category?: TagCategoryKind) {
@@ -184,7 +144,7 @@ export class PostEditService {
       sources: t.sources,
     })));
     const currentTags = new Set(state.tags.map(t => this.getTagKey(t)));
-    if (!this.areSetsEqual(originalTags, currentTags)) {
+    if (!areSetsEqual(originalTags, currentTags)) {
       payload.tagsWithSources = state.tags
         .flatMap(t => this.normalizeSources(t.sources).map(source => ({
           name: this.normalizeTagName(t.name),
@@ -215,41 +175,11 @@ export class PostEditService {
     return tag.trim().toLowerCase();
   }
 
-  private normalizeManualTags(tags: string[]): string[] {
-    const seen = new Set<string>();
-    const normalized: string[] = [];
-    for (const tag of tags) {
-      const normalizedTag = this.normalizeTagName(tag);
-      if (!normalizedTag || seen.has(normalizedTag)) {
-        continue;
-      }
-
-      seen.add(normalizedTag);
-      normalized.push(normalizedTag);
-    }
-
-    return normalized;
-  }
-
   private getTagKey(tag: PostEditTag): string {
     return `${this.normalizeSources(tag.sources).join(',')}|${this.normalizeTagName(tag.name)}`;
   }
 
   private normalizeSources(sources: PostTagSource[]): PostTagSource[] {
     return Array.from(new Set(sources)).sort((a, b) => a - b);
-  }
-
-  private areSetsEqual(left: Set<string>, right: Set<string>): boolean {
-    if (left.size !== right.size) {
-      return false;
-    }
-
-    for (const item of left) {
-      if (!right.has(item)) {
-        return false;
-      }
-    }
-
-    return true;
   }
 }

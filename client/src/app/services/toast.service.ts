@@ -7,7 +7,6 @@ export interface Toast {
   message: string;
   type: ToastType;
   duration?: number;
-  progress?: number;
 }
 
 @Injectable({
@@ -27,13 +26,6 @@ export class ToastService {
       setTimeout(() => this.remove(id), duration);
     }
     return id;
-  }
-
-  update(id: number, updates: Partial<Toast>) {
-    this.toasts.update(toasts => toasts.map(t => t.id === id ? { ...t, ...updates } : t));
-    if (updates.duration && updates.duration > 0) {
-      setTimeout(() => this.remove(id), updates.duration);
-    }
   }
 
   success(message: string, duration?: number) {

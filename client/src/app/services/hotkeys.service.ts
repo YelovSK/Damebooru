@@ -3,12 +3,6 @@ import { DOCUMENT } from '@angular/common';
 import { fromEvent, type Observable } from 'rxjs';
 import { filter, share, map } from 'rxjs/operators';
 
-export interface HotkeyOptions {
-    element?: HTMLElement;
-    keys: string;
-    allowInInput?: boolean;
-}
-
 @Injectable({
     providedIn: 'root'
 })
@@ -61,12 +55,5 @@ export class HotkeysService {
                 return true;
             })
         );
-    }
-
-    /**
-     * Shortcut for common specific key requirements
-     */
-    ctrl(key: string): Observable<KeyboardEvent> {
-        return this.on(key, { ctrl: true, preventDefault: true });
     }
 }
