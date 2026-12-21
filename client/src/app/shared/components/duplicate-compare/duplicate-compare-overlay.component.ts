@@ -76,7 +76,7 @@ export class DuplicateCompareOverlayComponent {
 
   private readonly selectedLeftId = signal<number | null>(null);
   private readonly selectedRightId = signal<number | null>(null);
-  /** After Same, until the user picks which of the two to keep. */
+  /** After "Keep one", until the user picks which of the two to keep. */
   readonly choosingKeeper = signal(false);
 
   /** With only two posts there is nothing to pick, so the panels show plain names instead of selectors. */

@@ -54,15 +54,18 @@ interface VisibleDuplicatePost {
 
 interface ExactClusterFileView {
   file: ExactDuplicateFile;
-  location: string;
-  /** Set only when it differs from the cluster's title name. */
-  fileName: string | null;
+  /** Whatever tells the copies apart: the file name, or the folder if the name is the cluster's title. */
+  label: string;
+  /** The folder, unless it's already the label or shared by the whole cluster. */
+  folder: string | null;
 }
 
 interface ExactClusterView {
   contentHash: string;
   /** The file name most copies share, if a majority does. */
   title: string | null;
+  /** The folder holding every copy, if there's only one. */
+  commonFolder: string | null;
   postId: number;
   width: number | null;
   height: number | null;
@@ -103,7 +106,7 @@ export class DuplicatesPageComponent {
 
   /** Posts picked in the review groups. A group's actions apply to its picked posts, or to all of them if none are picked. */
   private readonly selectedPostIds = signal<ReadonlySet<number>>(new Set());
-  /** The group where Same was clicked, until the user picks which post to keep. */
+  /** The group where "Keep one" was clicked, until the user picks which post to keep. */
   readonly choosingKeeperKey = signal<string | null>(null);
 
   excludedFiles = signal<ExcludedFile[]>([]);
@@ -120,7 +123,7 @@ export class DuplicatesPageComponent {
   readonly visiblePageSize = 25;
   exactPage = signal(1);
   visiblePage = signal(1);
-  readonly variantPageSize = 25;
+  readonly variantPageSize = 60;
   variantPage = signal(1);
   private exactTabInitialized = false;
   private reviewTabInitialized = false;
@@ -203,17 +206,17 @@ export class DuplicatesPageComponent {
     return filter === 'same-folder' ? cluster.hasSameFolderDuplicates : cluster.hasCrossFolderDuplicates;
   }));
 
-  readonly exactFilterCards = computed(() => {
+  readonly exactFilterOptions = computed(() => {
     const clusters = this.exactClusters();
-    const card = (value: DuplicateViewFilter, label: string, matching: ExactDuplicateCluster[]) => ({
+    const option = (value: DuplicateViewFilter, label: string, description: string, matching: ExactDuplicateCluster[]) => ({
       value,
       label,
       setCount: matching.length,
-      fileCount: matching.reduce((sum, cluster) => sum + cluster.fileCount, 0),
+      tooltip: `${description} (${matching.reduce((sum, cluster) => sum + cluster.fileCount, 0).toLocaleString()} files)`,
     });
     return [
-      card('same-folder', 'Sets with copies in the same folder', clusters.filter(cluster => cluster.hasSameFolderDuplicates)),
-      card('different-folder', 'Sets with copies across folders', clusters.filter(cluster => cluster.hasCrossFolderDuplicates)),
+      option('same-folder', 'Same folder', 'Sets with copies in the same folder', clusters.filter(cluster => cluster.hasSameFolderDuplicates)),
+      option('different-folder', 'Across folders', 'Sets with copies across folders', clusters.filter(cluster => cluster.hasCrossFolderDuplicates)),
     ];
   });
 
@@ -695,10 +698,17 @@ function toExactClusterView(cluster: ExactDuplicateCluster): ExactClusterView {
   const title = topCount * 2 > entries.length ? topName : null;
   const spansLibraries = new Set(cluster.folders.map(folder => folder.libraryId)).size > 1;
 
+  const getFolderLabel = (folder: ExactDuplicateCluster['folders'][number]) => {
+    const label = formatPathForDisplay(folder.folderPath) || '(library root)';
+    return spansLibraries ? `${folder.libraryName} / ${label}` : label;
+  };
+
   const first = entries[0].file;
+  const commonFolder = cluster.folders.length === 1 ? getFolderLabel(cluster.folders[0]) : null;
   return {
     contentHash: cluster.contentHash,
     title,
+    commonFolder,
     postId: first.postId,
     width: first.width,
     height: first.height,
@@ -706,12 +716,10 @@ function toExactClusterView(cluster: ExactDuplicateCluster): ExactClusterView {
     folderCount: cluster.folderCount,
     hasSameFolderDuplicates: cluster.hasSameFolderDuplicates,
     files: entries.map(({ file, folder, name }) => {
-      const folderLabel = formatPathForDisplay(folder.folderPath) || '(library root)';
-      return {
-        file,
-        location: spansLibraries ? `${folder.libraryName} / ${folderLabel}` : folderLabel,
-        fileName: name === title ? null : name,
-      };
+      const folderLabel = getFolderLabel(folder);
+      return name === title
+        ? { file, label: folderLabel, folder: null }
+        : { file, label: name, folder: commonFolder ? null : folderLabel };
     }),
   };
 }

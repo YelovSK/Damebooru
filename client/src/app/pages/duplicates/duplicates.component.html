@@ -1,19 +1,13 @@
-<app-page heading="Duplicates" description="Review and resolve duplicate posts, or manage excluded files." width="wide">
+<app-page heading="Duplicates" description="Review and resolve duplicate posts, or manage excluded files." width="full">
     <app-tabs route>
         <app-tab id="review" label="Review" (init)="onReviewTabInit()">
-            <div class="mb-5 grid gap-3 sm:grid-cols-2">
-                <div class="card flex items-start justify-between gap-3 px-5 py-4">
-                    <div>
-                        <div class="text-3xl font-semibold text-fg">{{ getVisibleGroupCount() | number }}</div>
-                        <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
-                    </div>
-                    <button appButton type="button" size="sm" variant="ghost" (click)="resetNotRelated()"
-                        appTooltip="Let posts marked as not related be suggested again">Reset not related</button>
-                </div>
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getVisiblePostCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
-                </div>
+            <div class="mb-3 flex min-h-8 items-center justify-between gap-3 text-sm text-fg-muted">
+                <span>
+                    <span class="font-medium text-fg">{{ getVisibleGroupCount() | number }}</span> groups ·
+                    <span class="font-medium text-fg">{{ getVisiblePostCount() | number }}</span> posts
+                </span>
+                <button appButton type="button" size="sm" variant="ghost" (click)="resetNotRelated()"
+                    appTooltip="Let posts marked as not related be suggested again">Reset not related</button>
             </div>
 
             @if (getVisibleGroupCount() === 0) {
@@ -21,10 +15,13 @@
                     No similar images found. Run "Find Duplicates" from the Jobs page to refresh.
                 </div>
             } @else {
-                <div class="space-y-3">
+                <!-- Groups grow with their number of posts, so tiles in a row end up the same size. -->
+                <div class="flex flex-wrap gap-3">
                     @for (group of pagedVisibleGroups(); track trackVisibleGroup($index, group)) {
                         @let choosingKeeper = choosingKeeperKey() === group.key;
-                        <article class="card p-4">
+                        <article class="card min-w-0 p-4"
+                            [style.flex]="group.posts.length + ' 1 ' + (group.posts.length * 15 + 1) + 'rem'"
+                            [style.max-width.rem]="group.posts.length * 19 + 1">
                             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                                     @if (group.similarityPercent) {
@@ -32,23 +29,20 @@
                                         <span class="text-fg-subtle">·</span>
                                     }
                                     <span class="text-fg-muted">{{ group.posts.length }} posts</span>
-                                    @if (group.commonFolder.length > 0) {
-                                        <span class="text-fg-subtle">·</span>
-                                        <span class="text-fg-muted">in {{ group.commonFolder.join(' / ') }}</span>
-                                    }
                                     @if (getSelectedCount(group); as selectedCount) {
                                         <span class="text-fg-subtle">·</span>
                                         <span class="font-medium text-accent">{{ selectedCount }} selected</span>
                                     }
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-1">
                                     @if (choosingKeeper) {
-                                        <span class="text-sm font-medium text-fg">Which one do you want to keep?</span>
+                                        @let othersCount = getTargetPosts(group).length - 1;
+                                        <span class="text-sm font-medium text-fg">Which one do you want to keep? The other {{ othersCount === 1 ? '' : othersCount + ' ' }}will be <span class="text-danger">removed</span>.</span>
                                         <button appButton type="button" size="sm" variant="ghost" (click)="choosingKeeperKey.set(null)">Cancel</button>
                                     } @else {
                                         @let mergeBlocker = getMergeBlocker(group);
                                         <button appButton type="button" size="sm" variant="ghost" (click)="choosingKeeperKey.set(group.key)" [disabled]="isDeciding() || mergeBlocker !== null"
-                                            [appTooltip]="mergeBlocker ?? 'Copies of the same image: pick one to keep, and the rest are merged into it and removed'">Same</button>
+                                            [appTooltip]="mergeBlocker ?? 'Copies of the same image: pick one to keep, and the rest are merged into it and removed'">Keep one…</button>
                                         <button appButton type="button" size="sm" variant="ghost" (click)="onMarkVariants(getTargetPosts(group))" [disabled]="isDeciding() || getTargetPosts(group).length < 2"
                                             appTooltip="Different versions of the same picture: keep all of them and link them">Variants</button>
                                         <button appButton type="button" size="sm" variant="ghost" (click)="onMarkNotRelated(getTargetPosts(group), group.posts)" [disabled]="isDeciding()"
@@ -58,7 +52,12 @@
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
+                            @if (group.commonFolder.length > 0) {
+                                @let folder = group.commonFolder.join(' / ');
+                                <div class="-mt-2 mb-3 truncate text-xs text-fg-subtle" [title]="folder">{{ folder }}</div>
+                            }
+
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(45%,12rem),1fr))] gap-4">
                                 @for (post of group.posts; track trackVisiblePost($index, post)) {
                                     @let selected = isPostSelected(post);
                                     <div class="relative flex flex-col overflow-hidden rounded-lg border bg-sunken"
@@ -143,15 +142,17 @@
         </app-tab>
 
         <app-tab id="variants" label="Variants" (init)="onVariantsTabInit()">
-            <div class="mb-5 grid gap-3 sm:grid-cols-2">
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getVariantGroupCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
-                </div>
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getVariantPostCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
-                </div>
+            <ng-template #returnIcon>
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+            </ng-template>
+
+            <div class="mb-3 flex min-h-8 items-center text-sm text-fg-muted">
+                <span>
+                    <span class="font-medium text-fg">{{ getVariantGroupCount() | number }}</span> groups ·
+                    <span class="font-medium text-fg">{{ getVariantPostCount() | number }}</span> posts
+                </span>
             </div>
 
             @if (variantGroups().length === 0) {
@@ -159,36 +160,42 @@
                     No variants yet. Groups marked as variants show up here.
                 </div>
             } @else {
-                <div class="space-y-3">
+                <div class="flex flex-wrap gap-2">
                     @for (group of pagedVariantGroups(); track group.posts[0].variantGroupId) {
-                        <article class="card p-4">
-                            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                                <span class="text-sm text-fg-muted">{{ group.posts.length }} posts</span>
-                                <button appButton type="button" size="sm" variant="ghost" (click)="returnVariantsToReview(group.posts)" [disabled]="isDeciding()"
-                                    appTooltip="Split the group up and decide again">Back to review</button>
+                        <article class="card min-w-0 p-2"
+                            [style.flex]="group.posts.length + ' 1 ' + (group.posts.length * 8.5 + 0.5) + 'rem'"
+                            [style.max-width.rem]="group.posts.length * 11 + 0.5">
+                            <div class="mb-1.5 flex items-center justify-between gap-2 pl-1">
+                                <span class="text-xs text-fg-muted">{{ group.posts.length }} posts</span>
+                                <button type="button" aria-label="Back to review" appTooltip="Back to review: split the group up and decide again"
+                                    class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
+                                    [disabled]="isDeciding()" (click)="returnVariantsToReview(group.posts)">
+                                    <ng-container [ngTemplateOutlet]="returnIcon" />
+                                </button>
                             </div>
 
-                            <div class="flex flex-wrap gap-3">
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(30%,7rem),1fr))] gap-2">
                                 @for (post of group.posts; track post.id) {
-                                    <div class="w-36 sm:w-40">
-                                    <a [routerLink]="['/post', post.id]" class="block overflow-hidden rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
-                                        <div class="aspect-square overflow-hidden"
-                                            (mouseenter)="hoverPreview.enter(post.id)" (mousemove)="hoverPreview.move(post.id, $event)"
-                                            (mouseleave)="hoverPreview.leave()">
-                                            <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
-                                        </div>
-                                        <div class="p-2">
-                                            <div class="mb-0.5 truncate text-xs text-fg" [title]="post.relativePath">{{ post.relativePath | fileName }}</div>
-                                            <div class="flex justify-between text-xs text-fg-muted">
+                                    <div class="relative min-w-0">
+                                        <a [routerLink]="['/post', post.id]" [title]="post.relativePath | fileName"
+                                            class="block overflow-hidden rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
+                                            <div class="aspect-square overflow-hidden"
+                                                (mouseenter)="hoverPreview.enter(post.id)" (mousemove)="hoverPreview.move(post.id, $event)"
+                                                (mouseleave)="hoverPreview.leave()">
+                                                <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
+                                            </div>
+                                            <div class="flex flex-wrap justify-between gap-x-2 px-2 py-1 text-xs text-fg-muted">
                                                 <span>{{ post | dimensions }}</span>
                                                 <span>{{ post.sizeBytes | fileSize }}</span>
                                             </div>
-                                        </div>
-                                    </a>
-                                    @if (group.posts.length > 2) {
-                                        <button appButton type="button" size="sm" variant="ghost" class="mt-1 w-full" (click)="returnVariantsToReview([post])" [disabled]="isDeciding()"
-                                            appTooltip="Take only this post out and decide again">Back to review</button>
-                                    }
+                                        </a>
+                                        @if (group.posts.length > 2) {
+                                            <button type="button" aria-label="Move only this post back to review" appTooltip="Move only this post back to review"
+                                                class="absolute right-1 top-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-black/50 text-white hover:bg-black/70 disabled:opacity-40"
+                                                [disabled]="isDeciding()" (click)="returnVariantsToReview([post])">
+                                                <ng-container [ngTemplateOutlet]="returnIcon" />
+                                            </button>
+                                        }
                                     </div>
                                 }
                             </div>
@@ -204,22 +211,19 @@
         </app-tab>
 
         <app-tab id="exact" label="Exact" (init)="onExactTabInit()">
-            <div class="mb-5 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Filter identical files">
-                @for (filterCard of exactFilterCards(); track filterCard.value) {
-                    @let selected = exactViewFilter() === filterCard.value;
-                    <button type="button" role="radio" [attr.aria-checked]="selected"
-                        class="cursor-pointer rounded-xl border px-5 py-4 text-left transition-colors"
-                        [class.border-accent]="selected"
-                        [class.bg-accent/10]="selected"
-                        [class.border-line]="!selected"
-                        [class.bg-surface]="!selected"
-                        [class.hover:border-line-strong]="!selected"
-                        (click)="onExactViewFilterChange(filterCard.value)">
-                        <div class="text-3xl font-semibold text-fg">{{ filterCard.setCount | number }}</div>
-                        <div class="mt-0.5 text-sm text-fg-muted">{{ filterCard.label }}</div>
-                        <div class="text-xs text-fg-subtle">{{ filterCard.fileCount | number }} files</div>
-                    </button>
-                }
+            <div class="mb-3 flex">
+                <div class="flex rounded-lg border border-line bg-sunken p-0.5 text-sm" role="radiogroup" aria-label="Filter identical files">
+                    @for (option of exactFilterOptions(); track option.value) {
+                        @let selected = exactViewFilter() === option.value;
+                        <button type="button" role="radio" [attr.aria-checked]="selected" [appTooltip]="option.tooltip"
+                            class="cursor-pointer rounded-md px-3 py-1 transition-colors"
+                            [class.bg-raised]="selected" [class.text-fg]="selected"
+                            [class.text-fg-muted]="!selected" [class.hover:text-fg]="!selected"
+                            (click)="onExactViewFilterChange(option.value)">
+                            {{ option.label }} <span class="text-fg-subtle">{{ option.setCount | number }}</span>
+                        </button>
+                    }
+                </div>
             </div>
 
             @if (getExactClusterCount() === 0) {
@@ -227,7 +231,7 @@
                     {{ exactViewFilter() === 'same-folder' ? 'No identical files within the same folder.' : 'No identical files across folders.' }}
                 </div>
             } @else {
-                <div class="space-y-3">
+                <div class="grid gap-3 2xl:grid-cols-2">
                     @for (cluster of pagedExactClusters(); track cluster.contentHash) {
                         <article class="card flex gap-5 p-4">
                             <a [routerLink]="['/post', cluster.postId]"
@@ -248,20 +252,24 @@
                                     <span>{{ cluster | dimensions }}</span>
                                     <span class="text-fg-subtle">·</span>
                                     <span>{{ cluster.sizeBytes | fileSize }}</span>
-                                    @if (cluster.hasSameFolderDuplicates) {
+                                    @if (cluster.hasSameFolderDuplicates && exactViewFilter() === 'different-folder') {
                                         <span class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">same folder</span>
                                     }
                                 </div>
 
+                                @if (cluster.commonFolder) {
+                                    <div class="mt-0.5 truncate text-xs text-fg-subtle" [title]="cluster.commonFolder">{{ cluster.commonFolder }}</div>
+                                }
+
                                 <ul class="mt-3 divide-y divide-line">
                                     @for (entry of cluster.files; track entry.file.postFileId) {
                                         <li class="flex items-center gap-3 py-1.5">
-                                            <span class="min-w-0 flex-1 truncate text-sm" [title]="entry.file.relativePath">
-                                                <span class="text-fg">{{ entry.location }}</span>
-                                                @if (entry.fileName) {
-                                                    <span class="text-fg-subtle"> / {{ entry.fileName }}</span>
+                                            <div class="min-w-0 flex-1" [title]="entry.file.relativePath">
+                                                <div class="line-clamp-2 break-all text-sm text-fg">{{ entry.label }}</div>
+                                                @if (entry.folder) {
+                                                    <div class="truncate text-xs text-fg-subtle">{{ entry.folder }}</div>
                                                 }
-                                            </span>
+                                            </div>
                                             <div class="flex shrink-0 gap-1">
                                                 <button appButton type="button" variant="ghost" size="sm" class="!text-fg" (click)="onExcludeExactFile(entry.file)">Exclude</button>
                                                 <button appButton type="button" variant="ghost" size="sm" class="!text-danger" (click)="onDeleteExactFile(entry.file)">Delete</button>

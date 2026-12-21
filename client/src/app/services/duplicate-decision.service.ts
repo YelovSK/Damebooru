@@ -29,7 +29,7 @@ export class DuplicateDecisionService {
     const removedIds = removed.map(post => post.id);
     const others = removed.length === 1 ? 'Other' : 'Others';
     return this.confirmService.choose({
-      title: 'Same Image',
+      title: 'Keep One',
       message: [
         `Keep "${getFileNameFromPath(keeper.relativePath)}" and move the tags, sources, rating and favorite of the ${others.toLowerCase()} to it?`,
         '',

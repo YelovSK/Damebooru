@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type PageWidth = 'default' | 'wide';
+export type PageWidth = 'default' | 'wide' | 'full';
 
 const widthClasses: Record<PageWidth, string> = {
   default: 'max-w-6xl',
   wide: 'max-w-[1400px]',
+  full: 'max-w-[1900px]',
 };
 
 @Component({
