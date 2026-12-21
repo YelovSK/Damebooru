@@ -47,15 +47,10 @@ public sealed class AiTaggingService
     /// </summary>
     public async Task<Result<AiTagPreviewDto>> PredictAsync(int postId, CancellationToken cancellationToken = default)
     {
-        var settings = await _settingsService.GetOrCreateEntityAsync(cancellationToken);
-        var previewResult = await GeneratePreviewAsync(postId, settings.SuggestionThreshold, settings.ApplyThreshold, cancellationToken);
+        var previewResult = await PreviewAsync(postId, cancellationToken);
         if (previewResult is AiTagPreviewDto preview)
         {
-            await ReplacePredictionsAsync(postId, preview.Tags, cancellationToken);
-            var post = await _db.Posts.FindAsync([postId], cancellationToken);
-            post!.AiPredictionDate = DateTime.UtcNow;
-            PostRatings.Apply(post, preview.Rating, PostRatingSource.Ai);
-            await _db.SaveChangesAsync(cancellationToken);
+            await SavePredictionsAsync(postId, preview, cancellationToken);
         }
 
         return previewResult;
@@ -66,11 +61,21 @@ public sealed class AiTaggingService
     /// </summary>
     public async Task<Result<AiTagPostResultDto>> ApplyAsync(int postId, CancellationToken cancellationToken = default)
     {
-        var previewResult = await PredictAsync(postId, cancellationToken);
+        var previewResult = await PreviewAsync(postId, cancellationToken);
         if (!previewResult.IsSuccess(out var preview, out var error))
         {
             return error;
         }
+
+        return await ApplyPreviewAsync(postId, preview, cancellationToken);
+    }
+
+    /// <summary>
+    /// The saving half of <see cref="ApplyAsync"/>, for callers that run the tagger separately.
+    /// </summary>
+    public async Task<Result<AiTagPostResultDto>> ApplyPreviewAsync(int postId, AiTagPreviewDto preview, CancellationToken cancellationToken = default)
+    {
+        await SavePredictionsAsync(postId, preview, cancellationToken);
 
         var post = await _db.Posts
             .Include(p => p.PostTags)
@@ -108,6 +113,15 @@ public sealed class AiTaggingService
     }
 
     private static readonly TagCategoryKind[] PredictedCategories = [TagCategoryKind.Character, TagCategoryKind.Copyright, TagCategoryKind.Artist];
+
+    private async Task SavePredictionsAsync(int postId, AiTagPreviewDto preview, CancellationToken cancellationToken)
+    {
+        await ReplacePredictionsAsync(postId, preview.Tags, cancellationToken);
+        var post = await _db.Posts.FindAsync([postId], cancellationToken);
+        post!.AiPredictionDate = DateTime.UtcNow;
+        PostRatings.Apply(post, preview.Rating, PostRatingSource.Ai);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
 
     private async Task ReplacePredictionsAsync(int postId, IEnumerable<AiTagSuggestionDto> tags, CancellationToken cancellationToken)
     {

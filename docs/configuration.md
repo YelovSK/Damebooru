@@ -97,6 +97,7 @@ Job schedule cron expressions are evaluated in the server's local time zone. In 
 | `Damebooru:AiTagging:UserAgent` | `Damebooru__AiTagging__UserAgent` | `Damebooru/1.0` | HTTP user agent |
 | `Damebooru:AiTagging:MinConfidence` | `Damebooru__AiTagging__MinConfidence` | `0.01` | Internal low-confidence floor sent to the sidecar |
 | `Damebooru:AiTagging:TopK` | `Damebooru__AiTagging__TopK` | `256` | Maximum tags per category returned by the sidecar |
+| `Damebooru:AiTagging:Parallelism` | `Damebooru__AiTagging__Parallelism` | `2` | Posts the AI tagging job sends to the sidecar at once; it still runs the model on one image at a time |
 
 AI tagging suggestion/apply thresholds are runtime settings stored in SQLite and exposed at `/api/settings/ai-tagging`.
 

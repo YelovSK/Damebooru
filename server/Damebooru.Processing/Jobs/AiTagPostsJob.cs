@@ -56,38 +56,53 @@ public sealed class AiTagPostsJob : IScheduledJob
         var tagsRemoved = 0;
         var categoriesUpdated = 0;
 
-        foreach (var postId in candidatePostIds)
+        var options = new ParallelOptions
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
+            MaxDegreeOfParallelism = Math.Max(1, config.AiTagging.Parallelism),
+            CancellationToken = context.CancellationToken,
+        };
+        // Only the tagger calls overlap. Two posts saving at once could both create the same new tag.
+        using var saveLock = new SemaphoreSlim(1, 1);
 
+        await Parallel.ForEachAsync(candidatePostIds, options, async (postId, ct) =>
+        {
             using var postScope = _scopeFactory.CreateScope();
             var aiTaggingService = postScope.ServiceProvider.GetRequiredService<AiTaggingService>();
 
             try
             {
-                var result = await aiTaggingService.ApplyAsync(postId, context.CancellationToken);
-                if (result.IsSuccess(out var applied, out var error))
+                var previewResult = await aiTaggingService.PreviewAsync(postId, ct);
+
+                await saveLock.WaitAsync(ct);
+                try
                 {
-                    completed++;
-                    tagsAdded += applied.AddedTags;
-                    tagsRemoved += applied.RemovedTags;
-                    categoriesUpdated += applied.UpdatedTagCategories;
+                    if (previewResult.IsSuccess(out var preview, out var error)
+                        && (await aiTaggingService.ApplyPreviewAsync(postId, preview, ct)).IsSuccess(out var applied, out error))
+                    {
+                        completed++;
+                        tagsAdded += applied.AddedTags;
+                        tagsRemoved += applied.RemovedTags;
+                        categoriesUpdated += applied.UpdatedTagCategories;
+                    }
+                    else
+                    {
+                        Interlocked.Increment(ref failed);
+                        _logger.LogWarning("AI tagging failed for post {PostId}: {Message}", postId, error.Message);
+                    }
                 }
-                else
+                finally
                 {
-                    failed++;
-                    _logger.LogWarning("AI tagging failed for post {PostId}: {Message}", postId, error.Message);
+                    saveLock.Release();
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                failed++;
+                Interlocked.Increment(ref failed);
                 _logger.LogWarning(ex, "AI tagging failed for post {PostId}", postId);
             }
 
-            processed++;
-            context.Reporter.Report("AI tagging posts...", processed, total);
-        }
+            context.Reporter.Report("AI tagging posts...", Interlocked.Increment(ref processed), total);
+        });
 
         return $"Completed {completed}, failed {failed}, added {tagsAdded} tags, removed {tagsRemoved} tags, updated {categoriesUpdated} categories.";
     }

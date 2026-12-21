@@ -114,6 +114,7 @@ public sealed class AiTaggingConfig : ExternalApiClientConfig
     public bool Enabled { get; set; } = false;
     public decimal MinConfidence { get; set; } = 0.01m;
     public int TopK { get; set; } = 256;
+    public int Parallelism { get; set; } = 2;
 }
 
 public sealed class SauceNaoApiConfig : ExternalApiClientConfig
