@@ -47,7 +47,7 @@
 
 @if (editTag(); as model) {
 <app-modal [open]="true" title="Edit Tag" (closed)="closeEditTagModal()">
-  <div class="grid grid-cols-1 gap-3">
+  <div class="grid grid-cols-1 gap-4">
     <app-form-input label="Name" [ngModel]="model.name" (ngModelChange)="updateEditTag({ name: $event })">
     </app-form-input>
 
@@ -55,50 +55,29 @@
       (valueChange)="updateEditTag({ category: $event ?? 0 })">
     </app-form-dropdown>
 
-    <span class="text-sm text-fg-muted">Merge Into</span>
-    <div class="flex items-end gap-2">
-      <div class="grow">
-        <app-autocomplete [value]="model.mergeTargetName" [suggestions]="mergeTagSuggestions()"
-          placeholder="Search target tag..." [debounce]="0" (queryChange)="onMergeQueryChange($event)"
-          (selection)="onMergeSelection($event)" (valueChange)="updateEditTag({ mergeTargetName: $event, mergeTargetId: null })">
-          <ng-template let-tag>
-            <div class="flex w-full items-center justify-between gap-3">
-              <span class="truncate text-fg">
-                @if (tag.matchedAlias; as alias) {<span class="text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
-              </span>
-              <span class="badge">{{ tag.usages | number }}</span>
-            </div>
-          </ng-template>
-        </app-autocomplete>
-      </div>
-      <button appButton type="button" variant="warning" (click)="mergeTag()">Merge</button>
-    </div>
-
     <div>
-      <span class="text-sm text-fg-muted">Aliases</span>
-      <p class="text-xs text-fg-subtle">Tagging or searching with an alias uses this tag. Renames and merges leave the old name as one.</p>
-      <div class="mt-2 flex flex-wrap gap-1.5">
+      <div appFieldLabel class="!mb-0">Aliases</div>
+      <p class="mb-2 text-xs text-fg-subtle">Tagging or searching with an alias uses this tag. Renames and merges leave the old name as one.</p>
+      <div class="mb-2 flex flex-wrap gap-1.5 empty:hidden">
         @for (alias of aliases(); track alias) {
         <span class="inline-flex max-w-full items-center gap-0.5 rounded-md border border-line bg-sunken py-0.5 pl-2 pr-0.5 font-mono text-sm text-fg">
           <span class="truncate">{{ alias }}</span>
           <button appButton type="button" variant="ghost" size="icon" class="!h-5 !w-5 shrink-0 hover:!text-danger"
             [disabled]="aliasBusy()" [appTooltip]="'Remove ' + alias" (click)="removeAlias(alias)">×</button>
         </span>
-        } @empty {
-        <span class="text-sm italic text-fg-subtle">None</span>
         }
       </div>
-      <div class="mt-2 flex gap-2">
-        <input appInput class="!h-8" placeholder="Add alias..." [value]="aliasDraft()"
+      <div class="flex gap-2">
+        <input appInput placeholder="Add alias..." [value]="aliasDraft()"
           (input)="aliasDraft.set($any($event.target).value)" (keydown.enter)="addAlias()" />
-        <button appButton type="button" size="sm" [disabled]="aliasBusy() || !aliasDraft().trim()" (click)="addAlias()">Add</button>
+        <button appButton type="button" [disabled]="aliasBusy() || !aliasDraft().trim()" (click)="addAlias()">Add</button>
       </div>
     </div>
 
     <div>
-      <span class="text-sm text-fg-muted">Implies</span>
-      <p class="text-xs text-fg-subtle">Posts with this tag get these too, and whatever they imply in turn.</p>
-      <div class="mt-2 flex flex-wrap gap-1.5">
+      <div appFieldLabel class="!mb-0">Implies</div>
+      <p class="mb-2 text-xs text-fg-subtle">Posts with this tag get these too, and whatever they imply in turn.</p>
+      <div class="mb-2 flex flex-wrap gap-1.5 empty:hidden">
         @for (tag of implications().implies; track tag.id) {
         <span class="inline-flex max-w-full items-center gap-0.5 rounded-md border border-line bg-sunken py-0.5 pl-2 pr-0.5 font-mono text-sm"
           [class]="categoryClass(tag.category)">
@@ -106,11 +85,9 @@
           <button appButton type="button" variant="ghost" size="icon" class="!h-5 !w-5 shrink-0 hover:!text-danger"
             [disabled]="implicationBusy()" [appTooltip]="'Remove ' + tag.name" (click)="removeImplication(tag)">×</button>
         </span>
-        } @empty {
-        <span class="text-sm italic text-fg-subtle">None</span>
         }
       </div>
-      <div class="mt-2">
+      <div>
         <app-autocomplete [value]="implicationDraft()" [suggestions]="implicationTagSuggestions()"
           placeholder="Add implied tag..." [debounce]="0" (queryChange)="onImplicationQueryChange($event)"
           (selection)="addImplication($event)" (valueChange)="implicationDraft.set($event)">
@@ -127,6 +104,27 @@
       @if (impliedByNames(); as names) {
       <p class="mt-2 text-xs text-fg-subtle">Implied by {{ names }}</p>
       }
+    </div>
+
+    <div>
+      <div appFieldLabel>Merge into</div>
+      <div class="flex items-end gap-2">
+        <div class="grow">
+          <app-autocomplete [value]="model.mergeTargetName" [suggestions]="mergeTagSuggestions()"
+            placeholder="Search target tag..." [debounce]="0" (queryChange)="onMergeQueryChange($event)"
+            (selection)="onMergeSelection($event)" (valueChange)="updateEditTag({ mergeTargetName: $event, mergeTargetId: null })">
+            <ng-template let-tag>
+              <div class="flex w-full items-center justify-between gap-3">
+                <span class="truncate text-fg">
+                  @if (tag.matchedAlias; as alias) {<span class="text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
+                </span>
+                <span class="badge">{{ tag.usages | number }}</span>
+              </div>
+            </ng-template>
+          </app-autocomplete>
+        </div>
+        <button appButton type="button" variant="warning" (click)="mergeTag()">Merge</button>
+      </div>
     </div>
   </div>
 

@@ -6,7 +6,7 @@ import { type Observable, Subject, catchError, map, of, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { type ManagedTag, TagCategoryKind, type TagImplications } from '@services/api/damebooru/models';
 import { ToastService } from '@services/toast.service';
-import { ButtonDirective, InputDirective, TooltipDirective } from '@shared/directives';
+import { ButtonDirective, FieldLabelDirective, InputDirective, TooltipDirective } from '@shared/directives';
 import { PaginatorComponent } from '@shared/components/paginator/paginator.component';
 import { SearchInputComponent } from '@shared/components/search-input/search-input.component';
 import { FormDropdownComponent } from '@shared/components/dropdown/form-dropdown.component';
@@ -42,6 +42,7 @@ type TagSortKey = 'name' | 'category' | 'usages';
     FormsModule,
     ButtonDirective,
     InputDirective,
+    FieldLabelDirective,
     TooltipDirective,
     PaginatorComponent,
     SearchInputComponent,
@@ -74,8 +75,8 @@ export class TagManagementPageComponent {
   tagsTotalPages = computed(() => Math.max(1, Math.ceil(this.tagsTotal() / this.tagsPageSize())));
 
   tagColumns: DataTableColumn<ManagedTag, TagSortKey>[] = [
-    { key: 'name', label: 'Name', sortable: true, value: row => row.name },
-    { key: 'category', label: 'Category', sortable: true, value: row => this.getCategoryLabel(row.category), cellClass: row => CATEGORY_TEXT_CLASSES[row.category] },
+    { key: 'name', label: 'Name', sortable: true, value: row => row.name, cellClass: row => row.category === TagCategoryKind.General ? 'text-fg' : CATEGORY_TEXT_CLASSES[row.category] },
+    { key: 'category', label: 'Category', sortable: true, value: row => this.getCategoryLabel(row.category), cellClass: () => 'text-fg-muted' },
     { key: 'usages', label: 'Usages', sortable: true, align: 'right', value: row => row.usages, cellClass: () => 'text-fg-muted tabular-nums' },
   ];
 
