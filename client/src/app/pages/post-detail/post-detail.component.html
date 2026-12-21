@@ -72,15 +72,15 @@
             <app-tabs>
                 <!-- Info Tab (with tags) -->
                 <app-tab id="info" label="Info" (open)="onSidebarTabOpen('info')">
-                    <div class="grid grid-cols-[100px_1fr] gap-3 text-sm mb-4 shrink-0">
+                    <div class="grid grid-cols-[100px_1fr] gap-x-3 gap-y-1 text-sm mb-3 shrink-0">
                         <span class="text-fg-muted">ID</span>
-                        <span class="text-fg font-medium">#{{ pd.id }}</span>
+                        <span class="text-fg">#{{ pd.id }}</span>
 
                         <span class="text-fg-muted">Library</span>
-                        <span class="text-fg font-medium">{{ pd.libraryName || '#' + pd.libraryId }}</span>
+                        <span class="text-fg">{{ pd.libraryName || '#' + pd.libraryId }}</span>
 
                         <span class="text-fg-muted">File</span>
-                        <span class="text-fg font-medium break-all" [appTooltip]="pd.relativePath"
+                        <span class="text-fg break-all" [appTooltip]="pd.relativePath"
                             tooltipPosition="right">
                             {{ pd.relativePath | fileName }}
                         </span>
@@ -88,7 +88,7 @@
                         @if (pd.postFiles.length > 1) {
                         <span class="text-fg-muted">Files</span>
                         <div class="flex min-w-0 items-center justify-between gap-2">
-                            <span class="text-fg font-medium">{{ pd.postFiles.length }} linked files</span>
+                            <span class="text-fg">{{ pd.postFiles.length }} linked files</span>
                             <button appButton variant="secondary" size="sm" type="button" (click)="togglePostFiles()">
                                 {{ postFilesExpanded() ? 'Hide' : 'Show all' }}
                             </button>
@@ -110,13 +110,13 @@
                         }
 
                         <span class="text-fg-muted">Imported</span>
-                        <span class="text-fg font-medium">{{ pd.importDate | dateTime }}</span>
+                        <span class="text-fg">{{ pd.importDate | dateTime }}</span>
 
                         <span class="text-fg-muted">File Modified</span>
-                        <span class="text-fg font-medium">{{ pd.fileModifiedDate | dateTime }}</span>
+                        <span class="text-fg">{{ pd.fileModifiedDate | dateTime }}</span>
 
                         <span class="text-fg-muted">Details</span>
-                        <span class="text-fg font-medium" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
+                        <span class="text-fg" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
 
                         @if (pd.betterCopies.length > 0) {
                         <span class="text-fg-muted">Better copy</span>
@@ -136,7 +136,7 @@
                             (valueChange)="editService.setRating($event)" />
                         } @else {
                         <div class="flex min-w-0 items-center gap-2">
-                            <span class="text-fg font-medium">{{ ratingLabel(pd.rating) }}</span>
+                            <span class="text-fg">{{ ratingLabel(pd.rating) }}</span>
                             <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
                         </div>
                         }
@@ -144,10 +144,10 @@
                     </div>
 
                     <!-- Tags section within Info tab -->
-                    <div class="pt-4 border-t border-line flex flex-col gap-3 flex-1 min-h-0">
+                    <div class="pt-3 border-t border-line flex flex-col gap-3 flex-1 min-h-0">
                         <ng-template #tagGroupHeading let-group>
-                            <div class="mb-1 flex items-baseline gap-1.5 px-2 text-xs font-semibold uppercase tracking-wide">
-                                <span [style.color]="getTagCategoryColor(group)">{{ getTagCategoryLabel(group) }}</span>
+                            <div class="mb-0.5 flex items-baseline gap-1.5 px-2 text-xs font-semibold uppercase tracking-wide">
+                                <span class="text-fg-muted">{{ getTagCategoryLabel(group) }}</span>
                                 <span class="font-normal text-fg-subtle">{{ group.tags.length }}</span>
                             </div>
                         </ng-template>
@@ -167,14 +167,14 @@
                             </ng-template>
                         </app-autocomplete>
 
-                        <div class="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto">
+                        <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
                             @for (group of editTagGroups(); track group.category) {
                             <div>
                                 <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
                                 @for (tag of group.tags; track trackByEditTag(tag)) {
-                                <div class="flex items-center gap-2 rounded-md px-2 py-1 text-sm odd:bg-raised/70 hover:bg-raised">
-                                    <span class="min-w-0 flex-1 truncate text-fg">{{ tag.name }}</span>
-                                    <app-post-tag-sources [sources]="tag.sources"></app-post-tag-sources>
+                                <div class="flex items-center gap-2 rounded-md px-2 py-0.5 text-sm odd:bg-raised/40 hover:bg-raised">
+                                    <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
+                                    <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
                                     @if (canRemoveTag(tag)) {
                                     <button appButton type="button" variant="ghost" size="icon" (click)="removeTag(tag)"
                                         class="!h-6 !w-6 hover:!text-danger" [attr.aria-label]="'Remove ' + tag.name">×</button>
@@ -187,15 +187,15 @@
                             }
                         </div>
                         } @else if (pd.tags.length > 0) {
-                        <div class="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto">
+                        <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
                             @for (group of viewTagGroups(); track group.category) {
                             <div>
                                 <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
                                 @for (tag of group.tags; track trackByTag(tag)) {
-                                <a class="flex items-center gap-2 rounded-md px-2 py-1 text-sm no-underline transition-colors odd:bg-raised/70 hover:bg-raised"
+                                <a class="flex items-center gap-2 rounded-md px-2 py-0.5 text-sm no-underline odd:bg-raised/40 hover:bg-raised"
                                     [routerLink]="appLinks.posts()" [queryParams]="{ query: tag.name | tag }">
-                                    <span class="min-w-0 flex-1 truncate text-fg">{{ tag.name }}</span>
-                                    <app-post-tag-sources [sources]="tag.sources"></app-post-tag-sources>
+                                    <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
+                                    <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
                                     <span class="w-10 shrink-0 text-right text-xs tabular-nums text-fg-subtle">{{ tag.usages | number }}</span>
                                 </a>
                                 }

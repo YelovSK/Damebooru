@@ -57,7 +57,10 @@ const SOURCE_ICONS: Record<PostTagSource, SourceIcon> = {
 export class PostTagSourcesComponent {
   readonly sources = input<PostTagSource[]>([]);
 
-  protected readonly icons = computed(() => Array.from(new Set(this.sources()))
+  /** Sources that keep their place even when missing, so icons line up across the rows of a list. */
+  readonly columns = input<PostTagSource[]>([]);
+
+  protected readonly icons = computed(() => Array.from(new Set([...this.columns(), ...this.sources()]))
     .sort((a, b) => a - b)
-    .map(source => ({ source, ...SOURCE_ICONS[source] })));
+    .map(source => ({ source, present: this.sources().includes(source), ...SOURCE_ICONS[source] })));
 }

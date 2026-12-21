@@ -270,6 +270,11 @@ export class PostDetailComponent {
   });
 
   readonly viewTagGroups = computed(() => groupTagsByCategory(this.post()?.tags ?? []));
+  /** Every source among the shown tags; each gets its own column. */
+  readonly tagSourceColumns = computed(() => {
+    const tags = this.editService.isEditing() ? this.editTagGroups().flatMap(group => group.tags) : this.post()?.tags ?? [];
+    return [...new Set(tags.flatMap(tag => tag.sources))];
+  });
   readonly editTagGroups = computed(() => groupTagsByCategory(this.editService.currentState()?.tags ?? []));
 
   readonly around = computed(() => {
@@ -780,6 +785,11 @@ export class PostDetailComponent {
       default:
         return 'General';
     }
+  }
+
+  /** Null for general tags: they are the bulk of a list, so only the other categories stand out. */
+  getTagNameColor(tag: { category?: TagCategoryKind | null }): string | null {
+    return (tag.category ?? TagCategoryKind.General) === TagCategoryKind.General ? null : this.getTagCategoryColor(tag);
   }
 
   getTagCategoryColor(tag: { category?: TagCategoryKind | null }): string {

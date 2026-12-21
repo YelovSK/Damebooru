@@ -1,5 +1,6 @@
 <div class="flex items-center gap-1.5 text-fg-muted">
   @for (icon of icons(); track icon.source) {
+    @if (icon.present) {
     <span class="inline-flex h-3.5 w-3.5" [appTooltip]="icon.label" tooltipPosition="right">
       <svg class="h-3.5 w-3.5" [attr.viewBox]="icon.viewBox" role="img" [attr.aria-label]="icon.label"
         fill="none" stroke="currentColor"
@@ -10,5 +11,8 @@
         }
       </svg>
     </span>
+    } @else {
+    <span class="h-3.5 w-3.5"></span>
+    }
   }
 </div>
