@@ -102,6 +102,7 @@ export class JobsPageComponent {
       key: 'jobName',
       label: 'Job',
       value: run => run.jobName,
+      cellClass: () => 'text-fg whitespace-nowrap',
     },
     {
       key: 'status',
@@ -119,7 +120,7 @@ export class JobsPageComponent {
       key: 'duration',
       label: 'Duration',
       value: run => this.getHistoryDuration(run),
-      cellClass: () => 'text-fg-muted',
+      cellClass: () => 'text-fg-muted whitespace-nowrap',
     },
     {
       key: 'result',

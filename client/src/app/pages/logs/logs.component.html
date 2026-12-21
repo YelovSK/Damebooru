@@ -24,45 +24,34 @@
     </app-search-input>
   </div>
 
-  <div class="card p-4">
-    <div class="overflow-x-auto">
-      <table class="min-w-[760px] w-full text-left text-fg text-sm">
-        <thead>
-          <tr class="border-b border-line">
-            <th class="py-2 pr-3 text-xs font-medium text-fg-subtle">Time</th>
-            <th class="py-2 pr-3 text-xs font-medium text-fg-subtle">Level</th>
-            <th class="py-2 pr-3 text-xs font-medium text-fg-subtle">Category</th>
-            <th class="py-2 text-xs font-medium text-fg-subtle">Message</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (entry of logs(); track entry.id) {
-            <tr class="border-b border-line align-top">
-              <td class="py-2 pr-3 whitespace-nowrap">{{ entry.timestampUtc | dateTime: 'full' }}</td>
-              <td class="py-2 pr-3">
-                <span class="inline-flex rounded border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide"
-                  [ngClass]="getLevelClass(entry.level)">
-                  {{ entry.level }}
-                </span>
-              </td>
-              <td class="py-2 pr-3 break-all">{{ entry.category }}</td>
-              <td class="py-2">
-                <div>{{ entry.message }}</div>
-                @if (entry.exception) {
-                  <pre class="mt-2 whitespace-pre-wrap rounded border border-line bg-sunken p-2 text-xs text-danger">{{ entry.exception }}</pre>
-                }
-                @if (entry.propertiesJson) {
-                  <pre class="mt-2 whitespace-pre-wrap rounded border border-line bg-sunken p-2 text-xs text-fg-muted">{{ entry.propertiesJson }}</pre>
-                }
-              </td>
-            </tr>
+  <div class="card overflow-hidden text-sm">
+    @for (entry of logs(); track entry.id) {
+      <details class="group border-b border-line last:border-b-0">
+        <summary class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 px-4 py-2 transition-colors hover:bg-raised group-open:bg-raised md:flex-nowrap [&::-webkit-details-marker]:hidden">
+          <span class="shrink-0 whitespace-nowrap tabular-nums text-fg-muted">{{ entry.timestampUtc | dateTime: 'full' }}</span>
+          <span class="w-20 shrink-0 font-medium" [class]="getLevelClass(entry.level)">{{ entry.level }}</span>
+          <span class="w-52 shrink-0 truncate text-fg-muted" [title]="entry.category">{{ getSource(entry.category) }}</span>
+          <span class="w-full min-w-0 truncate text-fg md:w-auto md:flex-1">{{ entry.message }}</span>
+        </summary>
+        <div class="space-y-2 border-t border-line px-4 py-3">
+          <p class="whitespace-pre-wrap break-words text-fg">{{ entry.message }}</p>
+          <p class="break-all text-xs text-fg-subtle">{{ entry.category }}</p>
+          @if (entry.exception) {
+            <pre class="max-h-96 overflow-auto whitespace-pre-wrap rounded bg-sunken p-3 text-xs text-fg-muted">{{ entry.exception }}</pre>
           }
-        </tbody>
-      </table>
-    </div>
-
-    <div class="mt-4 flex justify-center">
-      <button appButton type="button" variant="secondary" size="sm" (click)="loadMore()" [disabled]="!hasMore()">Load older logs</button>
-    </div>
+          @if (entry.propertiesJson) {
+            <pre class="whitespace-pre-wrap break-all rounded bg-sunken p-3 text-xs text-fg-muted">{{ entry.propertiesJson }}</pre>
+          }
+        </div>
+      </details>
+    } @empty {
+      <p class="px-4 py-10 text-center text-fg-muted">No logs match these filters.</p>
+    }
   </div>
+
+  @if (hasMore()) {
+    <div class="mt-4 flex justify-center">
+      <button appButton type="button" size="sm" (click)="loadMore()">Load older logs</button>
+    </div>
+  }
 </app-page>

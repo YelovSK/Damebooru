@@ -71,20 +71,20 @@ export class LogsPageComponent {
   getLevelClass(level: string): string {
     switch (level.toLowerCase()) {
       case 'critical':
-        return 'border-danger/60 bg-danger/20 text-danger';
       case 'error':
-        return 'border-danger/40 bg-danger/10 text-danger';
+        return 'text-danger';
       case 'warning':
-        return 'border-warning/40 bg-warning/10 text-warning';
+        return 'text-warning';
       case 'information':
-        return 'border-accent/40 bg-accent/10 text-accent';
-      case 'debug':
-        return 'border-line-strong bg-raised text-fg-muted';
-      case 'trace':
-        return 'border-line bg-raised text-fg-subtle';
+        return 'text-accent';
       default:
-        return 'border-line bg-raised text-fg-subtle';
+        return 'text-fg-subtle';
     }
+  }
+
+  /** The class name without its namespace. */
+  getSource(category: string): string {
+    return category.slice(category.lastIndexOf('.') + 1);
   }
 
   private loadLogs(reset: boolean): void {
@@ -99,7 +99,7 @@ export class LogsPageComponent {
       category: this.categoryQuery().trim() || undefined,
       contains: this.textQuery().trim() || undefined,
       beforeId,
-      take: 20,
+      take: 50,
     }).subscribe({
       next: response => {
         this.hasMore.set(response.hasMore);

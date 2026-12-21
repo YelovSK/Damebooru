@@ -1,7 +1,7 @@
-<app-page heading="Jobs" description="Run and schedule background processing tasks." width="wide">
-  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+<app-page heading="Jobs" description="Run and schedule background processing tasks." width="full">
+  <section class="card divide-y divide-line overflow-hidden">
     @for (row of routineRows(); track row.job.key) {
-      <ng-container *ngTemplateOutlet="jobCard; context: { $implicit: row }" />
+      <ng-container *ngTemplateOutlet="jobRow; context: { $implicit: row }" />
     }
   </section>
   <div class="mt-4 overflow-hidden rounded-lg border border-line bg-sunken">
@@ -21,9 +21,9 @@
   @if (rebuildRows().length > 0) {
     <h2 class="mt-10 text-lg font-semibold text-fg">Rebuild</h2>
     <p class="mb-3 mt-1 text-sm text-fg-muted">Scans already fill these in for new posts. Run them to redo everything, e.g. after changing how thumbnails are made.</p>
-    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <section class="card divide-y divide-line overflow-hidden">
       @for (row of rebuildRows(); track row.job.key) {
-        <ng-container *ngTemplateOutlet="jobCard; context: { $implicit: row }" />
+        <ng-container *ngTemplateOutlet="jobRow; context: { $implicit: row }" />
       }
     </section>
   }
@@ -47,47 +47,39 @@
     }
   </app-data-table>
 
-  <ng-template #jobCard let-row>
+  <ng-template #jobRow let-row>
     @let job = row.job;
     @let schedule = row.schedule;
-    <div class="card flex flex-col overflow-hidden">
-      <div class="flex flex-1 flex-col p-5">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="font-semibold text-fg">{{ job.name }}</h3>
-          @if (job.isRunning) {
-            <span class="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">Running</span>
-          }
-        </div>
-        <p class="mt-1 flex-1 text-sm text-fg-muted">{{ job.description }}</p>
+    <div class="grid items-center gap-x-5 gap-y-1.5 px-4 py-3 xl:grid-cols-[15rem_minmax(0,1fr)_23rem_12.5rem_13rem] xl:py-1.5">
+      <h3 class="text-sm font-semibold text-fg">{{ job.name }}</h3>
 
-        @if (job.isRunning && job.activeJobInfo) {
-          <div class="mt-4">
-            <app-progress-bar
-              class="mb-1.5"
-              [progress]="getProgressPercent(job.activeJobInfo.state)"
-              [indeterminate]="!isDeterminateProgress(job.activeJobInfo.state)"
-              [trackClass]="'bg-raised'"
-              [fillClass]="'bg-accent'">
-            </app-progress-bar>
-            <p class="text-xs text-fg-muted">{{ formatActivity(job.activeJobInfo.state) }}</p>
-          </div>
-        }
-
-        <div class="mt-4 flex gap-2">
-          @if (job.isRunning && job.activeJobInfo) {
-            <button appButton type="button" variant="danger" size="sm" fullWidth (click)="cancelJob(job.activeJobInfo.id)">Cancel</button>
-          } @else if (job.supportsAllMode) {
-            <button appButton type="button" size="sm" fullWidth (click)="runJob(job.key, 'missing')" appTooltip="Only items that haven't been processed yet">Run missing</button>
-            <button appButton type="button" size="sm" fullWidth (click)="runJob(job.key, 'all')" appTooltip="Reprocess everything">Run all</button>
-          } @else {
-            <button appButton type="button" size="sm" fullWidth (click)="runJob(job.key, 'missing')">Run</button>
-          }
+      @if (job.isRunning && job.activeJobInfo) {
+        <div class="flex min-w-0 items-center gap-3">
+          <app-progress-bar
+            class="w-40 shrink-0"
+            [progress]="getProgressPercent(job.activeJobInfo.state)"
+            [indeterminate]="!isDeterminateProgress(job.activeJobInfo.state)"
+            [trackClass]="'bg-raised'"
+            [fillClass]="'bg-accent'">
+          </app-progress-bar>
+          @let activity = formatActivity(job.activeJobInfo.state);
+          <span class="truncate text-sm text-accent" [title]="activity">{{ activity }}</span>
         </div>
-      </div>
+      } @else {
+        <p class="text-sm text-fg-muted xl:truncate" [title]="job.description">{{ job.description }}</p>
+      }
 
       @if (schedule) {
         @let draft = cronDraft()?.scheduleId === schedule.id ? cronDraft() : null;
-        <div class="flex min-h-12 items-center gap-3 border-t border-line bg-sunken/40 px-5 py-2">
+        <div class="flex min-w-0 items-center gap-3">
+          <app-form-checkbox
+            class="shrink-0"
+            [ngModel]="schedule.isEnabled"
+            (ngModelChange)="setEnabled(schedule, $event)"
+            [appTooltip]="schedule.isEnabled ? 'Scheduled' : 'Not scheduled'"
+            [id]="'schedule-enabled-' + schedule.id">
+          </app-form-checkbox>
+
           @if (draft) {
             <input
               #cronEditor
@@ -111,29 +103,32 @@
               }
             </span>
           } @else {
-            <div class="flex min-w-0 flex-1 flex-col items-start">
-              <button type="button"
-                class="max-w-full cursor-pointer truncate text-left text-sm hover:text-accent"
-                [class.text-fg]="schedule.isEnabled"
-                [class.text-fg-subtle]="!schedule.isEnabled"
-                [appTooltip]="schedule.cronExpression + (schedule.lastRun ? ' · last run ' + (schedule.lastRun | relativeDuration: now()) : '') + ' · click to edit'"
-                (click)="editCron(schedule)">
-                {{ scheduleDescriptions().get(schedule.id) }}
-              </button>
-              @if (schedule.isEnabled && schedule.upcomingRuns.length > 0) {
-                <span class="text-xs text-fg-muted" [appTooltip]="formatRuns(schedule.upcomingRuns)">Next run {{ (schedule.upcomingRuns[0] | relativeDuration: now()).toLowerCase() }}</span>
-              }
-            </div>
+            <button type="button"
+              class="min-w-0 cursor-pointer text-left text-sm hover:text-accent"
+              [class.text-fg]="schedule.isEnabled"
+              [class.text-fg-subtle]="!schedule.isEnabled"
+              [appTooltip]="schedule.cronExpression + (schedule.lastRun ? ' · last run ' + (schedule.lastRun | relativeDuration: now()) : '') + ' · click to edit'"
+              (click)="editCron(schedule)">
+              {{ scheduleDescriptions().get(schedule.id) }}
+            </button>
           }
-          <app-form-checkbox
-            class="shrink-0"
-            [ngModel]="schedule.isEnabled"
-            (ngModelChange)="setEnabled(schedule, $event)"
-            [appTooltip]="schedule.isEnabled ? 'Scheduled' : 'Not scheduled'"
-            [id]="'schedule-enabled-' + schedule.id">
-          </app-form-checkbox>
         </div>
+
+        @if (schedule.isEnabled && schedule.upcomingRuns.length > 0) {
+          <span class="text-sm text-fg-muted" [appTooltip]="'Next runs: ' + formatRuns(schedule.upcomingRuns)">{{ (schedule.upcomingRuns[0] | relativeDuration: now()).toLowerCase() }}</span>
+        }
       }
+
+      <div class="flex gap-2 xl:col-start-5 xl:justify-end">
+        @if (job.isRunning && job.activeJobInfo) {
+          <button appButton type="button" variant="danger" size="sm" (click)="cancelJob(job.activeJobInfo.id)">Cancel</button>
+        } @else if (job.supportsAllMode) {
+          <button appButton type="button" size="sm" (click)="runJob(job.key, 'missing')" appTooltip="Only items that haven't been processed yet">Run missing</button>
+          <button appButton type="button" size="sm" (click)="runJob(job.key, 'all')" appTooltip="Reprocess everything">Run all</button>
+        } @else {
+          <button appButton type="button" size="sm" (click)="runJob(job.key, 'missing')">Run</button>
+        }
+      </div>
     </div>
   </ng-template>
 </app-page>
