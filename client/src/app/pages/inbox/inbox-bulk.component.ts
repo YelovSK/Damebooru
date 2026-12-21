@@ -99,6 +99,11 @@ export class InboxBulkComponent {
     const post = ordered.find(p => p.id === this.activePostId());
     return post ? [post] : [];
   });
+  /** Columns for showing a multi-selection: few posts fill the panel, many get smaller. */
+  readonly selectionColumns = computed(() => {
+    const count = this.activeRows().length;
+    return Math.min(count, 8, Math.ceil(1.5 * Math.sqrt(count)));
+  });
   readonly activeIds = computed(() => new Set(this.activeRows().map(p => p.id)));
   readonly selectedGroups = computed(() => {
     if (this.selectedIds().size === 0) return new Set<string>();
@@ -153,6 +158,10 @@ export class InboxBulkComponent {
         this.activePostId.set(ordered[Math.min(this.lastActiveIndex, ordered.length - 1)]?.id ?? null);
       });
     });
+  }
+
+  previewUrl(post: DamebooruPostDto): string {
+    return this.damebooru.getPreviewUrl(post.contentHash);
   }
 
   thumbnailUrl(post: DamebooruPostDto): string {

@@ -1,6 +1,6 @@
 @if (view(); as v) {
-<div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(24rem,2fr)] lg:h-full">
-    <section class="flex min-h-0 flex-col rounded-lg border border-line bg-surface">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(24rem,3fr)] lg:h-full">
+    <section class="card flex min-h-0 flex-col overflow-hidden">
         <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 text-sm">
             <strong class="text-fg">{{ v.ordered.length | number }} to sort</strong>
             @if (v.pending > 0) {
@@ -46,19 +46,20 @@
             <dt class="text-fg">Enter</dt><dd class="text-fg-muted">Accept the selection</dd>
             <dt class="text-fg">Ctrl+Enter</dt><dd class="text-fg-muted">Accept the whole group</dd>
             <dt class="text-fg">Backspace</dt><dd class="text-fg-muted">Clear destinations, moving the selection to Unsure</dd>
-            <dt class="text-fg">Del</dt><dd class="text-fg-muted">Delete from the inbox</dd>        </dl>
+            <dt class="text-fg">Del</dt><dd class="text-fg-muted">Delete from the inbox</dd>
+        </dl>
         }
 
-        <div class="min-h-0 flex-1 overflow-y-auto p-3 space-y-3">
+        <div class="min-h-0 flex-1 overflow-y-auto">
             @for (group of v.groups; track group.key) {
-            <section class="rounded-lg border bg-canvas"
-                [class]="selectedGroups().has(group.key) ? 'border-accent' : 'border-line'">
-                <div class="sticky -top-3 z-10 flex items-center gap-3 rounded-t-lg border-b border-line bg-canvas px-3 py-2">
-                    <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left font-semibold cursor-pointer"
-                        [class.text-fg]="group.key !== ''" [class.text-fg-muted]="group.key === ''"
+            <section class="border-b border-line last:border-b-0">
+                @let groupSelected = selectedGroups().has(group.key);
+                <div class="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-line bg-raised px-4 py-1.5">
+                    <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold cursor-pointer"
+                        [class]="groupSelected ? 'text-accent' : group.key === '' ? 'text-fg-muted' : 'text-fg'"
                         title="Select the whole group" (click)="activateGroup(group)">
                         <span class="break-all">{{ group.label }}</span>
-                        <span class="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-fg-muted">{{ group.posts.length }}</span>
+                        <span class="shrink-0 text-xs font-normal text-fg-muted">{{ group.posts.length }}</span>
                     </button>
                     @if (group.key === alreadyInLibraryGroup) {
                     <button appButton type="button" variant="danger" size="sm" [disabled]="store.busy()" (click)="discardGroup(group)"
@@ -72,14 +73,14 @@
                     }
                 </div>
 
-                <div class="space-y-1 p-2">
+                <div>
                 @for (post of group.posts; track post.id) {
-                <div class="flex gap-3 rounded-md border p-2 cursor-pointer transition-colors" [attr.data-post-id]="post.id"
+                <div class="flex scroll-mt-12 gap-3 border-l-2 py-1.5 pl-3.5 pr-4 cursor-pointer" [attr.data-post-id]="post.id"
                     role="option" tabindex="-1" [attr.aria-selected]="activeIds().has(post.id)"
-                    [class]="activeIds().has(post.id) ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-raised'"
+                    [class]="activeIds().has(post.id) ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-raised/50'"
                     (mousedown)="$event.shiftKey && $event.preventDefault()"
                     (click)="onRowClick(post, $event)" (keydown.enter)="activate(post)">
-                    <div class="relative h-28 w-28 shrink-0 overflow-hidden rounded bg-surface"
+                    <div class="relative h-28 w-28 shrink-0 overflow-hidden rounded bg-sunken"
                         (mouseenter)="hoverPreview.enter(post)" (mousemove)="hoverPreview.move(post, $event)" (mouseleave)="hoverPreview.leave()">
                         <img [src]="thumbnailUrl(post)" [alt]="'Post ' + post.id" class="h-full w-full object-cover" loading="lazy" decoding="async" />
                         @if (lacksPrediction(post)) {
@@ -93,10 +94,15 @@
                         </div>
                         }
                     </div>
-                    <div class="min-w-0 flex-1 space-y-1.5">
-                        <p class="truncate text-sm text-fg-muted">{{ fileName(post) }}</p>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="truncate text-sm text-fg" [title]="fileName(post)">{{ fileName(post) }}</p>
                         @for (location of existingOf(post); track location.libraryId + location.folder) {
-                        <p class="truncate text-xs text-warning">Already in {{ store.label(location) }}</p>
+                        @let label = store.label(location);
+                        @if (group.key === alreadyInLibraryGroup) {
+                        <p class="truncate text-xs text-fg-muted" [title]="label">{{ label }}</p>
+                        } @else {
+                        <p class="truncate text-xs text-warning" [title]="label">Already in {{ label }}</p>
+                        }
                         }
                         <div class="flex flex-wrap gap-1.5">
                             @for (location of draftOf(post); track location.libraryId + location.folder) {
@@ -121,21 +127,22 @@
                 </div>
             </section>
             } @empty {
-            <p class="text-fg-subtle italic">{{ store.loading() || v.pending > 0 ? 'Loading inbox…' : 'The inbox is empty. Nice.' }}</p>
+            <p class="p-4 text-sm text-fg-muted">{{ store.loading() || v.pending > 0 ? 'Loading inbox…' : 'The inbox is empty. Nice.' }}</p>
             }
         </div>
     </section>
 
-    <aside class="flex min-h-0 flex-col gap-4 overflow-y-auto p-1">
+    <aside class="flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         @if (preview(); as post) {
         @if (activeRows().length > 1) {
-        <div class="grid min-h-72 flex-1 grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] content-start gap-1.5 overflow-y-auto rounded-lg bg-sunken p-1.5">
+        <div class="grid min-h-72 flex-1 auto-rows-[minmax(11rem,1fr)] gap-1.5 overflow-y-auto rounded-lg bg-sunken p-1.5"
+            [style.grid-template-columns]="'repeat(' + selectionColumns() + ', minmax(0, 1fr))'">
             @for (row of activeRows(); track row.id) {
-            <button type="button" class="relative aspect-square overflow-hidden rounded border-2 cursor-pointer"
+            <button type="button" class="relative overflow-hidden rounded border-2 cursor-pointer"
                 [class]="row.id === post.id ? 'border-accent' : 'border-transparent hover:border-line'"
                 (click)="focusPost(row)"
                 (mouseenter)="hoverPreview.enter(row)" (mousemove)="hoverPreview.move(row, $event)" (mouseleave)="hoverPreview.leave()">
-                <img [src]="thumbnailUrl(row)" [alt]="fileName(row)" class="h-full w-full object-cover" loading="lazy" decoding="async" />
+                <img [src]="previewUrl(row)" [alt]="fileName(row)" class="absolute inset-0 h-full w-full object-contain" loading="lazy" decoding="async" />
             </button>
             }
         </div>
@@ -144,7 +151,7 @@
         }
         <p class="text-sm text-fg-muted break-all">
             @if (activeRows().length > 1) {
-            <span>{{ activeRows().length }} files selected ·</span>
+            <span>{{ activeRows().length }} files selected ·&ngsp;</span>
             }
             <a class="hover:text-accent" [routerLink]="appLinks.post(post.id)">{{ fileName(post) }}</a>
         </p>
