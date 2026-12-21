@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, HostListener, LOCALE_ID, computed, inject, signal } from '@angular/core';
+import { CommonModule, formatNumber } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { type Observable } from 'rxjs';
@@ -98,6 +98,7 @@ export class DuplicatesPageComponent {
   private readonly confirmService = inject(ConfirmService);
   private readonly decisions = inject(DuplicateDecisionService);
   private readonly toast = inject(ToastService);
+  private readonly locale = inject(LOCALE_ID);
   readonly hoverPreview = inject(PostHoverPreview);
   groups = signal<DuplicateGroup[]>([]);
   exactClusters = signal<ExactDuplicateCluster[]>([]);
@@ -212,7 +213,7 @@ export class DuplicatesPageComponent {
       value,
       label,
       setCount: matching.length,
-      tooltip: `${description} (${matching.reduce((sum, cluster) => sum + cluster.fileCount, 0).toLocaleString()} files)`,
+      tooltip: `${description} (${formatNumber(matching.reduce((sum, cluster) => sum + cluster.fileCount, 0), this.locale)} files)`,
     });
     return [
       option('same-folder', 'Same folder', 'Sets with copies in the same folder', clusters.filter(cluster => cluster.hasSameFolderDuplicates)),

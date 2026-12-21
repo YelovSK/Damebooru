@@ -15,7 +15,7 @@
               <span class="inline-flex items-center gap-1">
                 {{ column.label }}
                 @if (column.sortable && isSorted(column)) {
-                  <span class="text-[0.65rem] text-accent">
+                  <span class="text-xs text-accent">
                     {{ sortDirection(column) === 'asc' ? '▲' : '▼' }}
                   </span>
                 }
@@ -40,7 +40,7 @@
               (click)="onRowClick(row)">
               @for (column of columns(); track column.key) {
                 <td class="px-4 py-2.5" [class]="getAlignClass(column) + ' ' + (column.cellClass?.(row) ?? 'text-fg')">
-                  {{ column.value(row) }}
+                  {{ getCellText(column, row) }}
                 </td>
               }
             </tr>

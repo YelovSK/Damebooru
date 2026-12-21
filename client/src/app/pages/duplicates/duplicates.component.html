@@ -16,7 +16,7 @@
                 </div>
             } @else {
                 <!-- Groups grow with their number of posts, so tiles in a row end up the same size. -->
-                <div class="flex flex-wrap gap-3">
+                <div class="flex flex-wrap items-start gap-3">
                     @for (group of pagedVisibleGroups(); track trackVisibleGroup($index, group)) {
                         @let choosingKeeper = choosingKeeperKey() === group.key;
                         <article class="card min-w-0 p-4"
@@ -47,7 +47,7 @@
                                             appTooltip="Different versions of the same picture: keep all of them and link them">Variants</button>
                                         <button appButton type="button" size="sm" variant="ghost" (click)="onMarkNotRelated(getTargetPosts(group), group.posts)" [disabled]="isDeciding()"
                                             [appTooltip]="getSelectedCount(group) > 0 ? 'The selected posts have nothing to do with the rest of the group' : 'These posts have nothing to do with each other'">Not related</button>
-                                        <button appButton type="button" size="sm" variant="primary" (click)="openCompareGroup(group)">Compare</button>
+                                        <button appButton type="button" size="sm" (click)="openCompareGroup(group)">Compare</button>
                                     }
                                 </div>
                             </div>
@@ -61,7 +61,7 @@
                                 @for (post of group.posts; track trackVisiblePost($index, post)) {
                                     @let selected = isPostSelected(post);
                                     <div class="relative flex flex-col overflow-hidden rounded-lg border bg-sunken"
-                                        [class.border-accent]="selected" [class.border-line]="!selected">
+                                        [class.border-accent]="selected" [class.border-transparent]="!selected">
                                         @if (group.posts.length > 2 && !choosingKeeper) {
                                             <button type="button" role="checkbox" [attr.aria-checked]="selected" aria-label="Select post"
                                                 class="absolute left-2 top-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-white/60 text-white"
@@ -160,7 +160,7 @@
                     No variants yet. Groups marked as variants show up here.
                 </div>
             } @else {
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap items-start gap-2">
                     @for (group of pagedVariantGroups(); track group.posts[0].variantGroupId) {
                         <article class="card min-w-0 p-2"
                             [style.flex]="group.posts.length + ' 1 ' + (group.posts.length * 8.5 + 0.5) + 'rem'"
@@ -178,7 +178,7 @@
                                 @for (post of group.posts; track post.id) {
                                     <div class="relative min-w-0">
                                         <a [routerLink]="['/post', post.id]" [title]="post.relativePath | fileName"
-                                            class="block overflow-hidden rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
+                                            class="block overflow-hidden rounded-lg bg-sunken">
                                             <div class="aspect-square overflow-hidden"
                                                 (mouseenter)="hoverPreview.enter(post.id)" (mousemove)="hoverPreview.move(post.id, $event)"
                                                 (mouseleave)="hoverPreview.leave()">

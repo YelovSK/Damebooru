@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, input, output, signal } from '@angular/core';
+import { formatNumber } from '@angular/common';
 
 export type DataTableSortDirection = 'asc' | 'desc';
 
@@ -26,6 +27,8 @@ export interface DataTableSort<K extends string = string> {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DataTableComponent<T extends object, K extends string = string> {
+  private readonly locale = inject(LOCALE_ID);
+
   columns = input.required<DataTableColumn<T, K>[]>();
   rows = input<T[]>([]);
   emptyText = input('No data');
@@ -58,6 +61,11 @@ export class DataTableComponent<T extends object, K extends string = string> {
       return 0;
     });
   });
+
+  getCellText(column: DataTableColumn<T, K>, row: T): string | null | undefined {
+    const value = column.value(row);
+    return typeof value === 'number' ? formatNumber(value, this.locale) : value;
+  }
 
   onHeaderClick(column: DataTableColumn<T, K>): void {
     if (!column.sortable) return;

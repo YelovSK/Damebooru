@@ -8,14 +8,14 @@
       [class.border-l-accent]="toast.type === 'info'">
       
       <div class="grow">
-        <div class="text-[0.9rem] font-medium text-fg">
+        <div class="text-sm font-medium text-fg">
           {{ toast.message }}
         </div>
       </div>
 
       @if (toast.action; as action) {
         <button type="button" (click)="toastService.runAction(toast)"
-          class="shrink-0 cursor-pointer text-[0.9rem] font-medium text-accent hover:underline">{{ action.label }}</button>
+          class="shrink-0 cursor-pointer text-sm font-medium text-accent hover:underline">{{ action.label }}</button>
       }
 
       <button (click)="toastService.remove(toast.id)" 

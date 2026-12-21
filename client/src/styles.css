@@ -34,10 +34,10 @@
   --color-tag-copyright: #e9c46a;
   --color-tag-meta: #b9a6f2;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 15px;
-  --radius-xl: 20px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 
   --animate-loading-move: loading-move 1.5s infinite linear;
   --animate-slide-up: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
@@ -179,7 +179,7 @@
   }
 
   .badge {
-    @apply text-fg-subtle text-[0.8rem] bg-sunken px-2 py-0.5 rounded-sm;
+    @apply text-fg-subtle text-xs bg-sunken px-2 py-0.5 rounded-sm;
   }
 }
 
@@ -237,7 +237,7 @@ summary {
   position: fixed;
   z-index: 9999;
   padding: 0.5rem 0.75rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--color-fg);
   background: var(--color-raised);

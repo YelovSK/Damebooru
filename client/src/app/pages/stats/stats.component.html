@@ -5,42 +5,42 @@
                 <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Total Posts</p>
-                        <p class="mt-3 text-3xl font-bold text-fg">{{ data.postCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.postCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Files</p>
-                        <p class="mt-3 text-3xl font-bold text-fg">{{ data.fileCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.fileCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Total Size</p>
-                        <p class="mt-3 text-3xl font-bold text-fg">{{ data.totalSizeBytes | fileSize }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.totalSizeBytes | fileSize }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Tags</p>
-                        <p class="mt-3 text-3xl font-bold text-fg">{{ data.tagCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.tagCount | number }}</p>
                     </section>
                 </div>
 
                 <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Unsorted Posts</p>
-                        <p class="mt-3 text-2xl font-bold text-fg">{{ data.unsortedPostCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.unsortedPostCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Favorites</p>
-                        <p class="mt-3 text-2xl font-bold text-fg">{{ data.favoritePostCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.favoritePostCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Untagged Posts</p>
-                        <p class="mt-3 text-2xl font-bold text-fg">{{ data.untaggedPostCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.untaggedPostCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Sources</p>
-                        <p class="mt-3 text-2xl font-bold text-fg">{{ data.sourceCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.sourceCount | number }}</p>
                     </section>
                     <section class="card p-5">
                         <p class="text-sm text-fg-muted">Open Duplicate Groups</p>
-                        <p class="mt-3 text-2xl font-bold text-fg">{{ data.suggestedDuplicateGroupCount | number }}</p>
+                        <p class="mt-3 text-2xl font-semibold text-fg">{{ data.suggestedDuplicateGroupCount | number }}</p>
                     </section>
                 </div>
             </app-tab>
@@ -92,30 +92,29 @@
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Total Size</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ storageData.totalSizeBytes | fileSize }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ storageData.totalSizeBytes | fileSize }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Files</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ storageData.fileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ storageData.fileCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Average File Size</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ storageData.averageFileSizeBytes | fileSize }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ storageData.averageFileSizeBytes | fileSize }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Images</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ storageData.imageFileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ storageData.imageFileCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Videos</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ storageData.videoFileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ storageData.videoFileCount | number }}</p>
                         </section>
                     </div>
 
                     <div class="mt-4 grid gap-4 xl:grid-cols-2">
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Content Types
                             </h2>
                             <div class="space-y-4">
@@ -140,8 +139,7 @@
                         </section>
 
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Size Buckets
                             </h2>
                             <div class="space-y-4">
@@ -178,26 +176,25 @@
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Total Tags</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ tagData.totalTags | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ tagData.totalTags | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Tagged Posts</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ tagData.taggedPostCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ tagData.taggedPostCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Untagged Posts</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ tagData.untaggedPostCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ tagData.untaggedPostCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Average Tags / Post</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ tagData.averageTagsPerPost | number:'1.1-1' }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ tagData.averageTagsPerPost | number:'1.1-1' }}</p>
                         </section>
                     </div>
 
                     <div class="mt-4 grid gap-4 xl:grid-cols-2">
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Category Breakdown
                             </h2>
                             <div class="space-y-4">
@@ -220,8 +217,7 @@
                         </section>
 
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Tag Density
                             </h2>
                             <div class="space-y-4">
@@ -258,30 +254,29 @@
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Missing Metadata</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ maintenanceData.missingMetadataFileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ maintenanceData.missingMetadataFileCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Missing Perceptual Hash</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ maintenanceData.missingPerceptualHashFileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ maintenanceData.missingPerceptualHashFileCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Unknown Content Type</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ maintenanceData.unknownContentTypeFileCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ maintenanceData.unknownContentTypeFileCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Sourceless Posts</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ maintenanceData.sourcelessPostCount | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ maintenanceData.sourcelessPostCount | number }}</p>
                         </section>
                         <section class="card p-5">
                             <p class="text-sm text-fg-muted">Failed Jobs (7d)</p>
-                            <p class="mt-3 text-3xl font-bold text-fg">{{ maintenanceData.failedJobsLast7Days | number }}</p>
+                            <p class="mt-3 text-2xl font-semibold text-fg">{{ maintenanceData.failedJobsLast7Days | number }}</p>
                         </section>
                     </div>
 
                     <div class="mt-4 grid gap-4 xl:grid-cols-2">
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Duplicate Health
                             </h2>
                             <div class="space-y-4">
@@ -301,8 +296,7 @@
                         </section>
 
                         <section class="card p-5">
-                            <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                                <span class="h-6 w-2 rounded-full bg-accent"></span>
+                            <h2 class="mb-4 text-lg font-semibold text-fg">
                                 Organization Gaps
                             </h2>
                             <div class="space-y-4">
@@ -319,8 +313,7 @@
                     </div>
 
                     <section class="card mt-4 p-5">
-                        <h2 class="mb-4 flex items-center gap-2 text-xl font-semibold text-fg">
-                            <span class="h-6 w-2 rounded-full bg-accent"></span>
+                        <h2 class="mb-4 text-lg font-semibold text-fg">
                             Recent Failed Jobs
                         </h2>
                         @if (maintenanceData.recentFailedJobs.length > 0) {

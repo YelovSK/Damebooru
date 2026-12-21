@@ -83,7 +83,7 @@
                         (mouseenter)="hoverPreview.enter(post)" (mousemove)="hoverPreview.move(post, $event)" (mouseleave)="hoverPreview.leave()">
                         <img [src]="thumbnailUrl(post)" [alt]="'Post ' + post.id" class="h-full w-full object-cover" loading="lazy" decoding="async" />
                         @if (lacksPrediction(post)) {
-                        <span class="pointer-events-none absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-medium text-white/80">No AI</span>
+                        <span class="pointer-events-none absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white/80">No AI</span>
                         }
                         @if (predictionOf(post); as state) {
                         <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60">
