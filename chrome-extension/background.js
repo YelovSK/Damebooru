@@ -30,7 +30,7 @@ async function lookUp(info, sourceTab) {
 
   const { baseUrl } = await chrome.storage.sync.get({ baseUrl: DEFAULT_BASE_URL });
   const tab = await chrome.tabs.create({
-    url: new URL('/duplicates/lookup', baseUrl).href,
+    url: new URL('/lookup', baseUrl).href,
     index: sourceTab ? sourceTab.index + 1 : undefined,
     openerTabId: sourceTab?.id,
   });
@@ -188,7 +188,7 @@ async function waitForTabLoad(tabId) {
 }
 
 // Runs in the Damebooru tab. The lookup page may still be booting (or behind the login page), so keep posting
-// until it acknowledges. Protocol mirrored in client/src/app/pages/duplicates/duplicates.component.ts.
+// until it acknowledges. Protocol mirrored in client/src/app/pages/lookup/lookup.component.ts.
 function deliverImage({ name, type, base64 }) {
   let bytes;
   if (typeof Uint8Array.fromBase64 === 'function') {

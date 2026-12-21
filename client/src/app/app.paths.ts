@@ -13,6 +13,7 @@ export const AppPaths = {
     jobs: 'jobs',
     logs: 'logs',
     duplicates: 'duplicates',
+    lookup: 'lookup',
     inbox: 'inbox',
     libraryExplorer: 'explorer'
 } as const;

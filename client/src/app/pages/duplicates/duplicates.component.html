@@ -1,5 +1,208 @@
 <app-page heading="Duplicates" description="Review and resolve duplicate posts, or manage excluded files." width="wide">
     <app-tabs route>
+        <app-tab id="review" label="Review" (init)="onReviewTabInit()">
+            <div class="mb-5 grid gap-3 sm:grid-cols-2">
+                <div class="card flex items-start justify-between gap-3 px-5 py-4">
+                    <div>
+                        <div class="text-3xl font-semibold text-fg">{{ getVisibleGroupCount() | number }}</div>
+                        <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
+                    </div>
+                    <button appButton type="button" size="sm" variant="ghost" (click)="resetNotRelated()"
+                        appTooltip="Let posts marked as not related be suggested again">Reset not related</button>
+                </div>
+                <div class="card px-5 py-4">
+                    <div class="text-3xl font-semibold text-fg">{{ getVisiblePostCount() | number }}</div>
+                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
+                </div>
+            </div>
+
+            @if (getVisibleGroupCount() === 0) {
+                <div class="card px-5 py-10 text-center text-fg-muted">
+                    No similar images found. Run "Find Duplicates" from the Jobs page to refresh.
+                </div>
+            } @else {
+                <div class="space-y-3">
+                    @for (group of pagedVisibleGroups(); track trackVisibleGroup($index, group)) {
+                        @let choosingKeeper = choosingKeeperKey() === group.key;
+                        <article class="card p-4">
+                            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                                    @if (group.similarityPercent) {
+                                        <span class="font-medium text-fg">~{{ group.similarityPercent }}% similar</span>
+                                        <span class="text-fg-subtle">·</span>
+                                    }
+                                    <span class="text-fg-muted">{{ group.posts.length }} posts</span>
+                                    @if (group.commonFolder.length > 0) {
+                                        <span class="text-fg-subtle">·</span>
+                                        <span class="text-fg-muted">in {{ group.commonFolder.join(' / ') }}</span>
+                                    }
+                                    @if (getSelectedCount(group); as selectedCount) {
+                                        <span class="text-fg-subtle">·</span>
+                                        <span class="font-medium text-accent">{{ selectedCount }} selected</span>
+                                    }
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    @if (choosingKeeper) {
+                                        <span class="text-sm font-medium text-fg">Which one do you want to keep?</span>
+                                        <button appButton type="button" size="sm" variant="ghost" (click)="choosingKeeperKey.set(null)">Cancel</button>
+                                    } @else {
+                                        @let mergeBlocker = getMergeBlocker(group);
+                                        <button appButton type="button" size="sm" variant="ghost" (click)="choosingKeeperKey.set(group.key)" [disabled]="isDeciding() || mergeBlocker !== null"
+                                            [appTooltip]="mergeBlocker ?? 'Copies of the same image: pick one to keep, and the rest are merged into it and removed'">Same</button>
+                                        <button appButton type="button" size="sm" variant="ghost" (click)="onMarkVariants(getTargetPosts(group))" [disabled]="isDeciding() || getTargetPosts(group).length < 2"
+                                            appTooltip="Different versions of the same picture: keep all of them and link them">Variants</button>
+                                        <button appButton type="button" size="sm" variant="ghost" (click)="onMarkNotRelated(getTargetPosts(group), group.posts)" [disabled]="isDeciding()"
+                                            [appTooltip]="getSelectedCount(group) > 0 ? 'The selected posts have nothing to do with the rest of the group' : 'These posts have nothing to do with each other'">Not related</button>
+                                        <button appButton type="button" size="sm" variant="primary" (click)="openCompareGroup(group)">Compare</button>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
+                                @for (post of group.posts; track trackVisiblePost($index, post)) {
+                                    @let selected = isPostSelected(post);
+                                    <div class="relative flex flex-col overflow-hidden rounded-lg border bg-sunken"
+                                        [class.border-accent]="selected" [class.border-line]="!selected">
+                                        @if (group.posts.length > 2 && !choosingKeeper) {
+                                            <button type="button" role="checkbox" [attr.aria-checked]="selected" aria-label="Select post"
+                                                class="absolute left-2 top-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-white/60 text-white"
+                                                [class.bg-accent]="selected" [class.bg-black/50]="!selected"
+                                                (click)="togglePostSelection(post)">
+                                                @if (selected) {
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+                                                }
+                                            </button>
+                                        }
+                                        <button type="button" aria-label="More actions" [cdkMenuTriggerFor]="removeMenu" [disabled]="isDeciding()"
+                                            class="absolute right-2 top-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-black/50 text-white hover:bg-black/70">
+                                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+                                            </svg>
+                                        </button>
+                                        <ng-template #removeMenu>
+                                            <div class="min-w-44" appMenu>
+                                                <button appMenuItem (cdkMenuItemTriggered)="onExcludePost(post)">Exclude without merging</button>
+                                                <button appMenuItem class="text-danger" (cdkMenuItemTriggered)="onDeletePost(post)">Delete without merging</button>
+                                            </div>
+                                        </ng-template>
+                                        <button type="button"
+                                            class="relative block aspect-square cursor-zoom-in overflow-hidden"
+                                            aria-label="Compare"
+                                            (click)="openCompareGroup(group)"
+                                            (mouseenter)="hoverPreview.enter(post.id)"
+                                            (mousemove)="hoverPreview.move(post.id, $event)"
+                                            (mouseleave)="hoverPreview.leave()">
+                                            <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
+                                        </button>
+                                        <div class="flex flex-1 flex-col gap-1.5 px-3 pb-2 pt-3">
+                                            <div>
+                                                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
+                                                    <span class="text-sm font-semibold text-fg">{{ post | dimensions }}</span>
+                                                    @if (choosingKeeper && isBestTarget(group, post)) {
+                                                        <span class="text-xs text-success">best quality</span>
+                                                    }
+                                                </div>
+                                                <div class="whitespace-nowrap text-xs text-fg-muted">{{ getFormat(post) }} · {{ post.sizeBytes | fileSize }}</div>
+                                            </div>
+                                            @if (post.isKnownVariant) {
+                                                <div class="text-xs text-fg-muted">Already a variant in this group</div>
+                                            }
+                                            @for (file of getDisplayedPostFiles(post); track trackPostFile($index, file)) {
+                                                @let parts = getGroupFileParts(group, file);
+                                                <div class="text-xs" [title]="getPostFilePlacementLabel(file)">
+                                                    @if (parts.folder) {
+                                                        <div class="flex items-center gap-1 text-fg-subtle">
+                                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                                                                <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                                                            </svg>
+                                                            <span class="truncate">{{ parts.folder }}</span>
+                                                        </div>
+                                                    }
+                                                    <a [routerLink]="['/post', post.id]" class="line-clamp-2 break-all text-fg-muted hover:text-fg hover:underline">{{ parts.name }}</a>
+                                                </div>
+                                            }
+                                            @if (getHiddenPostFileCount(post) > 0) {
+                                                <div class="text-xs text-fg-subtle">+{{ getHiddenPostFileCount(post) }} more</div>
+                                            }
+                                            @if (choosingKeeper && (getSelectedCount(group) === 0 || selected)) {
+                                                <button appButton type="button" size="sm" variant="primary" class="mt-auto w-full" [disabled]="isDeciding()" (click)="onKeepPost(group, post)">Keep this</button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+                @if (visibleTotalPages() > 1) {
+                    <div class="mt-4 flex justify-center">
+                        <app-paginator [currentPage]="visibleCurrentPage()" [totalPages]="visibleTotalPages()" (pageChange)="onVisiblePageChange($event)" />
+                    </div>
+                }
+            }
+        </app-tab>
+
+        <app-tab id="variants" label="Variants" (init)="onVariantsTabInit()">
+            <div class="mb-5 grid gap-3 sm:grid-cols-2">
+                <div class="card px-5 py-4">
+                    <div class="text-3xl font-semibold text-fg">{{ getVariantGroupCount() | number }}</div>
+                    <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
+                </div>
+                <div class="card px-5 py-4">
+                    <div class="text-3xl font-semibold text-fg">{{ getVariantPostCount() | number }}</div>
+                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
+                </div>
+            </div>
+
+            @if (variantGroups().length === 0) {
+                <div class="card px-5 py-10 text-center text-fg-muted">
+                    No variants yet. Groups marked as variants show up here.
+                </div>
+            } @else {
+                <div class="space-y-3">
+                    @for (group of pagedVariantGroups(); track group.posts[0].variantGroupId) {
+                        <article class="card p-4">
+                            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                                <span class="text-sm text-fg-muted">{{ group.posts.length }} posts</span>
+                                <button appButton type="button" size="sm" variant="ghost" (click)="returnVariantsToReview(group.posts)" [disabled]="isDeciding()"
+                                    appTooltip="Split the group up and decide again">Back to review</button>
+                            </div>
+
+                            <div class="flex flex-wrap gap-3">
+                                @for (post of group.posts; track post.id) {
+                                    <div class="w-36 sm:w-40">
+                                    <a [routerLink]="['/post', post.id]" class="block overflow-hidden rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
+                                        <div class="aspect-square overflow-hidden"
+                                            (mouseenter)="hoverPreview.enter(post.id)" (mousemove)="hoverPreview.move(post.id, $event)"
+                                            (mouseleave)="hoverPreview.leave()">
+                                            <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
+                                        </div>
+                                        <div class="p-2">
+                                            <div class="mb-0.5 truncate text-xs text-fg" [title]="post.relativePath">{{ post.relativePath | fileName }}</div>
+                                            <div class="flex justify-between text-xs text-fg-muted">
+                                                <span>{{ post | dimensions }}</span>
+                                                <span>{{ post.sizeBytes | fileSize }}</span>
+                                            </div>
+                                        </div>
+                                    </a>
+                                    @if (group.posts.length > 2) {
+                                        <button appButton type="button" size="sm" variant="ghost" class="mt-1 w-full" (click)="returnVariantsToReview([post])" [disabled]="isDeciding()"
+                                            appTooltip="Take only this post out and decide again">Back to review</button>
+                                    }
+                                    </div>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+                @if (variantTotalPages() > 1) {
+                    <div class="mt-4 flex justify-center">
+                        <app-paginator [currentPage]="variantCurrentPage()" [totalPages]="variantTotalPages()" (pageChange)="onVariantPageChange($event)" />
+                    </div>
+                }
+            }
+        </app-tab>
+
         <app-tab id="exact" label="Exact" (init)="onExactTabInit()">
             <div class="mb-5 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Filter identical files">
                 @for (filterCard of exactFilterCards(); track filterCard.value) {
@@ -78,285 +281,6 @@
             }
         </app-tab>
 
-        <app-tab id="perceptual" label="Perceptual" (init)="onPerceptualTabInit()">
-            <div class="mb-5 grid gap-3 sm:grid-cols-2">
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getVisibleGroupCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
-                </div>
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getVisiblePostCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
-                </div>
-            </div>
-
-            @if (getVisibleGroupCount() === 0) {
-                <div class="card px-5 py-10 text-center text-fg-muted">
-                    No similar images found. Run "Find Duplicates" from the Jobs page to refresh.
-                </div>
-            } @else {
-                <div class="space-y-3">
-                    @for (group of pagedVisibleGroups(); track trackVisibleGroup($index, group)) {
-                        <article class="card p-4">
-                            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                                    @if (group.similarityPercent) {
-                                        <span class="font-medium text-fg">~{{ group.similarityPercent }}% similar</span>
-                                        <span class="text-fg-subtle">·</span>
-                                    }
-                                    <span class="text-fg-muted">{{ group.posts.length }} posts</span>
-                                    @if (group.commonFolder.length > 0) {
-                                        <span class="text-fg-subtle">·</span>
-                                        <span class="text-fg-muted">in {{ group.commonFolder.join(' / ') }}</span>
-                                    }
-                                    @if (group.detectedDate) {
-                                        <span class="text-fg-subtle">·</span>
-                                        <span class="text-fg-muted">detected {{ group.detectedDate | dateTime }}</span>
-                                    }
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <button appButton type="button" size="sm" variant="ghost" (click)="onDismissGroup(group)"
-                                        appTooltip="Not duplicates: keep every post and close the group">Keep all</button>
-                                    <button appButton type="button" size="sm" variant="primary" (click)="openCompareGroup(group)">Compare</button>
-                                    <button appButton type="button" variant="ghost" size="icon" aria-label="More actions" [cdkMenuTriggerFor]="groupMenu">
-                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                            <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-                                        </svg>
-                                    </button>
-                                    <ng-template #groupMenu>
-                                        <div class="min-w-44" appMenu>
-                                            <button appMenuItem
-                                                (cdkMenuItemTriggered)="onAutoResolveGroup(group)">Auto resolve</button>
-                                        </div>
-                                    </ng-template>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
-                                @for (post of group.posts; track trackVisiblePost($index, post)) {
-                                    <div class="relative flex flex-col overflow-hidden rounded-lg border border-line bg-sunken">
-                                        <button type="button"
-                                            class="relative block aspect-square cursor-zoom-in overflow-hidden"
-                                            aria-label="Compare"
-                                            (click)="openCompareGroup(group)"
-                                            (mouseenter)="hoverPreview.enter(post.id)"
-                                            (mousemove)="hoverPreview.move(post.id, $event)"
-                                            (mouseleave)="hoverPreview.leave()">
-                                            <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
-                                        </button>
-                                        <div class="flex flex-1 flex-col gap-1.5 px-3 pb-2 pt-3">
-                                            <div>
-                                                <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-                                                    <span class="text-sm font-semibold text-fg">{{ post | dimensions }}</span>
-                                                    @if (post.isRecommendedKeep) {
-                                                        <span class="text-xs font-medium text-success" appTooltip="Highest quality; Auto resolve keeps this one">✓ Best</span>
-                                                    }
-                                                </div>
-                                                <div class="whitespace-nowrap text-xs text-fg-muted">{{ getFormat(post) }} · {{ post.sizeBytes | fileSize }}</div>
-                                            </div>
-                                            @for (file of getDisplayedPostFiles(post); track trackPostFile($index, file)) {
-                                                @let parts = getGroupFileParts(group, file);
-                                                <div class="text-xs" [title]="getPostFilePlacementLabel(file)">
-                                                    @if (parts.folder) {
-                                                        <div class="flex items-center gap-1 text-fg-subtle">
-                                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                                                                <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                                                            </svg>
-                                                            <span class="truncate">{{ parts.folder }}</span>
-                                                        </div>
-                                                    }
-                                                    <a [routerLink]="['/post', post.id]" class="line-clamp-2 break-all text-fg-muted hover:text-fg hover:underline">{{ parts.name }}</a>
-                                                </div>
-                                            }
-                                            @if (getHiddenPostFileCount(post) > 0) {
-                                                <div class="text-xs text-fg-subtle">+{{ getHiddenPostFileCount(post) }} more</div>
-                                            }
-                                            <div class="mt-auto flex justify-between pt-2">
-                                                <button appButton type="button" variant="ghost" size="sm" class="!text-fg" (click)="onExcludePost(group, post)">Exclude</button>
-                                                <button appButton type="button" variant="ghost" size="sm" class="!text-danger" (click)="onDeletePost(group, post)">Delete</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                }
-                            </div>
-                        </article>
-                    }
-                </div>
-                @if (visibleTotalPages() > 1) {
-                    <div class="mt-4 flex justify-center">
-                        <app-paginator [currentPage]="visibleCurrentPage()" [totalPages]="visibleTotalPages()" (pageChange)="onVisiblePageChange($event)" />
-                    </div>
-                }
-            }
-        </app-tab>
-
-        <app-tab id="lookup" label="Lookup">
-            <p class="mb-4 text-sm text-fg-muted">
-                Check whether a file already exists. Any file is matched exactly; images are also matched by similarity. You can also paste an image.
-            </p>
-
-            <app-file-drop-zone [pasteEnabled]="isLookupTabActive()" (fileSelected)="onLookupFileSelected($event)">
-                @if (lookupSelectedFile(); as file) {
-                    <div class="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-sunken">
-                        @if (hasLookupImagePreview()) {
-                            <img [src]="lookupPreviewUrl()!" [alt]="file.name" class="h-full w-full object-cover">
-                        } @else {
-                            <div class="flex h-full items-center justify-center px-2 text-center text-xs text-fg-subtle">No preview</div>
-                        }
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <div class="break-all text-sm font-medium text-fg">{{ getLookupFileName() }}</div>
-                        <div class="mt-0.5 text-xs text-fg-muted">{{ getLookupFileType() }} · {{ getLookupFileSize() | fileSize }}</div>
-                        <div class="mt-2 text-sm text-accent">Choose a different file</div>
-                    </div>
-                } @else {
-                    <div class="flex-1 py-4 text-center text-sm">
-                        <span class="font-medium text-fg">Drop a file here</span>
-                        <span class="text-fg-muted"> or </span>
-                        <span class="text-accent">browse</span>
-                    </div>
-                }
-            </app-file-drop-zone>
-
-            <div class="mt-3 flex flex-wrap items-center gap-2">
-                <button appButton type="button" variant="primary" [disabled]="!lookupSelectedFile() || lookupLoading()" (click)="runLookup()">
-                    {{ lookupLoading() ? lookupLoadingText() : 'Find matches' }}
-                </button>
-                <button appButton type="button" variant="ghost" [disabled]="!lookupSelectedFile() && !lookupHasResults()" (click)="clearLookup()">Clear</button>
-            </div>
-
-            @if (lookupError()) {
-                <div class="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">{{ lookupError() }}</div>
-            }
-
-            @if (lookupResult(); as result) {
-                <p class="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
-                    <span><span class="font-medium text-fg">{{ lookupExactMatches().length }}</span> exact</span>
-                    <span class="text-fg-subtle">·</span>
-                    <span><span class="font-medium text-fg">{{ lookupPerceptualMatches().length }}</span> similar</span>
-                    <span class="text-fg-subtle">·</span>
-                    <span>{{ result.perceptualHashComputed ? 'PDQ hash computed' : 'no PDQ hash' }}</span>
-                    <span class="text-fg-subtle">·</span>
-                    <span class="truncate font-mono text-xs text-fg-subtle" [title]="result.contentHash">{{ result.contentHash }}</span>
-                </p>
-
-                @if (lookupPerceptualReason()) {
-                    <div class="mt-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">{{ lookupPerceptualReason() }}</div>
-                }
-
-                <h3 class="mb-3 mt-6 font-semibold text-fg">Exact matches</h3>
-                @if (lookupExactMatches().length === 0) {
-                    <p class="text-sm text-fg-subtle">None.</p>
-                } @else {
-                    <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
-                        @for (match of lookupExactMatches(); track trackLookupMatch($index, match)) {
-                            <ng-container [ngTemplateOutlet]="lookupMatchCard" [ngTemplateOutletContext]="{ $implicit: match }" />
-                        }
-                    </div>
-                }
-
-                <h3 class="mb-3 mt-6 font-semibold text-fg">Similar images</h3>
-                @if (lookupPerceptualMatches().length === 0) {
-                    <p class="text-sm text-fg-subtle">None.</p>
-                } @else {
-                    <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
-                        @for (match of lookupPerceptualMatches(); track trackLookupMatch($index, match)) {
-                            <ng-container [ngTemplateOutlet]="lookupMatchCard" [ngTemplateOutletContext]="{ $implicit: match }" />
-                        }
-                    </div>
-                }
-            }
-
-            <ng-template #lookupMatchCard let-match>
-                <a [routerLink]="['/post', match.id]"
-                    class="block overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
-                    <div class="relative">
-                        <img [src]="getLookupThumbnailUrl(match)" [alt]="match.relativePath" class="aspect-square w-full object-cover" loading="lazy" (error)="onImageError($event)">
-                        @if (match.similarityPercent) {
-                            <span class="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-xs font-semibold text-white">{{ match.similarityPercent }}%</span>
-                        }
-                    </div>
-                    <div class="space-y-1 p-2.5">
-                        <div class="truncate text-xs" [title]="match.libraryName + ' / ' + match.relativePath">
-                            <span class="text-fg-subtle">{{ match.libraryName }} /</span>
-                            <span class="text-fg"> {{ match.relativePath | displayPath }}</span>
-                        </div>
-                        <div class="flex justify-between text-xs text-fg-muted">
-                            <span>{{ match | dimensions }}</span>
-                            <span>{{ match.sizeBytes | fileSize }}</span>
-                        </div>
-                    </div>
-                </a>
-            </ng-template>
-        </app-tab>
-
-        <app-tab id="resolved" label="Resolved" (init)="onResolvedTabInit()">
-            <div class="mb-5 grid gap-3 sm:grid-cols-2">
-                <div class="card flex items-start justify-between gap-3 px-5 py-4">
-                    <div>
-                        <div class="text-3xl font-semibold text-fg">{{ getResolvedGroupCount() | number }}</div>
-                        <div class="mt-0.5 text-sm text-fg-muted">Groups</div>
-                    </div>
-                    @if (getResolvedGroupCount() > 0) {
-                        <button appButton type="button" size="sm" (click)="unresolveAllGroups()">Unresolve all</button>
-                    }
-                </div>
-                <div class="card px-5 py-4">
-                    <div class="text-3xl font-semibold text-fg">{{ getResolvedPostCount() | number }}</div>
-                    <div class="mt-0.5 text-sm text-fg-muted">Posts</div>
-                </div>
-            </div>
-
-            @if (resolvedGroups().length === 0) {
-                <div class="card px-5 py-10 text-center text-fg-muted">
-                    No resolved groups. Dismissed duplicate groups show up here.
-                </div>
-            } @else {
-                <div class="space-y-3">
-                    @for (group of pagedResolvedGroups(); track group.id) {
-                        <article class="card p-4">
-                            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                                    @if (group.similarityPercent) {
-                                        <span class="font-medium text-fg">~{{ group.similarityPercent }}% similar</span>
-                                        <span class="text-fg-subtle">·</span>
-                                    }
-                                    <span class="text-fg-muted">{{ group.posts.length }} posts</span>
-                                    <span class="text-fg-subtle">·</span>
-                                    <span class="text-fg-muted">resolved {{ group.detectedDate | dateTime }}</span>
-                                </div>
-                                <button appButton type="button" size="sm" variant="ghost" (click)="unresolveGroup(group)">Mark unresolved</button>
-                            </div>
-
-                            <div class="flex flex-wrap gap-3">
-                                @for (post of group.posts; track post.id) {
-                                    <a [routerLink]="['/post', post.id]" class="block w-36 overflow-hidden rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong sm:w-40">
-                                        <div class="aspect-square overflow-hidden"
-                                            (mouseenter)="hoverPreview.enter(post.id)" (mousemove)="hoverPreview.move(post.id, $event)"
-                                            (mouseleave)="hoverPreview.leave()">
-                                            <img [src]="getThumbnailUrl(post)" [alt]="post.relativePath" class="h-full w-full object-cover" loading="lazy" (error)="onImageError($event)">
-                                        </div>
-                                        <div class="p-2">
-                                            <div class="mb-0.5 truncate text-xs text-fg" [title]="post.relativePath">{{ post.relativePath | fileName }}</div>
-                                            <div class="flex justify-between text-xs text-fg-muted">
-                                                <span>{{ post | dimensions }}</span>
-                                                <span>{{ post.sizeBytes | fileSize }}</span>
-                                            </div>
-                                        </div>
-                                    </a>
-                                }
-                            </div>
-                        </article>
-                    }
-                </div>
-                @if (resolvedTotalPages() > 1) {
-                    <div class="mt-4 flex justify-center">
-                        <app-paginator [currentPage]="resolvedCurrentPage()" [totalPages]="resolvedTotalPages()" (pageChange)="onResolvedPageChange($event)" />
-                    </div>
-                }
-            }
-        </app-tab>
-
         <app-tab id="excluded" label="Excluded" (init)="onExcludedTabInit()">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-fg-muted">
@@ -400,8 +324,16 @@
     @if (compareGroup(); as group) {
     <app-duplicate-compare-overlay
         [group]="group"
+        [progress]="compareProgress()"
+        [busy]="isDeciding()"
+        [canUndo]="undoLastDecision() !== null"
+        (undo)="undoLastDecision()?.()"
         (closed)="closeCompareGroup()"
-        (excludePost)="onCompareExcludePost(group, $event)"
-        (deletePost)="onCompareDeletePost(group, $event)" />
+        (merge)="onMerge($event)"
+        (markVariants)="onMarkVariants($event)"
+        (markNotRelated)="onMarkNotRelated($event[0], $event[1])"
+        (skip)="skipCompareGroup()"
+        (excludePost)="onExcludePost($event)"
+        (deletePost)="onDeletePost($event)" />
     }
 </app-page>

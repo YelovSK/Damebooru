@@ -14,13 +14,16 @@ public static class DuplicatesEndpoints
         var group = api.MapGroup("/duplicates");
 
         group.MapGet("/", async (DuplicateReadService readService, CancellationToken ct) =>
-            Results.Ok(await readService.GetDuplicateGroupsAsync(ct)));
+            Results.Ok(await readService.GetSuggestedGroupsAsync(ct)));
 
         group.MapGet("/exact", async (DuplicateReadService readService, CancellationToken ct) =>
             Results.Ok(await readService.GetExactDuplicateClustersAsync(ct)));
 
-        group.MapGet("/resolved", async (DuplicateReadService readService, CancellationToken ct) =>
-            Results.Ok(await readService.GetResolvedDuplicateGroupsAsync(ct)));
+        group.MapGet("/variants", async (DuplicateReadService readService, CancellationToken ct) =>
+            Results.Ok(await readService.GetVariantGroupsAsync(ct)));
+
+        group.MapGet("/compare/{postAId:int}/{postBId:int}", (int postAId, int postBId, DuplicateReadService readService, CancellationToken ct) =>
+            readService.GetComparisonAsync(postAId, postBId, ct).ToHttpResult());
 
         group.MapPost("/lookup", async (IFormFile? file, DuplicateLookupService lookupService, CancellationToken ct) =>
         {
@@ -36,23 +39,29 @@ public static class DuplicatesEndpoints
         group.MapPost("/lookup/exact", (DuplicateHashLookupRequestDto request, DuplicateLookupService lookupService, CancellationToken ct) =>
             lookupService.LookupExactByHashAsync(request, ct).ToHttpResult());
 
-        group.MapPost("/{groupId:int}/keep-all", (int groupId, DuplicateWriteService writeService) =>
-            writeService.KeepAllAsync(groupId).ToHttpResult());
+        group.MapPost("/merge", (MergeDuplicatesRequestDto request, DuplicateWriteService writeService, CancellationToken ct) =>
+            writeService.MergeDuplicatesAsync(request.KeepPostId, request.RemovePostIds, request.DeleteFiles, ct).ToHttpResult());
 
-        group.MapPost("/{groupId:int}/mark-unresolved", (int groupId, DuplicateWriteService writeService, CancellationToken ct) =>
-            writeService.MarkUnresolvedAsync(groupId, ct).ToHttpResult());
+        group.MapPost("/variants", (PostIdsRequestDto request, PostRelationService relationService, CancellationToken ct) =>
+            relationService.MarkVariantsAsync(request.PostIds, ct).ToHttpResult());
 
-        group.MapPost("/resolved/mark-all-unresolved", async (DuplicateWriteService writeService, CancellationToken ct) =>
-            Results.Ok(await writeService.MarkAllUnresolvedAsync(ct)));
+        group.MapPost("/variants/return-to-review", (PostIdsRequestDto request, PostRelationService relationService, CancellationToken ct) =>
+            relationService.ReturnVariantsToReviewAsync(request.PostIds, ct).ToHttpResult());
 
-        group.MapPost("/{groupId:int}/auto-resolve", (int groupId, DuplicateWriteService writeService, CancellationToken ct) =>
-            writeService.AutoResolveGroupAsync(groupId, ct).ToHttpResult());
+        group.MapPost("/not-related", (NotRelatedRequestDto request, PostRelationService relationService, CancellationToken ct) =>
+            relationService.MarkNotRelatedAsync(request.PostIds, request.OtherPostIds, ct).ToHttpResult());
 
-        group.MapPost("/{groupId:int}/exclude/{postId:int}", (int groupId, int postId, DuplicateWriteService writeService, CancellationToken ct) =>
-            writeService.ExcludeDuplicatePostAsync(groupId, postId, ct).ToHttpResult());
+        group.MapPost("/not-related/return-to-review", (NotRelatedRequestDto request, PostRelationService relationService, CancellationToken ct) =>
+            relationService.ReturnNotRelatedToReviewAsync(request.PostIds, request.OtherPostIds, ct).ToHttpResult());
 
-        group.MapPost("/{groupId:int}/delete/{postId:int}", (int groupId, int postId, DuplicateWriteService writeService, CancellationToken ct) =>
-            writeService.DeleteDuplicatePostAsync(groupId, postId, ct).ToHttpResult());
+        group.MapDelete("/not-related", async (PostRelationService relationService, CancellationToken ct) =>
+            Results.Ok(new ResetNotRelatedResponseDto { Removed = await relationService.ResetNotRelatedAsync(ct) }));
+
+        group.MapPost("/posts/{postId:int}/exclude", (int postId, DuplicateWriteService writeService, CancellationToken ct) =>
+            writeService.RemoveDuplicateAsync(postId, deleteFiles: false, ct).ToHttpResult());
+
+        group.MapPost("/posts/{postId:int}/delete", (int postId, DuplicateWriteService writeService, CancellationToken ct) =>
+            writeService.RemoveDuplicateAsync(postId, deleteFiles: true, ct).ToHttpResult());
 
         group.MapPost("/exact/exclude/{postFileId:int}", (int postFileId, DuplicateWriteService writeService, CancellationToken ct) =>
             writeService.ExcludeExactDuplicateFileAsync(postFileId, ct).ToHttpResult());

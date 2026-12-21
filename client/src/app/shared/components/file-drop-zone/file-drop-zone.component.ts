@@ -8,7 +8,6 @@ import { ChangeDetectionStrategy, Component, HostListener, input, output, signal
 })
 export class FileDropZoneComponent {
   readonly accept = input<string | null>(null);
-  readonly pasteEnabled = input(true);
   readonly fileSelected = output<File>();
 
   readonly dropActive = signal(false);
@@ -43,10 +42,6 @@ export class FileDropZoneComponent {
 
   @HostListener('document:paste', ['$event'])
   onPaste(event: ClipboardEvent): void {
-    if (!this.pasteEnabled()) {
-      return;
-    }
-
     const items = event.clipboardData?.items;
     if (!items || items.length === 0) {
       return;

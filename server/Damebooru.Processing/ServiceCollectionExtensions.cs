@@ -108,10 +108,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FolderSuggestionService>();
         services.AddScoped<TagService>();
         services.AddScoped<TagImplicationService>();
+        services.AddScoped<PostRelationService>();
         services.AddScoped<DuplicateWriteService>();
         services.AddScoped<DuplicateReadService>();
         services.AddScoped<DuplicateLookupService>();
-        services.AddScoped<SimilarPostsService>();
+        services.AddScoped<RelatedPostsService>();
         services.AddScoped<JobScheduleService>();
         services.AddScoped<StatsReadService>();
 

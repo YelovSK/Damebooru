@@ -85,15 +85,24 @@ public class DuplicatePostDto
     public long SizeBytes { get; set; }
     public DateTime ImportDate { get; set; }
     public DateTime FileModifiedDate { get; set; }
+    public int? VariantGroupId { get; set; }
     public List<DuplicatePostFileDto> Files { get; set; } = [];
 }
 
 public class DuplicateGroupDto
 {
-    public int Id { get; set; }
     public int? SimilarityPercent { get; set; }
-    public DateTime DetectedDate { get; set; }
     public List<DuplicatePostDto> Posts { get; set; } = [];
+
+    /// <summary>The pairs still waiting for a decision, most similar first.</summary>
+    public List<SuggestedPairDto> SuggestedPairs { get; set; } = [];
+}
+
+public class SuggestedPairDto
+{
+    public int PostAId { get; set; }
+    public int PostBId { get; set; }
+    public int? SimilarityPercent { get; set; }
 }
 
 public class ExactDuplicateFileDto
@@ -129,12 +138,36 @@ public class ExactDuplicateClusterDto
     public List<ExactDuplicateFolderBucketDto> Folders { get; set; } = [];
 }
 
-public class MarkAllUnresolvedResponseDto
+public class MergeDuplicatesRequestDto
 {
-    public int Unresolved { get; set; }
+    public int KeepPostId { get; set; }
+    public List<int> RemovePostIds { get; set; } = [];
+    public bool DeleteFiles { get; set; }
 }
 
-public class SimilarPostDto
+public class PostIdsRequestDto
+{
+    public List<int> PostIds { get; set; } = [];
+}
+
+public class NotRelatedRequestDto
+{
+    public List<int> PostIds { get; set; } = [];
+    public List<int> OtherPostIds { get; set; } = [];
+}
+
+public class ResetNotRelatedResponseDto
+{
+    public int Removed { get; set; }
+}
+
+public class RelatedPostsDto
+{
+    public List<RelatedPostDto> Variants { get; set; } = [];
+    public List<RelatedPostDto> Similar { get; set; } = [];
+}
+
+public class RelatedPostDto
 {
     public int Id { get; set; }
     public int LibraryId { get; set; }
@@ -145,8 +178,8 @@ public class SimilarPostDto
     public int? Height { get; set; }
     public long SizeBytes { get; set; }
     public string ContentType { get; set; } = string.Empty;
-    public int SimilarityPercent { get; set; }
-    public bool IsInDuplicateGroup { get; set; }
+    /// <summary>Set only for similar posts.</summary>
+    public int? SimilarityPercent { get; set; }
 }
 
 public class DuplicateLookupMatchDto

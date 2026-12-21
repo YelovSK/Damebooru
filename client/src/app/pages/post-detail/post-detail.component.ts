@@ -15,7 +15,9 @@ import { CommonModule, DOCUMENT } from "@angular/common";
 import { RouterLink, Router } from "@angular/router";
 import { CdkMenuTrigger } from "@angular/cdk/menu";
 import {
+  type Observable,
   Subject,
+  filter,
   fromEvent,
   switchMap,
   catchError,
@@ -39,7 +41,8 @@ import {
   type DamebooruPostsAroundDto,
   type FolderPostOrder,
   type DamebooruTagDto,
-  type SimilarPost,
+  type RelatedPost,
+  type RelatedPosts,
   type PostAuditEntry,
   TagCategoryKind,
   type AutoTagProvider,
@@ -72,6 +75,8 @@ import { FileNamePipe } from "@shared/pipes/file-name.pipe";
 import { DateTimePipe } from "@shared/pipes/date-time.pipe";
 import { errorMessage } from "@shared/utils/http-error";
 import { getAutoTagProviderLabel } from "@shared/utils/auto-tag-provider";
+import { type DuplicateDecision, DuplicateDecisionService } from "@services/duplicate-decision.service";
+import { DuplicateCompareOverlayComponent, type DuplicateCompareGroup, type DuplicateComparePost, type MergeRequest } from "@shared/components/duplicate-compare/duplicate-compare-overlay.component";
 import { BetterCopyModalComponent } from "./better-copy-modal.component";
 
 type NavigationFetchDirection = "initial" | "previous" | "next";
@@ -94,6 +99,7 @@ const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
 @Component({
   selector: "app-post-detail",
   imports: [
+    DuplicateCompareOverlayComponent,
     DimensionsPipe,
     CdkMenuTrigger,
     MenuDirective,
@@ -286,9 +292,16 @@ export class PostDetailComponent {
     return position === undefined || total === null ? null : { current: position + 1, total };
   });
 
-  similarPosts = signal<SimilarPost[]>([]);
-  isSimilarPostsLoading = signal(false);
-  private similarPostsLoadedForPostId: number | null = null;
+  relatedPosts = signal<RelatedPosts | null>(null);
+  isRelatedPostsLoading = signal(false);
+  isRelationSaving = signal(false);
+  readonly comparison = signal<DuplicateCompareGroup | null>(null);
+  readonly decisions = inject(DuplicateDecisionService);
+  private relatedPostsLoadedForPostId: number | null = null;
+  readonly relatedTabLabel = computed(() => {
+    const count = this.post()?.variantCount ?? 0;
+    return count > 0 ? `Related (${count})` : 'Related';
+  });
 
   suppressFullImage = signal(false);
   auditEntries = signal<PostAuditEntry[]>([]);
@@ -677,7 +690,7 @@ export class PostDetailComponent {
     // Navigate Left
     this.hotkeys
       .on("ArrowLeft")
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(filter(() => this.comparison() === null), takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
         if (this.goToPrevPost()) {
           this.setNavigationKeyHeld(event.key, true);
@@ -687,7 +700,7 @@ export class PostDetailComponent {
     // Navigate Right
     this.hotkeys
       .on("ArrowRight")
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(filter(() => this.comparison() === null), takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
         if (this.goToNextPost()) {
           this.setNavigationKeyHeld(event.key, true);
@@ -705,7 +718,7 @@ export class PostDetailComponent {
     // Edit mode toggle
     this.hotkeys
       .on("e")
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(filter(() => this.comparison() === null), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (this.editService.isEditing()) {
           this.cancelEditing();
@@ -716,7 +729,7 @@ export class PostDetailComponent {
 
     this.hotkeys
       .on("f", { preventDefault: true })
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(filter(() => this.comparison() === null), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.toggleFullscreen();
       });
@@ -815,14 +828,14 @@ export class PostDetailComponent {
     this.loadAudit(id, false);
   }
 
-  onSimilarTabOpen(): void {
-    this.activeSidebarTabId = "similar";
+  onRelatedTabOpen(): void {
+    this.activeSidebarTabId = "related";
     const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1 || this.similarPostsLoadedForPostId === id) {
+    if (!Number.isInteger(id) || id < 1 || this.relatedPostsLoadedForPostId === id) {
       return;
     }
 
-    this.loadSimilarPosts(id);
+    this.loadRelatedPosts(id);
   }
 
   onSidebarTabOpen(tabId: "info"): void {
@@ -1189,8 +1202,102 @@ export class PostDetailComponent {
     this.reloadAuditForCurrentPost();
   }
 
-  getSimilarPostThumbnailUrl(post: SimilarPost): string {
+  getRelatedPostThumbnailUrl(post: RelatedPost): string {
     return this.damebooru.getThumbnailUrl(post.contentHash);
+  }
+
+  compareWith(related: RelatedPost): void {
+    const postId = this.relatedPostsLoadedForPostId;
+    if (postId === null) {
+      return;
+    }
+
+    this.damebooru.getDuplicateComparison(postId, related.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: group => {
+        if (this.currentPostId() === postId) {
+          this.comparison.set({ key: `${postId}-${related.id}`, ...group });
+        }
+      },
+      error: error => this.toastService.error(errorMessage('Failed to load the comparison', error)),
+    });
+  }
+
+  onMergeCompared(request: MergeRequest): void {
+    this.decisions.merge(request).subscribe(decision => this.decide(decision));
+  }
+
+  onExcludeCompared(post: DuplicateComparePost): void {
+    this.decisions.exclude(post).subscribe(decision => this.decide(decision));
+  }
+
+  onDeleteCompared(post: DuplicateComparePost): void {
+    this.decisions.delete(post).subscribe(decision => this.decide(decision));
+  }
+
+  decide({ save, successMessage, failureMessage, postIds, removedPostIds, undo }: DuplicateDecision): void {
+    const comparedIds = this.comparison()?.posts.map(post => post.id) ?? postIds;
+    this.isRelationSaving.set(true);
+    save.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.isRelationSaving.set(false);
+        this.comparison.set(null);
+        this.toastService.success(successMessage, undefined, undo && {
+          label: 'Undo',
+          run: () => this.returnToReview(undo, postIds),
+        });
+
+        const dropRemovedPosts = () =>
+          this.navigationPosts.update(posts => posts.filter(post => !removedPostIds.includes(post.id)));
+        const currentId = this.currentPostId();
+        if (currentId !== null && removedPostIds.includes(currentId)) {
+          // The current post has to stay in the window until the page has left it.
+          void this.navigateToPostId(comparedIds.find(id => !removedPostIds.includes(id)))?.then(dropRemovedPosts);
+        } else {
+          dropRemovedPosts();
+          this.refreshAfterRelationChange();
+        }
+      },
+      error: (error) => {
+        this.isRelationSaving.set(false);
+        this.toastService.error(errorMessage(failureMessage.replace(/\.$/, ''), error));
+      },
+    });
+  }
+
+  returnVariantToReview(variant: RelatedPost): void {
+    this.returnToReview(this.damebooru.returnVariantsToReview([variant.id]), [variant.id]);
+  }
+
+  private returnToReview(request: Observable<void>, postIds: number[]): void {
+    this.isRelationSaving.set(true);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.isRelationSaving.set(false);
+        this.toastService.success('Back in review.');
+        // The reload sets the count again for the posts that are still variants.
+        this.setVariantCount(postIds, 0);
+        this.refreshAfterRelationChange();
+      },
+      error: (error) => {
+        this.isRelationSaving.set(false);
+        this.toastService.error(errorMessage('Failed to move the post back to review', error));
+      },
+    });
+  }
+
+  /** Reloads the current post, since merging can change its tags and sources, and its related posts. */
+  private refreshAfterRelationChange(): void {
+    const postId = this.currentPostId();
+    if (postId === null) {
+      return;
+    }
+
+    this.damebooru.getPost(postId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(post => this.replacePostInWindow(post));
+    this.loadRelatedPosts(postId);
+  }
+
+  private setVariantCount(postIds: number[], variantCount: number): void {
+    this.navigationPosts.update(posts => posts.map(post => postIds.includes(post.id) ? { ...post, variantCount } : post));
   }
 
   private navigateToPostId(postId: number | null | undefined) {
@@ -1199,7 +1306,7 @@ export class PostDetailComponent {
     this.zoomPan()?.resetZoom();
     this.closeMobileImageViewer();
 
-    this.router.navigate(AppLinks.post(postId), {
+    return this.router.navigate(AppLinks.post(postId), {
       queryParams: this.detailQueryParams(),
       replaceUrl: true,
     });
@@ -1375,28 +1482,30 @@ export class PostDetailComponent {
       });
   }
 
-  private loadSimilarPosts(postId: number) {
-    this.similarPostsLoadedForPostId = postId;
-    this.isSimilarPostsLoading.set(true);
+  private loadRelatedPosts(postId: number) {
+    // Reloading the same post keeps the old list visible until the new one arrives.
+    this.isRelatedPostsLoading.set(this.relatedPostsLoadedForPostId !== postId);
+    this.relatedPostsLoadedForPostId = postId;
     this.damebooru
-      .getSimilarPosts(postId)
+      .getRelatedPosts(postId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: posts => {
-          if (this.similarPostsLoadedForPostId !== postId) {
+        next: related => {
+          if (this.relatedPostsLoadedForPostId !== postId) {
             return;
           }
 
-          this.similarPosts.set(posts);
-          this.isSimilarPostsLoading.set(false);
+          this.relatedPosts.set(related);
+          this.setVariantCount([postId, ...related.variants.map(variant => variant.id)], related.variants.length);
+          this.isRelatedPostsLoading.set(false);
         },
         error: () => {
-          if (this.similarPostsLoadedForPostId !== postId) {
+          if (this.relatedPostsLoadedForPostId !== postId) {
             return;
           }
 
-          this.similarPostsLoadedForPostId = null;
-          this.isSimilarPostsLoading.set(false);
+          this.relatedPostsLoadedForPostId = null;
+          this.isRelatedPostsLoading.set(false);
         },
       });
   }
@@ -1460,6 +1569,7 @@ export class PostDetailComponent {
   }
 
   private resetOnDemandTabData(postId: number | null) {
+    this.comparison.set(null);
     this.aiTagPreview.set(null);
     this.isAiTagPreviewLoading.set(false);
 
@@ -1479,18 +1589,18 @@ export class PostDetailComponent {
       this.isAutoTagStatusLoading.set(false);
     }
 
-    if (this.similarPostsLoadedForPostId !== postId) {
-      this.similarPosts.set([]);
-      this.similarPostsLoadedForPostId = null;
-      this.isSimilarPostsLoading.set(false);
+    if (this.relatedPostsLoadedForPostId !== postId) {
+      this.relatedPosts.set(null);
+      this.relatedPostsLoadedForPostId = null;
+      this.isRelatedPostsLoading.set(false);
     }
 
     if (postId === null) {
       return;
     }
 
-    if (this.activeSidebarTabId === "similar") {
-      this.loadSimilarPosts(postId);
+    if (this.activeSidebarTabId === "related") {
+      this.loadRelatedPosts(postId);
     }
 
     if (this.activeSidebarTabId === "audit") {

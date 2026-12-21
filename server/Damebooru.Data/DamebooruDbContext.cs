@@ -32,8 +32,8 @@ public partial class DamebooruDbContext : DbContext
     public DbSet<ExcludedFile> ExcludedFiles { get; set; } = null!;
     public DbSet<LibraryIgnoredPath> LibraryIgnoredPaths { get; set; } = null!;
     public DbSet<LibraryAutoTagExcludedPath> LibraryAutoTagExcludedPaths { get; set; } = null!;
-    public DbSet<DuplicateGroup> DuplicateGroups { get; set; } = null!;
-    public DbSet<DuplicateGroupEntry> DuplicateGroupEntries { get; set; } = null!;
+    public DbSet<VariantGroup> VariantGroups { get; set; } = null!;
+    public DbSet<PostPair> PostPairs { get; set; } = null!;
     public DbSet<AppLogEntry> AppLogEntries { get; set; } = null!;
     public DbSet<AutoTagDiscoverySettings> AutoTagDiscoverySettings { get; set; } = null!;
     public DbSet<DuplicateDetectionSettings> DuplicateDetectionSettings { get; set; } = null!;
@@ -232,21 +232,19 @@ public partial class DamebooruDbContext : DbContext
             dismissal.HasIndex(d => d.ImpliedTagId);
         });
 
-        // Duplicate detection
-        modelBuilder.Entity<DuplicateGroupEntry>()
-            .HasOne(e => e.DuplicateGroup)
-            .WithMany(g => g.Entries)
-            .HasForeignKey(e => e.DuplicateGroupId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<Post>()
+            .HasOne(p => p.VariantGroup)
+            .WithMany(g => g.Posts)
+            .HasForeignKey(p => p.VariantGroupId)
+            .OnDelete(DeleteBehavior.SetNull);
 
-        modelBuilder.Entity<DuplicateGroupEntry>()
-            .HasOne(e => e.Post)
-            .WithMany(p => p.DuplicateGroupEntries)
-            .HasForeignKey(e => e.PostId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<DuplicateGroup>()
-            .HasIndex(g => g.IsResolved);
+        modelBuilder.Entity<PostPair>(pair =>
+        {
+            pair.HasKey(p => new { p.PostAId, p.PostBId });
+            pair.HasOne(p => p.PostA).WithMany().HasForeignKey(p => p.PostAId).OnDelete(DeleteBehavior.Cascade);
+            pair.HasOne(p => p.PostB).WithMany().HasForeignKey(p => p.PostBId).OnDelete(DeleteBehavior.Cascade);
+            pair.HasIndex(p => p.PostBId);
+        });
 
         // Exclusion list
         modelBuilder.Entity<ExcludedFile>()

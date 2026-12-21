@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { CdkMenuTrigger } from '@angular/cdk/menu';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
-import { type DuplicatePostFile } from '@models';
+import { HotkeysService } from '@services/hotkeys.service';
+import { type DuplicatePostFile, type SuggestedPair } from '@models';
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { type CompareItem, CompareModalComponent, type CompareSide } from '@shared/components/compare-modal/compare-modal.component';
 import { FileNamePipe } from '@shared/pipes/file-name.pipe';
 import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
 import { formatPathForDisplay, getFileFormat, getFileNameFromPath } from '@shared/utils/utils';
+import { areVariants, getBestQualityPost } from './duplicate-posts';
 
 export interface DuplicateComparePost {
   id: number;
@@ -17,16 +20,21 @@ export interface DuplicateComparePost {
   sizeBytes: number;
   fileModifiedDate: string;
   contentHash: string;
-  isRecommendedKeep: boolean;
+  variantGroupId: number | null;
   files: DuplicatePostFile[];
   contentType?: string;
 }
 
 export interface DuplicateCompareGroup {
   key: string;
-  duplicateGroupId: number;
   similarityPercent: number | null;
   posts: DuplicateComparePost[];
+  suggestedPairs: SuggestedPair[];
+}
+
+export interface MergeRequest {
+  keeper: DuplicateComparePost;
+  removed: DuplicateComparePost[];
 }
 
 @Component({
@@ -48,16 +56,28 @@ export interface DuplicateCompareGroup {
 })
 export class DuplicateCompareOverlayComponent {
   private readonly damebooru = inject(DamebooruService);
+  private readonly hotkeys = inject(HotkeysService);
   private readonly compareModal = viewChild(CompareModalComponent);
 
   readonly group = input.required<DuplicateCompareGroup>();
+  /** Position in the review queue, like "3 of 20". Skip and Undo only show up in a queue. */
+  readonly progress = input<string | null>(null);
+  readonly busy = input(false);
+  readonly canUndo = input(false);
 
   readonly closed = output<void>();
   readonly excludePost = output<DuplicateComparePost>();
   readonly deletePost = output<DuplicateComparePost>();
+  readonly merge = output<MergeRequest>();
+  readonly markVariants = output<DuplicateComparePost[]>();
+  readonly markNotRelated = output<[DuplicateComparePost[], DuplicateComparePost[]]>();
+  readonly skip = output<void>();
+  readonly undo = output<void>();
 
   private readonly selectedLeftId = signal<number | null>(null);
   private readonly selectedRightId = signal<number | null>(null);
+  /** After Same, until the user picks which of the two to keep. */
+  readonly choosingKeeper = signal(false);
 
   /** With only two posts there is nothing to pick, so the panels show plain names instead of selectors. */
   readonly canChoosePosts = computed(() => this.group().posts.length > 2);
@@ -74,16 +94,68 @@ export class DuplicateCompareOverlayComponent {
     return others.find(post => post.id === this.selectedRightId()) ?? others[0] ?? left;
   });
 
+  private readonly bestPostId = computed(() => getBestQualityPost([this.leftPost(), this.rightPost()]).id);
+
+  readonly alreadyVariants = computed(() => areVariants(this.leftPost(), this.rightPost()));
+
+  readonly similarityPercent = computed(() => {
+    const ids = [this.leftPost().id, this.rightPost().id];
+    return this.group().suggestedPairs.find(pair => ids.includes(pair.postAId) && ids.includes(pair.postBId))?.similarityPercent ?? null;
+  });
+
   readonly leftItem = computed(() => this.toCompareItem('A', this.leftPost()));
   readonly rightItem = computed(() => this.toCompareItem('B', this.rightPost()));
 
   constructor() {
     effect(() => {
-      const [left, right] = this.group().posts;
+      const { posts, suggestedPairs } = this.group();
+      const pair = suggestedPairs[0];
+      const [left, right] = pair ? posts.filter(post => post.id === pair.postAId || post.id === pair.postBId) : posts;
       this.selectedLeftId.set(left.id);
       this.selectedRightId.set(right?.id ?? null);
+      this.choosingKeeper.set(false);
       untracked(() => this.compareModal()?.reset());
     });
+
+    this.onHotkey('1', () => this.choosingKeeper() ? this.keep('left') : this.onSame());
+    this.onHotkey('2', () => this.choosingKeeper() ? this.keep('right') : this.onVariants());
+    this.onHotkey('3', () => {
+      if (!this.choosingKeeper()) {
+        this.onNotRelated();
+      }
+    });
+    this.onHotkey('4', () => {
+      if (!this.choosingKeeper() && this.progress() !== null) {
+        this.skip.emit();
+      }
+    });
+    this.onHotkey('u', () => {
+      if (!this.choosingKeeper() && this.canUndo()) {
+        this.undo.emit();
+      }
+    });
+  }
+
+  onSame(): void {
+    if (!this.alreadyVariants()) {
+      this.choosingKeeper.set(true);
+    }
+  }
+
+  keep(side: CompareSide): void {
+    this.merge.emit({ keeper: this.getPost(side), removed: [this.getPost(side === 'left' ? 'right' : 'left')] });
+  }
+
+  onVariants(): void {
+    if (!this.alreadyVariants()) {
+      this.markVariants.emit([this.leftPost(), this.rightPost()]);
+    }
+  }
+
+  onNotRelated(): void {
+    if (!this.alreadyVariants()) {
+      this.markNotRelated.emit([[this.leftPost()], [this.rightPost()]]);
+    }
   }
 
   getPost(side: CompareSide): DuplicateComparePost {
@@ -92,6 +164,7 @@ export class DuplicateCompareOverlayComponent {
 
   selectPost(side: CompareSide, post: DuplicateComparePost): void {
     (side === 'left' ? this.selectedLeftId : this.selectedRightId).set(post.id);
+    this.choosingKeeper.set(false);
   }
 
   getFormat(post: DuplicateComparePost): string {
@@ -101,6 +174,15 @@ export class DuplicateCompareOverlayComponent {
   getFolder(post: DuplicateComparePost): string {
     const separator = Math.max(post.relativePath.lastIndexOf('/'), post.relativePath.lastIndexOf('\\'));
     return formatPathForDisplay(separator < 0 ? '' : post.relativePath.slice(0, separator)) || '(library root)';
+  }
+
+  private onHotkey(key: string, action: () => void): void {
+    this.hotkeys.on(key).pipe(takeUntilDestroyed()).subscribe(event => {
+      const isPlainPress = !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey;
+      if (isPlainPress && !this.busy() && !(event.target as HTMLElement).closest('[role=menu]')) {
+        action();
+      }
+    });
   }
 
   private toCompareItem(label: string, post: DuplicateComparePost): CompareItem {
@@ -113,7 +195,7 @@ export class DuplicateCompareOverlayComponent {
       height: post.height,
       sizeBytes: post.sizeBytes,
       format: this.getFormat(post),
-      badge: post.isRecommendedKeep ? '✓ Best' : undefined,
+      badge: this.choosingKeeper() && post.id === this.bestPostId() ? 'best quality' : undefined,
     };
   }
 }

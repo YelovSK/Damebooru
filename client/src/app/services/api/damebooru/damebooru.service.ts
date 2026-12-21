@@ -43,7 +43,7 @@ import {
   type ExactDuplicateCluster,
   type ExcludedFile,
   type ClearExcludedFilesResponse,
-  type SimilarPost,
+  type RelatedPosts,
   type DuplicateLookupResponse,
   type DuplicateHashLookupRequest,
   type AppLogList,
@@ -349,8 +349,8 @@ export class DamebooruService {
     return this.http.get<DamebooruPostDto>(`${this.baseUrl}/posts/${id}`);
   }
 
-  getSimilarPosts(id: number): Observable<SimilarPost[]> {
-    return this.http.get<SimilarPost[]>(`${this.baseUrl}/posts/${id}/similar`);
+  getRelatedPosts(id: number): Observable<RelatedPosts> {
+    return this.http.get<RelatedPosts>(`${this.baseUrl}/posts/${id}/related`);
   }
 
   getPostAudit(
@@ -686,52 +686,47 @@ export class DamebooruService {
     return this.http.get<ExactDuplicateCluster[]>(`${this.baseUrl}/duplicates/exact`);
   }
 
-  getResolvedDuplicateGroups(): Observable<DuplicateGroup[]> {
-    return this.http.get<DuplicateGroup[]>(
-      `${this.baseUrl}/duplicates/resolved`,
-    );
+  /** Any two posts as a group to compare, whether or not the scan suggested them. */
+  getDuplicateComparison(postAId: number, postBId: number): Observable<DuplicateGroup> {
+    return this.http.get<DuplicateGroup>(`${this.baseUrl}/duplicates/compare/${postAId}/${postBId}`);
   }
 
-  keepAllInGroup(groupId: number): Observable<void> {
-    return this.http.post<void>(
-      `${this.baseUrl}/duplicates/${groupId}/keep-all`,
-      {},
-    );
+  mergeDuplicates(keepPostId: number, removePostIds: number[], deleteFiles: boolean): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/merge`, { keepPostId, removePostIds, deleteFiles });
   }
 
-  markDuplicateGroupUnresolved(groupId: number): Observable<void> {
-    return this.http.post<void>(
-      `${this.baseUrl}/duplicates/${groupId}/mark-unresolved`,
-      {},
-    );
+  getVariantGroups(): Observable<DuplicateGroup[]> {
+    return this.http.get<DuplicateGroup[]>(`${this.baseUrl}/duplicates/variants`);
   }
 
-  markAllDuplicateGroupsUnresolved(): Observable<{ unresolved: number }> {
-    return this.http.post<{ unresolved: number }>(
-      `${this.baseUrl}/duplicates/resolved/mark-all-unresolved`,
-      {},
-    );
+  markVariants(postIds: number[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/variants`, { postIds });
   }
 
-  autoResolveGroup(groupId: number): Observable<void> {
-    return this.http.post<void>(
-      `${this.baseUrl}/duplicates/${groupId}/auto-resolve`,
-      {},
-    );
+  /** Takes the posts out of their variant group, back into the review queue. */
+  returnVariantsToReview(postIds: number[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/variants/return-to-review`, { postIds });
   }
 
-  excludePostFromGroup(groupId: number, postId: number): Observable<void> {
-    return this.http.post<void>(
-      `${this.baseUrl}/duplicates/${groupId}/exclude/${postId}`,
-      {},
-    );
+  /** Marks the posts as not related to each other and to the other posts. */
+  markNotRelated(postIds: number[], otherPostIds: number[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/not-related`, { postIds, otherPostIds });
   }
 
-  deletePostFromGroup(groupId: number, postId: number): Observable<void> {
-    return this.http.post<void>(
-      `${this.baseUrl}/duplicates/${groupId}/delete/${postId}`,
-      {},
-    );
+  returnNotRelatedToReview(postIds: number[], otherPostIds: number[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/not-related/return-to-review`, { postIds, otherPostIds });
+  }
+
+  resetNotRelated(): Observable<{ removed: number }> {
+    return this.http.delete<{ removed: number }>(`${this.baseUrl}/duplicates/not-related`);
+  }
+
+  excludeDuplicatePost(postId: number): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/posts/${postId}/exclude`, {});
+  }
+
+  deleteDuplicatePost(postId: number): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/duplicates/posts/${postId}/delete`, {});
   }
 
   excludeExactDuplicateFile(postFileId: number): Observable<void> {

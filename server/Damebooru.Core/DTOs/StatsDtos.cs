@@ -19,8 +19,7 @@ public class StatsOverviewDto
     public int FavoritePostCount { get; set; }
     public int UntaggedPostCount { get; set; }
     public int SourceCount { get; set; }
-    public int DuplicateGroupCount { get; set; }
-    public int UnresolvedDuplicateGroupCount { get; set; }
+    public int SuggestedDuplicateGroupCount { get; set; }
     public int MissingMetadataFileCount { get; set; }
     public int MissingPerceptualHashFileCount { get; set; }
     public DateTime ServerTime { get; set; }
@@ -87,9 +86,9 @@ public class StatsMaintenanceDto
 
 public class StatsDuplicateHealthDto
 {
-    public int TotalGroups { get; set; }
-    public int UnresolvedGroups { get; set; }
-    public int UnresolvedPostCount { get; set; }
+    public int SuggestedGroups { get; set; }
+    public int SuggestedPostCount { get; set; }
+    public int VariantGroups { get; set; }
 }
 
 public class StatsRecentFailedJobDto

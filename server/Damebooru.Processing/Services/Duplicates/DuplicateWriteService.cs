@@ -1,4 +1,3 @@
-using Damebooru.Core.DTOs;
 using Damebooru.Core.Entities;
 using Damebooru.Core.Paths;
 using Damebooru.Core.Results;
@@ -7,119 +6,70 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Processing.Services.Duplicates;
 
-public class DuplicateWriteService
+public class DuplicateWriteService(
+    DamebooruDbContext context,
+    FolderTaggingService folderTaggingService,
+    PostRelationService postRelationService)
 {
-    private readonly DamebooruDbContext _context;
-    private readonly FolderTaggingService _folderTaggingService;
-
-    public DuplicateWriteService(DamebooruDbContext context, FolderTaggingService folderTaggingService)
+    /// <summary>
+    /// Resolves copies of the same picture: the kept post takes over the others' favorite, rating, tags, sources and variants,
+    /// and the others are removed.
+    /// </summary>
+    public async Task<Result> MergeDuplicatesAsync(
+        int keepPostId,
+        IReadOnlyCollection<int> removePostIds,
+        bool deleteFiles,
+        CancellationToken cancellationToken = default)
     {
-        _context = context;
-        _folderTaggingService = folderTaggingService;
+        var removeIds = removePostIds.Distinct().ToList();
+        if (removeIds.Count == 0 || removeIds.Contains(keepPostId))
+        {
+            return Error.InvalidInput("Select the post to keep and at least one other post to remove.");
+        }
+
+        var posts = await context.Posts
+            .Where(p => p.Id == keepPostId || removeIds.Contains(p.Id))
+            .Include(p => p.PostFiles)
+                .ThenInclude(pf => pf.Library)
+            .Include(p => p.PostTags)
+            .Include(p => p.Sources)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        if (posts.Count != removeIds.Count + 1)
+        {
+            return Error.NotFound("Post not found.");
+        }
+
+        if (posts.Where(p => p.VariantGroupId != null).GroupBy(p => p.VariantGroupId).Any(group => group.Count() > 1))
+        {
+            return Error.InvalidInput("Some of these posts are marked as variants of each other.");
+        }
+
+        var keptPost = posts.Single(p => p.Id == keepPostId);
+        var removedPosts = posts.Where(p => p.Id != keepPostId).ToList();
+
+        // Saved before any file is deleted, so a failed deletion can't lose metadata.
+        MergeMetadata(keptPost, removedPosts);
+        await context.SaveChangesAsync(CancellationToken.None);
+
+        return await RemovePostsAsync(removedPosts, deleteFiles, keepPostId);
     }
 
-    public async Task<Result> KeepAllAsync(int groupId)
+    public async Task<Result> RemoveDuplicateAsync(int postId, bool deleteFiles, CancellationToken cancellationToken = default)
     {
-        var group = await _context.DuplicateGroups.FindAsync(new object[] { groupId });
-        if (group == null)
-        {
-            return Error.NotFound("Group not found.");
-        }
+        var post = await context.Posts
+            .Include(p => p.PostFiles)
+                .ThenInclude(pf => pf.Library)
+            .FirstOrDefaultAsync(p => p.Id == postId, cancellationToken);
 
-        group.IsResolved = true;
-        await _context.SaveChangesAsync();
-        return new Ok();
-    }
-
-    public async Task<Result> MarkUnresolvedAsync(int groupId, CancellationToken cancellationToken = default)
-    {
-        var exists = await _context.DuplicateGroups.AnyAsync(g => g.Id == groupId, cancellationToken);
-        if (!exists)
-        {
-            return Error.NotFound("Group not found.");
-        }
-
-        await _context.DuplicateGroups
-            .Where(g => g.Id == groupId)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.IsResolved, false), cancellationToken);
-        return new Ok();
-    }
-
-    public async Task<MarkAllUnresolvedResponseDto> MarkAllUnresolvedAsync(CancellationToken cancellationToken = default)
-    {
-        var changed = await _context.DuplicateGroups
-            .Where(g => g.IsResolved)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.IsResolved, false), cancellationToken);
-
-        return new MarkAllUnresolvedResponseDto { Unresolved = changed };
-    }
-
-    public async Task<Result> KeepOneAsync(int groupId, int postId)
-    {
-        var group = await _context.DuplicateGroups
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostFiles)
-                        .ThenInclude(pf => pf.Library)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostTags)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.Sources)
-            .FirstOrDefaultAsync(g => g.Id == groupId);
-
-        if (group == null)
-        {
-            return Error.NotFound("Group not found.");
-        }
-
-        var keptEntry = group.Entries.FirstOrDefault(e => e.PostId == postId);
-        if (keptEntry == null)
-        {
-            return Error.InvalidInput("Post is not a member of this group.");
-        }
-
-        await ResolveGroupKeepingPostAsync(group, postId);
-        return new Ok();
-    }
-
-    public async Task<Result> AutoResolveGroupAsync(int groupId, CancellationToken cancellationToken = default)
-    {
-        var group = await _context.DuplicateGroups
-            .Where(g => g.Id == groupId && !g.IsResolved)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostFiles)
-                        .ThenInclude(pf => pf.Library)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostTags)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.Sources)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (group == null)
-        {
-            return Error.NotFound("Duplicate group not found.");
-        }
-
-        if (group.Entries.Count < 2)
-        {
-            _context.DuplicateGroups.Remove(group);
-            await _context.SaveChangesAsync(cancellationToken);
-            return new Ok();
-        }
-
-        var keepPostId = SelectBestQualityPostId(group.Entries.Select(e => e.Post));
-        await ResolveGroupKeepingPostAsync(group, keepPostId);
-        return new Ok();
+        return post == null
+            ? Error.NotFound("Post not found.")
+            : await RemovePostsAsync([post], deleteFiles);
     }
 
     public async Task<Result> ExcludeExactDuplicateFileAsync(int postFileId, CancellationToken cancellationToken = default)
     {
-        var postFile = await _context.PostFiles
+        var postFile = await context.PostFiles
             .Include(pf => pf.Library)
             .Include(pf => pf.Post)
                 .ThenInclude(p => p.PostFiles)
@@ -135,15 +85,15 @@ public class DuplicateWriteService
             return Error.InvalidInput("Cannot exclude the last remaining file on a post.");
         }
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
 
-        var alreadyExcluded = await _context.ExcludedFiles.AnyAsync(
+        var alreadyExcluded = await context.ExcludedFiles.AnyAsync(
             e => e.LibraryId == postFile.LibraryId && e.RelativePath == postFile.RelativePath,
             cancellationToken);
 
         if (!alreadyExcluded)
         {
-            _context.ExcludedFiles.Add(new ExcludedFile
+            context.ExcludedFiles.Add(new ExcludedFile
             {
                 LibraryId = postFile.LibraryId,
                 RelativePath = postFile.RelativePath,
@@ -154,10 +104,10 @@ public class DuplicateWriteService
         }
 
         var affectedPostId = postFile.PostId;
-        _context.PostFiles.Remove(postFile);
-        await _context.SaveChangesAsync(CancellationToken.None);
-        await _folderTaggingService.SyncPostFolderTagsAsync(_context, [affectedPostId], CancellationToken.None);
-        await _context.SaveChangesAsync(CancellationToken.None);
+        context.PostFiles.Remove(postFile);
+        await context.SaveChangesAsync(CancellationToken.None);
+        await folderTaggingService.SyncPostFolderTagsAsync(context, [affectedPostId], CancellationToken.None);
+        await context.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
 
         return new Ok();
@@ -165,7 +115,7 @@ public class DuplicateWriteService
 
     public async Task<Result> DeleteExactDuplicateFileAsync(int postFileId, CancellationToken cancellationToken = default)
     {
-        var postFile = await _context.PostFiles
+        var postFile = await context.PostFiles
             .Include(pf => pf.Library)
             .Include(pf => pf.Post)
                 .ThenInclude(p => p.PostFiles)
@@ -193,134 +143,147 @@ public class DuplicateWriteService
             return Error.Conflict($"Failed to delete file from disk: {ex.Message}");
         }
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
         var affectedPostId = postFile.PostId;
-        var affectedGroupIds = await CollectAffectedGroupIdsAsync([affectedPostId], cancellationToken);
 
-        var excluded = _context.ExcludedFiles
+        var excluded = context.ExcludedFiles
             .Where(e => e.LibraryId == postFile.LibraryId && e.RelativePath == postFile.RelativePath);
-        _context.ExcludedFiles.RemoveRange(excluded);
-        _context.PostFiles.Remove(postFile);
-        await _context.SaveChangesAsync(CancellationToken.None);
+        context.ExcludedFiles.RemoveRange(excluded);
+        context.PostFiles.Remove(postFile);
+        await context.SaveChangesAsync(CancellationToken.None);
 
-        var hasRemainingFiles = await _context.PostFiles.AnyAsync(pf => pf.PostId == affectedPostId, CancellationToken.None);
+        var hasRemainingFiles = await context.PostFiles.AnyAsync(pf => pf.PostId == affectedPostId, CancellationToken.None);
         if (!hasRemainingFiles)
         {
-            var post = await _context.Posts.FindAsync([affectedPostId], CancellationToken.None);
+            var post = await context.Posts.FindAsync([affectedPostId], CancellationToken.None);
             if (post != null)
             {
-                _context.Posts.Remove(post);
-                await _context.SaveChangesAsync(CancellationToken.None);
+                context.Posts.Remove(post);
+                await context.SaveChangesAsync(CancellationToken.None);
+                await postRelationService.DeleteLeftoverVariantGroupsAsync(CancellationToken.None);
             }
         }
         else
         {
-            await _folderTaggingService.SyncPostFolderTagsAsync(_context, [affectedPostId], CancellationToken.None);
-            await _context.SaveChangesAsync(CancellationToken.None);
+            await folderTaggingService.SyncPostFolderTagsAsync(context, [affectedPostId], CancellationToken.None);
+            await context.SaveChangesAsync(CancellationToken.None);
         }
-
-        await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
 
         await transaction.CommitAsync(CancellationToken.None);
         return new Ok();
     }
 
-    public async Task<Result> ExcludeDuplicatePostAsync(int groupId, int postId, CancellationToken cancellationToken = default)
+    public async Task<Result> UnexcludeFileAsync(int excludedFileId)
     {
-        var group = await _context.DuplicateGroups
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostFiles)
-                        .ThenInclude(pf => pf.Library)
-            .FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
-
-        if (group == null)
+        var entry = await context.ExcludedFiles.FindAsync(new object[] { excludedFileId });
+        if (entry == null)
         {
-            return Error.NotFound("Duplicate group not found.");
+            return Error.NotFound("Excluded file not found.");
         }
 
-        var entryToExclude = group.Entries.FirstOrDefault(e => e.PostId == postId);
-        if (entryToExclude == null)
-        {
-            return Error.NotFound("Post is not in this duplicate group.");
-        }
-
-        if (group.Entries.Count < 2)
-        {
-            return Error.InvalidInput("Cannot exclude the last remaining post in a duplicate group.");
-        }
-
-        var postToExclude = entryToExclude.Post;
-        if (postToExclude.PostFiles.Count == 0)
-        {
-            return Error.InvalidInput("Post has no files.");
-        }
-
-        var affectedGroupIds = await CollectAffectedGroupIdsAsync([postId], cancellationToken);
-
-        await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
-
-        await AddExclusionsForPostAsync(postToExclude, cancellationToken);
-        _context.Posts.Remove(postToExclude);
-        await _context.SaveChangesAsync(CancellationToken.None);
-
-        await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
-        await transaction.CommitAsync(CancellationToken.None);
-
+        context.ExcludedFiles.Remove(entry);
+        await context.SaveChangesAsync();
         return new Ok();
     }
 
-    public async Task<Result> DeleteDuplicatePostAsync(int groupId, int postId, CancellationToken cancellationToken = default)
+    public async Task<int> UnexcludeAllFilesAsync(CancellationToken cancellationToken = default)
     {
-        var group = await _context.DuplicateGroups
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostFiles)
-                        .ThenInclude(pf => pf.Library)
-            .FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        return await context.ExcludedFiles.ExecuteDeleteAsync(cancellationToken);
+    }
 
-        if (group == null)
+    private void MergeMetadata(Post keptPost, IReadOnlyCollection<Post> removedPosts)
+    {
+        var tagAssignments = keptPost.PostTags.Select(pt => (pt.TagId, pt.Source)).ToHashSet();
+        var sourceUrls = keptPost.Sources.Select(s => s.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextSourceOrder = keptPost.Sources.Count > 0 ? keptPost.Sources.Max(s => s.Order) + 1 : 0;
+
+        foreach (var post in removedPosts)
         {
-            return Error.NotFound("Duplicate group not found.");
+            keptPost.IsFavorite |= post.IsFavorite;
+
+            if (post.RatingSource is { } ratingSource && (keptPost.RatingSource == null || ratingSource > keptPost.RatingSource))
+            {
+                PostRatings.Apply(keptPost, post.Rating, ratingSource);
+            }
+
+            // Folder tags come from the kept post's own paths, implied tags from its other tags.
+            foreach (var pt in post.PostTags.Where(pt => pt.Source is not (PostTagSource.Folder or PostTagSource.Implication)))
+            {
+                if (tagAssignments.Add((pt.TagId, pt.Source)))
+                {
+                    context.PostTags.Add(new PostTag { PostId = keptPost.Id, TagId = pt.TagId, Source = pt.Source });
+                }
+            }
+
+            foreach (var source in post.Sources.OrderBy(s => s.Order))
+            {
+                if (sourceUrls.Add(source.Url))
+                {
+                    context.PostSources.Add(new PostSource { PostId = keptPost.Id, Url = source.Url, Order = nextSourceOrder++ });
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Removes the posts, either deleting their files or leaving them on disk as excluded.
+    /// The variants of the removed posts become variants of <paramref name="replacementPostId"/>.
+    /// </summary>
+    private async Task<Result> RemovePostsAsync(IReadOnlyCollection<Post> posts, bool deleteFiles, int? replacementPostId = null)
+    {
+        if (deleteFiles && DeleteFilesFromDisk(posts) is Error error)
+        {
+            return error;
         }
 
-        var entryToDelete = group.Entries.FirstOrDefault(e => e.PostId == postId);
-        if (entryToDelete == null)
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
+
+        if (replacementPostId is { } postId && posts.Any(p => p.VariantGroupId != null))
         {
-            return Error.NotFound("Post is not in this duplicate group.");
+            await postRelationService.JoinVariantGroupsAsync([postId, .. posts.Select(p => p.Id)], CancellationToken.None);
         }
 
-        if (group.Entries.Count < 2)
+        foreach (var post in posts)
         {
-            return Error.InvalidInput("Cannot delete the last remaining post in a duplicate group.");
+            if (deleteFiles)
+            {
+                foreach (var file in post.PostFiles)
+                {
+                    context.ExcludedFiles.RemoveRange(context.ExcludedFiles
+                        .Where(e => e.LibraryId == file.LibraryId && e.RelativePath == file.RelativePath));
+                }
+            }
+            else
+            {
+                await AddExclusionsForPostAsync(post, CancellationToken.None);
+            }
         }
 
-        var postToDelete = entryToDelete.Post;
-        var filesToDelete = postToDelete.PostFiles.ToList();
-        if (filesToDelete.Count == 0)
-        {
-            return Error.InvalidInput("Post has no files.");
-        }
+        context.Posts.RemoveRange(posts);
+        await context.SaveChangesAsync(CancellationToken.None);
+        await postRelationService.DeleteLeftoverVariantGroupsAsync(CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+        return new Ok();
+    }
 
-        var resolvedFiles = new List<(PostFile File, string FullPath)>();
-        foreach (var file in filesToDelete)
+    private static Result DeleteFilesFromDisk(IReadOnlyCollection<Post> posts)
+    {
+        var fullPaths = new List<string>();
+        foreach (var file in posts.SelectMany(p => p.PostFiles))
         {
             if (!SafeSubpathResolver.TryResolve(file.Library.Path, file.RelativePath, out var fullPath))
             {
                 return Error.InvalidInput("Invalid file path.");
             }
 
-            resolvedFiles.Add((file, fullPath));
+            fullPaths.Add(fullPath);
         }
 
         try
         {
-            foreach (var (_, fullPath) in resolvedFiles)
+            foreach (var fullPath in fullPaths.Where(File.Exists))
             {
-                if (File.Exists(fullPath))
-                {
-                    File.Delete(fullPath);
-                }
+                File.Delete(fullPath);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -328,124 +291,14 @@ public class DuplicateWriteService
             return Error.Conflict($"Failed to delete file from disk: {ex.Message}");
         }
 
-        var affectedGroupIds = await CollectAffectedGroupIdsAsync([postId], cancellationToken);
-
-        await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
-
-        foreach (var file in filesToDelete)
-        {
-            var excluded = _context.ExcludedFiles
-                .Where(e => e.LibraryId == file.LibraryId && e.RelativePath == file.RelativePath);
-            _context.ExcludedFiles.RemoveRange(excluded);
-        }
-
-        _context.Posts.Remove(postToDelete);
-        await _context.SaveChangesAsync(CancellationToken.None);
-
-        await ReconcileDuplicateGroupsAsync(affectedGroupIds, CancellationToken.None);
-        await transaction.CommitAsync(CancellationToken.None);
-
         return new Ok();
-    }
-
-    public async Task<Result> UnexcludeFileAsync(int excludedFileId)
-    {
-        var entry = await _context.ExcludedFiles.FindAsync(new object[] { excludedFileId });
-        if (entry == null)
-        {
-            return Error.NotFound("Excluded file not found.");
-        }
-
-        _context.ExcludedFiles.Remove(entry);
-        await _context.SaveChangesAsync();
-        return new Ok();
-    }
-
-    public async Task<int> UnexcludeAllFilesAsync(CancellationToken cancellationToken = default)
-    {
-        return await _context.ExcludedFiles.ExecuteDeleteAsync(cancellationToken);
-    }
-
-    private async Task ResolveGroupKeepingPostAsync(DuplicateGroup group, int keepPostId)
-    {
-        await using var transaction = await _context.Database.BeginTransactionAsync(CancellationToken.None);
-
-        var keptEntry = group.Entries.First(e => e.PostId == keepPostId);
-        var keptPost = keptEntry.Post;
-        var removedEntries = group.Entries.Where(e => e.PostId != keepPostId).ToList();
-
-        var existingTagAssignments = new HashSet<(int TagId, PostTagSource Source)>(
-            keptPost.PostTags.Select(pt => (pt.TagId, pt.Source)));
-        var existingSourceUrls = new HashSet<string>(
-            keptPost.Sources.Select(s => s.Url),
-            StringComparer.OrdinalIgnoreCase);
-        var maxSourceOrder = keptPost.Sources.Count > 0
-            ? keptPost.Sources.Max(s => s.Order)
-            : -1;
-
-        foreach (var entry in removedEntries)
-        {
-            var post = entry.Post;
-            keptPost.IsFavorite |= post.IsFavorite;
-
-            // Folder tags come from the kept post's own paths, implied tags from its other tags.
-            foreach (var pt in post.PostTags.Where(pt => pt.Source is not (PostTagSource.Folder or PostTagSource.Implication)))
-            {
-                if (existingTagAssignments.Add((pt.TagId, pt.Source)))
-                {
-                    _context.PostTags.Add(new PostTag
-                    {
-                        PostId = keepPostId,
-                        TagId = pt.TagId,
-                        Source = pt.Source,
-                    });
-                }
-            }
-
-            foreach (var source in post.Sources)
-            {
-                if (existingSourceUrls.Add(source.Url))
-                {
-                    maxSourceOrder++;
-                    _context.Set<PostSource>().Add(new PostSource
-                    {
-                        PostId = keepPostId,
-                        Url = source.Url,
-                        Order = maxSourceOrder,
-                    });
-                }
-            }
-
-            await AddExclusionsForPostAsync(post);
-        }
-
-        foreach (var entry in removedEntries)
-        {
-            _context.Posts.Remove(entry.Post);
-        }
-
-        _context.DuplicateGroups.Remove(group);
-
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync(CancellationToken.None);
-    }
-
-    private static int SelectBestQualityPostId(IEnumerable<Post> posts)
-    {
-        return posts
-            .OrderByDescending(p => (long)(p.Width ?? 0) * (p.Height ?? 0))
-            .ThenByDescending(p => p.SizeBytes)
-            .ThenByDescending(p => p.FileModifiedDate)
-            .ThenByDescending(p => p.Id)
-            .Select(p => p.Id)
-            .First();
     }
 
     private async Task AddExclusionsForPostAsync(Post post, CancellationToken cancellationToken = default)
     {
         foreach (var file in post.PostFiles)
         {
-            var alreadyExcluded = await _context.ExcludedFiles.AnyAsync(
+            var alreadyExcluded = await context.ExcludedFiles.AnyAsync(
                 e => e.LibraryId == file.LibraryId && e.RelativePath == file.RelativePath,
                 cancellationToken);
 
@@ -454,7 +307,7 @@ public class DuplicateWriteService
                 continue;
             }
 
-            _context.ExcludedFiles.Add(new ExcludedFile
+            context.ExcludedFiles.Add(new ExcludedFile
             {
                 LibraryId = file.LibraryId,
                 RelativePath = file.RelativePath,
@@ -464,38 +317,4 @@ public class DuplicateWriteService
             });
         }
     }
-
-    private async Task<List<int>> CollectAffectedGroupIdsAsync(IReadOnlyCollection<int> postIds, CancellationToken cancellationToken)
-    {
-        if (postIds.Count == 0)
-        {
-            return [];
-        }
-
-        return await _context.DuplicateGroups
-            .Where(g => !g.IsResolved && g.Entries.Any(e => postIds.Contains(e.PostId)))
-            .Select(g => g.Id)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-    }
-
-    private async Task ReconcileDuplicateGroupsAsync(IReadOnlyCollection<int> groupIds, CancellationToken cancellationToken)
-    {
-        if (groupIds.Count == 0)
-        {
-            return;
-        }
-
-        var groupsToRemove = await _context.DuplicateGroups
-            .Where(g => !g.IsResolved && groupIds.Contains(g.Id))
-            .Where(g => g.Entries.Count < 2)
-            .ToListAsync(cancellationToken);
-
-        if (groupsToRemove.Count > 0)
-        {
-            _context.DuplicateGroups.RemoveRange(groupsToRemove);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-    }
-
 }

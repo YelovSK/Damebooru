@@ -93,3 +93,8 @@ export function getMediaType(contentType: string): 'image' | 'animation' | 'vide
 
   return 'image';
 }
+
+/** Error handler for images: shows a "No image" placeholder instead of the broken image. */
+export function showMissingImage(event: Event): void {
+  (event.target as HTMLImageElement).src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%23374151" width="100" height="100"/><text x="50" y="55" text-anchor="middle" fill="%239CA3AF" font-size="12">No image</text></svg>';
+}

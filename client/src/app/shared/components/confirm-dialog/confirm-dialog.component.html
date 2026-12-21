@@ -26,13 +26,17 @@
         />
       </div>
       }
-      <div class="flex gap-3 justify-end mt-2">
+      <div class="flex flex-wrap gap-3 justify-end mt-2">
         <button appButton type="button" variant="secondary" (click)="cancel()">
           {{ options.cancelText || 'Cancel' }}
         </button>
-        <button appButton type="button" [variant]="options.variant || 'danger'" [disabled]="!canConfirm()" (click)="confirm()">
-          {{ options.confirmText || 'Confirm' }}
-        </button>
+        @for (choice of options.choices; track choice.value) {
+          <button appButton type="button" [variant]="choice.variant" (click)="confirmService.resolve(choice.value)">{{ choice.text }}</button>
+        } @empty {
+          <button appButton type="button" [variant]="options.variant || 'danger'" [disabled]="!canConfirm()" (click)="confirm()">
+            {{ options.confirmText || 'Confirm' }}
+          </button>
+        }
       </div>
     </div>
   }

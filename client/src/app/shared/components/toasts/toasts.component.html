@@ -10,7 +10,13 @@
       <div class="grow">
         <div class="text-[0.9rem] font-medium text-fg">
           {{ toast.message }}
-        </div>      </div>
+        </div>
+      </div>
+
+      @if (toast.action; as action) {
+        <button type="button" (click)="toastService.runAction(toast)"
+          class="shrink-0 cursor-pointer text-[0.9rem] font-medium text-accent hover:underline">{{ action.label }}</button>
+      }
 
       <button (click)="toastService.remove(toast.id)" 
         class="shrink-0 text-fg-muted hover:text-fg transition-colors cursor-pointer">

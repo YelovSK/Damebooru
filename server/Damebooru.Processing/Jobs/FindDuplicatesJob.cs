@@ -48,46 +48,46 @@ public class FindDuplicatesJob : IScheduledJob
 
         context.Reporter.Report("Comparing PDQ hashes...");
 
-        var newGroups = BuildPerceptualGroups(
+        var pairs = FindSimilarPairs(
             posts,
             duplicateSettings.PerceptualSimilarityThresholdPercent,
-            DateTime.UtcNow,
             percent => context.Reporter.Report("Comparing PDQ hashes...", percent, 100),
             context.CancellationToken);
 
-        context.Reporter.Report("Saving duplicate groups...");
+        context.Reporter.Report("Saving suggestions...");
 
         await using var transaction = await db.Database.BeginTransactionAsync(context.CancellationToken);
-        await db.DuplicateGroups
-            .Where(g => !g.IsResolved)
+        await db.PostPairs
+            .Where(p => p.Status == PostPairStatus.Suggested)
             .ExecuteDeleteAsync(context.CancellationToken);
 
-        // A group may have been resolved while the hashes were being compared.
-        var resolvedGroups = await db.DuplicateGroups
-            .Where(g => g.IsResolved)
-            .Select(g => g.Entries.Select(e => e.PostId).ToList())
-            .ToListAsync(context.CancellationToken);
-        var resolvedSignatures = resolvedGroups.Select(Signature).ToHashSet();
-        newGroups.RemoveAll(group => resolvedSignatures.Contains(Signature(group.Entries.Select(e => e.PostId))));
+        // Read only now, since posts may have been reviewed or removed while the hashes were being compared.
+        var decidedPairs = (await db.PostPairs
+                .Select(p => new { p.PostAId, p.PostBId })
+                .ToListAsync(context.CancellationToken))
+            .Select(p => (p.PostAId, p.PostBId))
+            .ToHashSet();
+        var variantGroupIds = await db.Posts
+            .Select(p => new { p.Id, p.VariantGroupId })
+            .ToDictionaryAsync(p => p.Id, p => p.VariantGroupId, context.CancellationToken);
+        pairs.RemoveAll(pair => decidedPairs.Contains((pair.PostAId, pair.PostBId))
+            || !variantGroupIds.TryGetValue(pair.PostAId, out var groupA)
+            || !variantGroupIds.TryGetValue(pair.PostBId, out var groupB)
+            || (groupA != null && groupA == groupB));
 
-        if (newGroups.Count > 0)
-        {
-            db.DuplicateGroups.AddRange(newGroups);
-            await db.SaveChangesAsync(context.CancellationToken);
-        }
+        db.PostPairs.AddRange(pairs);
+        await db.SaveChangesAsync(context.CancellationToken);
         await transaction.CommitAsync(context.CancellationToken);
 
-        var totalEntries = newGroups.Sum(g => g.Entries.Count);
-        _logger.LogInformation("Duplicate scan complete: {Groups} groups, {Entries} total posts", newGroups.Count, totalEntries);
-        return $"Found {newGroups.Count} duplicate groups ({totalEntries} posts).";
+        var groups = SuggestedPairGroups.Build(pairs);
+        var postCount = groups.Sum(g => g.PostIds.Count);
+        _logger.LogInformation("Duplicate scan complete: {Groups} groups, {Posts} total posts", groups.Count, postCount);
+        return $"Found {groups.Count} groups of similar posts ({postCount} posts).";
     }
 
-    private static string Signature(IEnumerable<int> postIds) => string.Join(",", postIds.Order());
-
-    internal static List<DuplicateGroup> BuildPerceptualGroups(
+    internal static List<PostPair> FindSimilarPairs(
         IReadOnlyCollection<DuplicatePostCandidate> posts,
-        int combinedSimilarityThresholdPercent,
-        DateTime detectedAtUtc,
+        int similarityThresholdPercent,
         Action<int> reportPercent,
         CancellationToken cancellationToken)
     {
@@ -105,25 +105,31 @@ public class FindDuplicatesJob : IScheduledJob
         }
 
         var hashes = hashList.ToArray();
-        var maxDistance = PdqHashMatchHelper.MaxDistance(combinedSimilarityThresholdPercent);
+        var maxDistance = PdqHashMatchHelper.MaxDistance(similarityThresholdPercent);
         long totalComparisons = (long)hashes.Length * (hashes.Length - 1) / 2;
         long comparedSoFar = 0;
         var lastReportedPercent = -1;
         var progressLock = new object();
 
-        var pairs = ParallelEnumerable.Range(0, hashes.Length)
+        return ParallelEnumerable.Range(0, hashes.Length)
             // Leaves a core for the web app and other jobs.
             .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount - 1))
             .WithCancellation(cancellationToken)
             .SelectMany(i =>
             {
-                var matches = new List<(int A, int B, int Similarity)>();
+                var matches = new List<PostPair>();
                 for (int j = i + 1; j < hashes.Length; j++)
                 {
                     var distance = PdqHashMatchHelper.Distance(hashes[i], hashes[j]);
                     if (distance <= maxDistance)
                     {
-                        matches.Add((i, j, PdqHashMatchHelper.ToSimilarityPercent(distance)));
+                        matches.Add(new PostPair
+                        {
+                            PostAId = Math.Min(postIds[i], postIds[j]),
+                            PostBId = Math.Max(postIds[i], postIds[j]),
+                            Status = PostPairStatus.Suggested,
+                            SimilarityPercent = PdqHashMatchHelper.ToSimilarityPercent(distance),
+                        });
                     }
                 }
 
@@ -141,49 +147,5 @@ public class FindDuplicatesJob : IScheduledJob
                 return matches;
             })
             .ToList();
-
-        var parent = Enumerable.Range(0, hashes.Length).ToArray();
-        foreach (var (a, b, _) in pairs)
-        {
-            parent[FindRoot(parent, a)] = FindRoot(parent, b);
-        }
-
-        // A group spans whole chains of similar pairs, so it is only as similar as its weakest pair.
-        var weakestSimilarityByRoot = new Dictionary<int, int>();
-        foreach (var (index, _, similarity) in pairs)
-        {
-            var root = FindRoot(parent, index);
-            weakestSimilarityByRoot[root] = Math.Min(similarity, weakestSimilarityByRoot.GetValueOrDefault(root, similarity));
-        }
-
-        var groups = new List<DuplicateGroup>();
-        foreach (var component in Enumerable.Range(0, hashes.Length).GroupBy(index => FindRoot(parent, index)))
-        {
-            if (!weakestSimilarityByRoot.TryGetValue(component.Key, out var groupSimilarity))
-            {
-                continue;
-            }
-
-            groups.Add(new DuplicateGroup
-            {
-                SimilarityPercent = groupSimilarity,
-                DetectedDate = detectedAtUtc,
-                Entries = component.Select(index => postIds[index]).Order()
-                    .Select(id => new DuplicateGroupEntry { PostId = id }).ToList()
-            });
-        }
-
-        return groups;
-    }
-
-    private static int FindRoot(int[] parent, int index)
-    {
-        while (parent[index] != index)
-        {
-            parent[index] = parent[parent[index]];
-            index = parent[index];
-        }
-
-        return index;
     }
 }

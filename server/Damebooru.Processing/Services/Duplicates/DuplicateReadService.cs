@@ -4,6 +4,7 @@ using Damebooru.Core.Paths;
 using Damebooru.Core.Results;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace Damebooru.Processing.Services.Duplicates;
 
@@ -16,65 +17,97 @@ public class DuplicateReadService
         _context = context;
     }
 
-    public Task<List<DuplicateGroupDto>> GetDuplicateGroupsAsync(CancellationToken cancellationToken = default)
+    /// <summary>Posts the scan thinks look alike and the user hasn't decided on yet.</summary>
+    public async Task<List<DuplicateGroupDto>> GetSuggestedGroupsAsync(CancellationToken cancellationToken = default)
     {
-        return GetDuplicateGroupsCoreAsync(resolved: false, cancellationToken);
-    }
-
-    public Task<List<DuplicateGroupDto>> GetResolvedDuplicateGroupsAsync(CancellationToken cancellationToken = default)
-    {
-        return GetDuplicateGroupsCoreAsync(resolved: true, cancellationToken);
-    }
-
-    private async Task<List<DuplicateGroupDto>> GetDuplicateGroupsCoreAsync(bool resolved, CancellationToken cancellationToken)
-    {
-        var groups = await _context.DuplicateGroups
+        var pairs = await _context.PostPairs
             .AsNoTracking()
-            .Where(g => g.IsResolved == resolved)
-            .Include(g => g.Entries)
-                .ThenInclude(e => e.Post)
-                    .ThenInclude(p => p.PostFiles)
-                        .ThenInclude(pf => pf.Library)
-            .OrderByDescending(g => g.DetectedDate)
+            .Where(p => p.Status == PostPairStatus.Suggested)
             .ToListAsync(cancellationToken);
+        var groups = SuggestedPairGroups.Build(pairs);
+
+        var postIds = groups.SelectMany(g => g.PostIds).ToList();
+        var posts = await LoadPostsAsync(p => postIds.Contains(p.Id), cancellationToken);
+        var postsById = posts.ToDictionary(p => p.Id);
 
         return groups
-            .Where(g => g.Entries.Count >= 2)
-            .Select(g =>
-            {
-                var posts = PdqHashMatchHelper.OrderBySimilarity(
-                    g.Entries.Select(e => e.Post).OrderBy(p => p.Id).ToList(),
-                    p => p.PdqHash256);
-                return new DuplicateGroupDto
-                {
-                    Id = g.Id,
-                    SimilarityPercent = g.SimilarityPercent,
-                    DetectedDate = g.DetectedDate,
-                    Posts = posts.Select(p =>
-                    {
-                        var file = PostDto.GetDisplayFile(p);
-                        return new DuplicatePostDto
-                        {
-                            Id = p.Id,
-                            LibraryId = file?.LibraryId ?? 0,
-                            LibraryName = file?.Library?.Name ?? string.Empty,
-                            RelativePath = file?.RelativePath ?? string.Empty,
-                            ContentHash = p.ContentHash,
-                            Width = p.Width,
-                            Height = p.Height,
-                            ContentType = p.ContentType,
-                            SizeBytes = p.SizeBytes,
-                            ImportDate = p.ImportDate,
-                            FileModifiedDate = p.FileModifiedDate,
-                            Files = GetPostFileDtos(p),
-                        };
-                    }).ToList()
-                };
-            })
-            .OrderByDescending(g => g.SimilarityPercent ?? 100)
-            .ThenByDescending(g => g.DetectedDate)
+            .Select(g => ToGroupDto(g.PostIds.Where(postsById.ContainsKey).Select(id => postsById[id]), g.Pairs, g.SimilarityPercent))
+            .Where(g => g.Posts.Count >= 2)
+            .OrderByDescending(g => g.SimilarityPercent)
             .ToList();
     }
+
+    /// <summary>Any two posts as a group to compare, whether or not the scan suggested them.</summary>
+    public async Task<Result<DuplicateGroupDto>> GetComparisonAsync(int postAId, int postBId, CancellationToken cancellationToken = default)
+    {
+        var posts = await LoadPostsAsync(p => p.Id == postAId || p.Id == postBId, cancellationToken);
+        if (posts.Count != 2)
+        {
+            return Error.NotFound("Post not found.");
+        }
+
+        var pair = new PostPair
+        {
+            PostAId = Math.Min(postAId, postBId),
+            PostBId = Math.Max(postAId, postBId),
+            SimilarityPercent = PdqHashMatchHelper.GetSimilarityPercent(posts[0].PdqHash256, posts[1].PdqHash256),
+        };
+        return ToGroupDto(posts, [pair], pair.SimilarityPercent);
+    }
+
+    public async Task<List<DuplicateGroupDto>> GetVariantGroupsAsync(CancellationToken cancellationToken = default)
+    {
+        var posts = await LoadPostsAsync(p => p.VariantGroupId != null, cancellationToken);
+
+        return posts
+            .GroupBy(p => p.VariantGroupId)
+            .Where(g => g.Count() >= 2)
+            .OrderByDescending(g => g.Key)
+            .Select(g => ToGroupDto(g, pairs: [], similarityPercent: null))
+            .ToList();
+    }
+
+    private Task<List<Post>> LoadPostsAsync(Expression<Func<Post, bool>> filter, CancellationToken cancellationToken)
+        => _context.Posts
+            .AsNoTracking()
+            .Where(filter)
+            .Include(p => p.PostFiles)
+                .ThenInclude(pf => pf.Library)
+            .ToListAsync(cancellationToken);
+
+    private static DuplicateGroupDto ToGroupDto(IEnumerable<Post> posts, IEnumerable<PostPair> pairs, int? similarityPercent)
+        => new()
+        {
+            SimilarityPercent = similarityPercent,
+            SuggestedPairs = pairs
+                .OrderByDescending(p => p.SimilarityPercent)
+                .ThenBy(p => p.PostAId)
+                .ThenBy(p => p.PostBId)
+                .Select(p => new SuggestedPairDto { PostAId = p.PostAId, PostBId = p.PostBId, SimilarityPercent = p.SimilarityPercent })
+                .ToList(),
+            Posts = PdqHashMatchHelper.OrderBySimilarity(posts.OrderBy(p => p.Id).ToList(), p => p.PdqHash256)
+                .Select(p =>
+                {
+                    var file = PostDto.GetDisplayFile(p);
+                    return new DuplicatePostDto
+                    {
+                        Id = p.Id,
+                        LibraryId = file?.LibraryId ?? 0,
+                        LibraryName = file?.Library?.Name ?? string.Empty,
+                        RelativePath = file?.RelativePath ?? string.Empty,
+                        ContentHash = p.ContentHash,
+                        Width = p.Width,
+                        Height = p.Height,
+                        ContentType = p.ContentType,
+                        SizeBytes = p.SizeBytes,
+                        ImportDate = p.ImportDate,
+                        FileModifiedDate = p.FileModifiedDate,
+                        VariantGroupId = p.VariantGroupId,
+                        Files = GetPostFileDtos(p),
+                    };
+                })
+                .ToList()
+        };
 
     public async Task<List<ExactDuplicateClusterDto>> GetExactDuplicateClustersAsync(CancellationToken cancellationToken = default)
     {

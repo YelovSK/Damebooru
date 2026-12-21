@@ -337,35 +337,56 @@
                     }
                 </app-tab>
 
-                <!-- Similar Tab -->
-                <app-tab id="similar" label="Similar" (open)="onSimilarTabOpen()">
-                    @if (isSimilarPostsLoading()) {
+                <!-- Related Tab -->
+                <app-tab id="related" [label]="relatedTabLabel()" (open)="onRelatedTabOpen()">
+                    @if (isRelatedPostsLoading()) {
                     <span class="text-fg-muted text-[0.85rem]">Loading...</span>
-                    } @else if (similarPosts().length > 0) {
+                    } @else if (relatedPosts(); as related) {
                     <div class="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
-                        @for (similar of similarPosts(); track similar.id) {
-                        <a class="flex items-center gap-2 rounded-sm border border-line bg-surface p-2 no-underline transition-colors hover:bg-raised"
-                            [routerLink]="appLinks.post(similar.id)" [queryParams]="detailQueryParams()">
-                            <img [src]="getSimilarPostThumbnailUrl(similar)" [alt]="similar.relativePath"
-                                class="h-14 w-14 shrink-0 rounded object-cover border border-line" />
+                        @if (related.variants.length > 0) {
+                        <h3 class="text-[0.85rem] font-semibold text-fg">Variants</h3>
+                        @for (variant of related.variants; track variant.id) {
+                        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: variant, isVariant: true }" />
+                        }
+                        }
+                        @if (related.similar.length > 0) {
+                        <h3 class="text-[0.85rem] font-semibold text-fg" [class.mt-3]="related.variants.length > 0">Similar</h3>
+                        @for (similar of related.similar; track similar.id) {
+                        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: similar, isVariant: false }" />
+                        }
+                        }
+                        @if (related.variants.length === 0 && related.similar.length === 0) {
+                        <span class="text-fg-muted text-[0.85rem]">No related posts found.</span>
+                        }
+                    </div>
+                    }
+
+                    <ng-template #relatedPost let-item let-isVariant="isVariant">
+                        <div class="flex items-center gap-2 rounded-sm border border-line bg-surface p-2">
+                            <a class="shrink-0" [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">
+                                <img [src]="getRelatedPostThumbnailUrl(item)" [alt]="item.relativePath"
+                                    class="h-16 w-16 rounded object-cover border border-line" />
+                            </a>
                             <div class="min-w-0 flex-1">
-                                <div class="truncate text-[0.82rem] text-fg">{{ similar.relativePath | fileName }}</div>
-                                <div class="mt-0.5 text-[0.72rem] text-fg-muted">
-                                    {{ similar.libraryName }} · {{ similar | dimensions }} · {{ similar.sizeBytes | fileSize }}
+                                <a class="block truncate text-[0.82rem] text-fg no-underline hover:underline" [title]="item.relativePath"
+                                    [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">{{ item.relativePath | fileName }}</a>
+                                <div class="mt-0.5 truncate text-[0.72rem] text-fg-muted">
+                                    @if (item.similarityPercent !== null) {
+                                    ~{{ item.similarityPercent }}% ·
+                                    }
+                                    {{ item.libraryName }} · {{ item | dimensions }} · {{ item.sizeBytes | fileSize }}
                                 </div>
-                                <div class="mt-1 flex items-center gap-1.5">
-                                    <span class="text-[0.68rem] text-fg-muted">~{{ similar.similarityPercent }}%</span>
-                                    @if (similar.isInDuplicateGroup) {
-                                    <span class="text-[0.68rem] text-fg-muted">duplicate</span>
+                                <div class="mt-1 flex gap-1">
+                                    @if (isVariant) {
+                                    <button appButton type="button" size="sm" variant="ghost" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
+                                        appTooltip="Take it out of the variants and decide again">Back to review</button>
+                                    } @else {
+                                    <button appButton type="button" size="sm" variant="ghost" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
                                     }
                                 </div>
                             </div>
-                        </a>
-                        }
-                    </div>
-                    } @else {
-                    <span class="text-fg-muted text-[0.85rem]">No similar posts found.</span>
-                    }
+                        </div>
+                    </ng-template>
                 </app-tab>
             </app-tabs>
         </section>
@@ -497,6 +518,15 @@
         class="h-12 w-12 animate-spin rounded-full border-3 border-accent/30 border-t-accent">
     </div>
 </div>
+}
+
+@if (comparison(); as group) {
+<app-duplicate-compare-overlay [group]="group" [busy]="isRelationSaving()" (closed)="comparison.set(null)"
+    (merge)="onMergeCompared($event)"
+    (markVariants)="decide(decisions.markVariants($event))"
+    (markNotRelated)="decide(decisions.markNotRelated($event[0], $event[1]))"
+    (excludePost)="onExcludeCompared($event)"
+    (deletePost)="onDeleteCompared($event)" />
 }
 
 @if (openBetterCopy(); as copy) {

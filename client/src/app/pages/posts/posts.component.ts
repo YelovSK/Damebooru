@@ -14,6 +14,8 @@ import {
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { Router } from "@angular/router";
+import { ImageLookupComponent } from "@shared/components/image-lookup/image-lookup.component";
+import { ModalComponent } from "@shared/components/modal/modal.component";
 import { CdkMenuTrigger } from "@angular/cdk/menu";
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from "@shared/directives";
 import {
@@ -67,6 +69,8 @@ import {
   selector: "app-posts",
   imports: [
     CommonModule,
+    ImageLookupComponent,
+    ModalComponent,
     AutocompleteComponent,
     ScrollingModule,
     PostPreviewOverlayComponent,
@@ -122,6 +126,7 @@ export class PostsComponent implements AfterViewInit {
   readonly hoverPreview = inject(PostHoverPreview);
 
   readonly appLinks = AppLinks;
+  readonly imageLookupOpen = signal(false);
   readonly appPaths = AppPaths;
 
   query = input<string | null>("");
@@ -415,6 +420,11 @@ export class PostsComponent implements AfterViewInit {
       replaceUrl: true,
     });
     this.closeMobileControls();
+  }
+
+  openImageLookup(): void {
+    this.mobileControlsOpen.set(false);
+    this.imageLookupOpen.set(true);
   }
 
   onDensitySelect(nextDensity: GridDensity): void {

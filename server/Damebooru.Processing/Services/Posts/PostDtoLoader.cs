@@ -58,10 +58,16 @@ internal static class PostDtoLoader
                 .ToListAsync(cancellationToken))
             .ToLookup(row => row.PostId, row => row.Copy);
 
+        var variantCounts = await dbContext.Posts
+            .Where(p => idList.Contains(p.Id) && p.VariantGroupId != null)
+            .Select(p => new { p.Id, Count = p.VariantGroup!.Posts.Count - 1 })
+            .ToDictionaryAsync(p => p.Id, p => p.Count, cancellationToken);
+
         return posts.ToDictionary(p => p.Id, p =>
         {
             var dto = PostDto.FromPost(p);
             dto.BetterCopies = betterCopies[p.Id].OrderByDescending(copy => (long)copy.Width * copy.Height).ToList();
+            dto.VariantCount = variantCounts.GetValueOrDefault(p.Id);
             return dto;
         });
     }

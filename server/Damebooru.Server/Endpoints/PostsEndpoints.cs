@@ -36,8 +36,8 @@ public static class PostsEndpoints
         group.MapGet("/{id:int}", (int id, PostReadService readService, CancellationToken ct) =>
             readService.GetPostAsync(id, ct).ToHttpResult());
 
-        group.MapGet("/{id:int}/similar", (int id, SimilarPostsService similarPostsService, CancellationToken ct) =>
-            similarPostsService.GetSimilarPostsAsync(id, ct).ToHttpResult());
+        group.MapGet("/{id:int}/related", (int id, RelatedPostsService relatedPostsService, CancellationToken ct) =>
+            relatedPostsService.GetRelatedPostsAsync(id, ct).ToHttpResult());
 
         group.MapPut("/{id:int}", (int id, UpdatePostMetadataDto dto, PostWriteService writeService) =>
             writeService.UpdateMetadataAsync(id, dto).ToHttpResult());

@@ -1,0 +1,109 @@
+<app-compare-modal
+  [left]="leftItem()"
+  [right]="rightItem()"
+  [nameTemplate]="canChoosePosts() ? postPicker : null"
+  [actionsTemplate]="panelActions"
+  [footerTemplate]="panelFooter"
+  (closed)="closed.emit()">
+  <span compareHeaderInfo class="hidden text-sm text-fg-muted sm:inline">
+    @if (similarityPercent(); as similarity) {
+      <span class="font-medium text-fg">~{{ similarity }}% similar</span>
+    }
+    @if (canChoosePosts()) {
+      · {{ group().posts.length }} posts
+    }
+    @if (progress(); as progress) {
+      · group {{ progress }}
+    }
+  </span>
+
+  <div compareFooter class="flex shrink-0 flex-wrap items-center justify-center gap-2">
+    @if (choosingKeeper()) {
+      <span class="text-sm font-medium text-fg">Which one do you want to keep?</span>
+      <button appButton type="button" variant="ghost" [disabled]="busy()" (click)="choosingKeeper.set(false)">Cancel</button>
+    } @else {
+      <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onSame()"
+        [appTooltip]="alreadyVariants() ? 'These are already variants' : 'Copies of the same image: keep one, merge the metadata and remove the other'">
+        Same <span class="hidden text-xs opacity-60 md:inline">1</span>
+      </button>
+      <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onVariants()"
+        [appTooltip]="alreadyVariants() ? 'These are already variants' : 'Different versions of the same picture: keep both and link them'">
+        Variants <span class="hidden text-xs opacity-60 md:inline">2</span>
+      </button>
+      <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onNotRelated()"
+        [appTooltip]="alreadyVariants() ? 'These are already variants' : 'These have nothing to do with each other'">
+        Not related <span class="hidden text-xs opacity-60 md:inline">3</span>
+      </button>
+      @if (progress() !== null) {
+        <button appButton type="button" variant="ghost" [disabled]="busy()" (click)="skip.emit()">
+          Skip <span class="hidden text-xs opacity-60 md:inline">4</span>
+        </button>
+        <button appButton type="button" variant="ghost" [disabled]="busy() || !canUndo()" (click)="undo.emit()" appTooltip="Take back the last Variants or Not related">
+          Undo <span class="hidden text-xs opacity-60 md:inline">U</span>
+        </button>
+      }
+    }
+  </div>
+</app-compare-modal>
+
+<ng-template #postPicker let-item let-other="other" let-side="side" let-flipping="flipping">
+  @let otherPost = getPost(side === 'left' ? 'right' : 'left');
+  <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
+    [cdkMenuTriggerFor]="postMenu" [title]="item.name">
+    <span class="truncate">{{ item.name }}</span>
+    <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </button>
+  <ng-template #postMenu>
+    <div class="max-h-80 min-w-64 overflow-y-auto" appMenu>
+      @for (option of group().posts; track option.id) {
+        <button class="flex items-center justify-between gap-4"
+          [class.text-accent]="option.id === getPost(side).id"
+          appMenuItem
+          [cdkMenuItemDisabled]="option.id === otherPost.id"
+          (cdkMenuItemTriggered)="selectPost(side, option)">
+          <span class="truncate">{{ option.relativePath | fileName }}</span>
+          <span class="shrink-0 text-xs text-fg-muted">
+            @if (option.id === otherPost.id) {
+              @if (flipping) {
+                shown as {{ other.label }}
+              } @else {
+                shown on the {{ side === 'left' ? 'right' : 'left' }}
+              }
+            } @else {
+              {{ option | dimensions }} · {{ getFormat(option) }}
+            }
+          </span>
+        </button>
+      }
+    </div>
+  </ng-template>
+</ng-template>
+
+<ng-template #panelActions let-side="side">
+  <a appButton variant="ghost" size="icon" [routerLink]="['/post', getPost(side).id]" appTooltip="Open post" aria-label="Open post">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </svg>
+  </a>
+  <button appButton type="button" variant="ghost" size="icon" aria-label="More actions" [disabled]="busy()" [cdkMenuTriggerFor]="removeMenu">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+    </svg>
+  </button>
+  <ng-template #removeMenu>
+    <div class="min-w-44" appMenu>
+      <button appMenuItem (cdkMenuItemTriggered)="excludePost.emit(getPost(side))">Exclude without merging</button>
+      <button appMenuItem class="text-danger" (cdkMenuItemTriggered)="deletePost.emit(getPost(side))">Delete without merging</button>
+    </div>
+  </ng-template>
+</ng-template>
+
+<ng-template #panelFooter let-side="side">
+  @let post = getPost(side);
+  <span class="min-w-0 truncate text-xs/8 text-fg-subtle" [title]="post.relativePath">{{ getFolder(post) }}</span>
+  @if (choosingKeeper()) {
+    <button appButton type="button" variant="primary" size="sm" class="shrink-0" [disabled]="busy()" (click)="keep(side)">
+      Keep this <span class="hidden text-xs opacity-60 md:inline">{{ side === 'left' ? 1 : 2 }}</span>
+    </button>
+  }
+</ng-template>

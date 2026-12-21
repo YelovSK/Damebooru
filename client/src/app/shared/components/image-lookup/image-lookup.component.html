@@ -1,0 +1,97 @@
+<p class="mb-4 text-sm text-fg-muted">
+    Check whether you already have a file. Any file is matched exactly; images are also matched by similarity. You can also paste an image.
+</p>
+
+<app-file-drop-zone (fileSelected)="setFile($event)">
+    @if (selectedFile(); as file) {
+        <div class="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-sunken">
+            @if (previewUrl(); as url) {
+                <img [src]="url" [alt]="file.name" class="h-full w-full object-cover">
+            } @else {
+                <div class="flex h-full items-center justify-center px-2 text-center text-xs text-fg-subtle">No preview</div>
+            }
+        </div>
+        <div class="min-w-0 flex-1">
+            <div class="break-all text-sm font-medium text-fg">{{ file.name }}</div>
+            <div class="mt-0.5 text-xs text-fg-muted">{{ file.type || 'unknown' }} · {{ file.size | fileSize }}</div>
+            <div class="mt-2 text-sm text-accent">Choose a different file</div>
+        </div>
+    } @else {
+        <div class="flex-1 py-4 text-center text-sm">
+            <span class="font-medium text-fg">Drop a file here</span>
+            <span class="text-fg-muted"> or </span>
+            <span class="text-accent">browse</span>
+        </div>
+    }
+</app-file-drop-zone>
+
+<div class="mt-3 flex flex-wrap items-center gap-2">
+    <button appButton type="button" variant="primary" [disabled]="!selectedFile() || loading()" (click)="runLookup()">
+        {{ loading() ? loadingText() : 'Find matches' }}
+    </button>
+    <button appButton type="button" variant="ghost" [disabled]="!selectedFile() && !result()" (click)="setFile(null)">Clear</button>
+</div>
+
+@if (error()) {
+    <div class="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error() }}</div>
+}
+
+@if (result(); as result) {
+    <p class="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
+        <span><span class="font-medium text-fg">{{ exactMatches().length }}</span> exact</span>
+        <span class="text-fg-subtle">·</span>
+        <span><span class="font-medium text-fg">{{ similarMatches().length }}</span> similar</span>
+        <span class="text-fg-subtle">·</span>
+        <span>{{ result.perceptualHashComputed ? 'PDQ hash computed' : 'no PDQ hash' }}</span>
+        <span class="text-fg-subtle">·</span>
+        <span class="truncate font-mono text-xs text-fg-subtle" [title]="result.contentHash">{{ result.contentHash }}</span>
+    </p>
+
+    @if (result.perceptualUnavailableReason) {
+        <div class="mt-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">{{ result.perceptualUnavailableReason }}</div>
+    }
+
+    <h3 class="mb-3 mt-6 font-semibold text-fg">Exact matches</h3>
+    @if (exactMatches().length === 0) {
+        <p class="text-sm text-fg-subtle">None.</p>
+    } @else {
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+            @for (match of exactMatches(); track trackMatch($index, match)) {
+                <ng-container [ngTemplateOutlet]="matchCard" [ngTemplateOutletContext]="{ $implicit: match }" />
+            }
+        </div>
+    }
+
+    <h3 class="mb-3 mt-6 font-semibold text-fg">Similar images</h3>
+    @if (similarMatches().length === 0) {
+        <p class="text-sm text-fg-subtle">None.</p>
+    } @else {
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+            @for (match of similarMatches(); track trackMatch($index, match)) {
+                <ng-container [ngTemplateOutlet]="matchCard" [ngTemplateOutletContext]="{ $implicit: match }" />
+            }
+        </div>
+    }
+}
+
+<ng-template #matchCard let-match>
+    <a [routerLink]="['/post', match.id]"
+        class="block overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong">
+        <div class="relative">
+            <img [src]="getThumbnailUrl(match)" [alt]="match.relativePath" class="aspect-square w-full object-cover" loading="lazy" (error)="onImageError($event)">
+            @if (match.similarityPercent) {
+                <span class="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-xs font-semibold text-white">{{ match.similarityPercent }}%</span>
+            }
+        </div>
+        <div class="space-y-1 p-2.5">
+            <div class="truncate text-xs" [title]="match.libraryName + ' / ' + match.relativePath">
+                <span class="text-fg-subtle">{{ match.libraryName }} /</span>
+                <span class="text-fg"> {{ match.relativePath | displayPath }}</span>
+            </div>
+            <div class="flex justify-between text-xs text-fg-muted">
+                <span>{{ match | dimensions }}</span>
+                <span>{{ match.sizeBytes | fileSize }}</span>
+            </div>
+        </div>
+    </a>
+</ng-template>

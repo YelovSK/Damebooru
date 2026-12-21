@@ -25,6 +25,7 @@ public class PostDto
     public List<PostFileDto> PostFiles { get; set; } = [];
     public List<TagDto> Tags { get; set; } = [];
     public List<BetterCopyDto> BetterCopies { get; set; } = [];
+    public int VariantCount { get; set; }
 
     public static PostDto FromPost(Post post)
     {

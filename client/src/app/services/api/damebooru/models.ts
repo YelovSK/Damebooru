@@ -230,6 +230,8 @@ export interface DamebooruPostDto {
   postFiles: DamebooruPostFileDto[];
   tags: DamebooruTagDto[];
   betterCopies: BetterCopy[];
+  /** Only loaded with single posts, not in lists. */
+  variantCount: number;
 }
 
 /** The same picture on a booru, with more pixels than the post's file. */
@@ -274,8 +276,7 @@ export interface StatsOverviewDto {
   favoritePostCount: number;
   untaggedPostCount: number;
   sourceCount: number;
-  duplicateGroupCount: number;
-  unresolvedDuplicateGroupCount: number;
+  suggestedDuplicateGroupCount: number;
   missingMetadataFileCount: number;
   missingPerceptualHashFileCount: number;
   serverTime: string;
@@ -336,9 +337,9 @@ export interface StatsMaintenanceDto {
 }
 
 export interface StatsDuplicateHealthDto {
-  totalGroups: number;
-  unresolvedGroups: number;
-  unresolvedPostCount: number;
+  suggestedGroups: number;
+  suggestedPostCount: number;
+  variantGroups: number;
 }
 
 export interface StatsRecentFailedJobDto {
@@ -432,7 +433,12 @@ export interface JobHistoryResponse {
   total: number;
 }
 
-export interface SimilarPost {
+export interface RelatedPosts {
+  variants: RelatedPost[];
+  similar: RelatedPost[];
+}
+
+export interface RelatedPost {
   id: number;
   libraryId: number;
   libraryName: string;
@@ -442,8 +448,8 @@ export interface SimilarPost {
   sizeBytes: number;
   contentType: string;
   contentHash: string;
-  similarityPercent: number;
-  isInDuplicateGroup: boolean;
+  /** Set only for similar posts. */
+  similarityPercent: number | null;
 }
 
 export interface DuplicateLookupMatch {
@@ -635,6 +641,7 @@ export interface DuplicatePost {
   sizeBytes: number;
   importDate: string;
   fileModifiedDate: string;
+  variantGroupId: number | null;
   files: DuplicatePostFile[];
 }
 
@@ -646,10 +653,16 @@ export interface DuplicatePostFile {
 }
 
 export interface DuplicateGroup {
-  id: number;
   similarityPercent: number | null;
-  detectedDate: string;
   posts: DuplicatePost[];
+  /** The pairs still waiting for a decision, most similar first. */
+  suggestedPairs: SuggestedPair[];
+}
+
+export interface SuggestedPair {
+  postAId: number;
+  postBId: number;
+  similarityPercent: number | null;
 }
 
 export interface ExactDuplicateFile {

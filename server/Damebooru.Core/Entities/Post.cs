@@ -39,8 +39,10 @@ public class Post
     /// <summary>When the AI tagger last ran on this post, even if it predicted nothing worth keeping.</summary>
     public DateTime? AiPredictionDate { get; set; }
 
+    public int? VariantGroupId { get; set; }
+    public VariantGroup? VariantGroup { get; set; }
+
     public ICollection<PostFile> PostFiles { get; set; } = new List<PostFile>();
     public ICollection<PostTag> PostTags { get; set; } = new List<PostTag>();
     public ICollection<PostSource> Sources { get; set; } = new List<PostSource>();
-    public ICollection<DuplicateGroupEntry> DuplicateGroupEntries { get; set; } = new List<DuplicateGroupEntry>();
 }

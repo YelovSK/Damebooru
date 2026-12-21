@@ -4,6 +4,7 @@ using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
 using Damebooru.Data;
 using Damebooru.Processing.Extensions;
+using Damebooru.Processing.Services.Duplicates;
 using Microsoft.EntityFrameworkCore;
 
 namespace Damebooru.Processing.Services;
@@ -29,10 +30,7 @@ public class StatsReadService
         var favoritePostCount = await sortedPosts.CountAsync(p => p.IsFavorite, cancellationToken);
         var untaggedPostCount = await sortedPosts.CountAsync(p => !p.PostTags.Any(), cancellationToken);
         var sourceCount = await _dbContext.PostSources.AsNoTracking().CountAsync(cancellationToken);
-        var duplicateGroupCount = await _dbContext.DuplicateGroups.AsNoTracking().CountAsync(cancellationToken);
-        var unresolvedDuplicateGroupCount = await _dbContext.DuplicateGroups
-            .AsNoTracking()
-            .CountAsync(g => !g.IsResolved, cancellationToken);
+        var suggestedDuplicateGroups = await GetSuggestedDuplicateGroupsAsync(cancellationToken);
         var missingMetadataFileCount = await _dbContext.Posts
             .AsNoTracking()
             .CountAsync(p => p.Width == null, cancellationToken);
@@ -50,8 +48,7 @@ public class StatsReadService
             FavoritePostCount = favoritePostCount,
             UntaggedPostCount = untaggedPostCount,
             SourceCount = sourceCount,
-            DuplicateGroupCount = duplicateGroupCount,
-            UnresolvedDuplicateGroupCount = unresolvedDuplicateGroupCount,
+            SuggestedDuplicateGroupCount = suggestedDuplicateGroups.Count,
             MissingMetadataFileCount = missingMetadataFileCount,
             MissingPerceptualHashFileCount = missingPerceptualHashFileCount,
             ServerTime = DateTime.UtcNow
@@ -248,22 +245,21 @@ public class StatsReadService
 
     private async Task<StatsDuplicateHealthDto> GetDuplicateHealthAsync(CancellationToken cancellationToken)
     {
-        var totalGroups = await _dbContext.DuplicateGroups.CountAsync(cancellationToken);
-        var unresolvedGroups = await _dbContext.DuplicateGroups.CountAsync(group => !group.IsResolved, cancellationToken);
-        var unresolvedPostCount = await _dbContext.DuplicateGroupEntries
-            .AsNoTracking()
-            .Where(entry => !entry.DuplicateGroup.IsResolved)
-            .Select(entry => entry.PostId)
-            .Distinct()
-            .CountAsync(cancellationToken);
+        var suggestedGroups = await GetSuggestedDuplicateGroupsAsync(cancellationToken);
 
         return new StatsDuplicateHealthDto
         {
-            TotalGroups = totalGroups,
-            UnresolvedGroups = unresolvedGroups,
-            UnresolvedPostCount = unresolvedPostCount
+            SuggestedGroups = suggestedGroups.Count,
+            SuggestedPostCount = suggestedGroups.Sum(g => g.PostIds.Count),
+            VariantGroups = await _dbContext.VariantGroups.CountAsync(g => g.Posts.Count >= 2, cancellationToken)
         };
     }
+
+    private async Task<List<SuggestedPairGroup>> GetSuggestedDuplicateGroupsAsync(CancellationToken cancellationToken)
+        => SuggestedPairGroups.Build(await _dbContext.PostPairs
+            .AsNoTracking()
+            .Where(p => p.Status == PostPairStatus.Suggested)
+            .ToListAsync(cancellationToken));
 
     private async Task<List<MonthlyTotals>> GetMonthlyTotalsAsync(StatsGrowthDateKind dateKind, CancellationToken cancellationToken)
     {

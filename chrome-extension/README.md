@@ -1,6 +1,6 @@
 # Damebooru Lookup
 
-Adds "Look up in Damebooru" to the right-click menu of images. The image is downloaded by the extension (with the page's cookies and Referer, so hotlink-protected hosts work), then handed to `/duplicates/lookup` in a new tab.
+Adds "Look up in Damebooru" to the right-click menu of images. The image is downloaded by the extension (with the page's cookies and Referer, so hotlink-protected hosts work), then handed to `/lookup` in a new tab.
 
 ## Install
 

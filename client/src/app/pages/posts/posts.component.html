@@ -166,16 +166,35 @@
     </app-mobile-bottom-sheet>
 </section>
 
+@if (imageLookupOpen()) {
+<app-modal [open]="true" title="Search by image" sizeClass="w-[calc(100vw-1.5rem)] max-w-5xl" (closed)="imageLookupOpen.set(false)">
+    <div class="max-h-[75dvh] overflow-y-auto">
+        @defer (on immediate) {
+        <app-image-lookup />
+        }
+    </div>
+</app-modal>
+}
+
 <ng-template #searchBox>
-    <app-autocomplete class="min-w-0 flex-1" [value]="currentSearchValue()" [suggestions]="searchSuggestions()" [multi]="true" [debounce]="0" [suggestAfterSelection]="true"
-        [focusShortcut]="{ modifier: null, key: '/' }" placeholder="Search posts..."
-        (queryChange)="onQueryChange($event)" (selection)="onSelection($event)"
-        (searchTrigger)="onSearch($event)" (valueChange)="currentSearchValue.set($event)">
-        <ng-template let-suggestion>
-            <ng-container [ngTemplateOutlet]="searchSuggestionTemplate"
-                [ngTemplateOutletContext]="{ $implicit: suggestion }" />
-        </ng-template>
-    </app-autocomplete>
+    <div class="flex min-w-0 flex-1 items-center gap-2">
+        <app-autocomplete class="min-w-0 flex-1" [value]="currentSearchValue()" [suggestions]="searchSuggestions()" [multi]="true" [debounce]="0" [suggestAfterSelection]="true"
+            [focusShortcut]="{ modifier: null, key: '/' }" placeholder="Search posts..."
+            (queryChange)="onQueryChange($event)" (selection)="onSelection($event)"
+            (searchTrigger)="onSearch($event)" (valueChange)="currentSearchValue.set($event)">
+            <ng-template let-suggestion>
+                <ng-container [ngTemplateOutlet]="searchSuggestionTemplate"
+                    [ngTemplateOutletContext]="{ $implicit: suggestion }" />
+            </ng-template>
+        </app-autocomplete>
+        <button appButton type="button" variant="ghost" size="icon" class="!h-10 !w-10 shrink-0" (click)="openImageLookup()"
+            appTooltip="Search by image" aria-label="Search by image">
+            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" /><path d="m3 16 5-5 4 4" /><circle cx="15" cy="8" r="1.5" />
+                <circle cx="17" cy="17" r="3" /><path d="m22 22-2.8-2.8" />
+            </svg>
+        </button>
+    </div>
 </ng-template>
 
 <ng-template #searchSuggestionTemplate let-suggestion>

@@ -29,6 +29,12 @@ internal static class PdqHashMatchHelper
         return true;
     }
 
+    /// <summary>Null if either post has no hash, like a video.</summary>
+    internal static int? GetSimilarityPercent(string? left, string? right)
+        => left != null && right != null && TryParseHex256(left, out var leftWords) && TryParseHex256(right, out var rightWords)
+            ? ToSimilarityPercent(Distance(leftWords, rightWords))
+            : null;
+
     internal static bool TryComputeSimilarity(
         PdqHashWords left,
         PdqHashWords right,

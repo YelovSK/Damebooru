@@ -1,4 +1,5 @@
 using Damebooru.Core.Entities;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.Duplicates;
@@ -10,7 +11,7 @@ namespace Damebooru.Tests;
 public class DuplicateWriteServiceTests
 {
     [Fact]
-    public async Task DeleteDuplicatePostAsync_DeletesPostAndItsFile()
+    public async Task RemoveDuplicateAsync_DeleteFiles_DeletesPostAndItsFile()
     {
         var libraryPath = Path.Combine(Path.GetTempPath(), $"damebooru-duplicate-delete-{Guid.NewGuid():N}");
         Directory.CreateDirectory(libraryPath);
@@ -33,20 +34,10 @@ public class DuplicateWriteServiceTests
             db.Posts.AddRange(deletePost, keepPost);
             await db.SaveChangesAsync();
 
-            var group = new DuplicateGroup
-            {
-                Entries =
-                [
-                    new DuplicateGroupEntry { PostId = deletePost.Id },
-                    new DuplicateGroupEntry { PostId = keepPost.Id },
-                ],
-            };
-            db.DuplicateGroups.Add(group);
-            await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
-            var service = new DuplicateWriteService(db, new FolderTaggingService());
-            ResultAssert.Success(await service.DeleteDuplicatePostAsync(group.Id, deletePost.Id));
+            var service = CreateService(db);
+            ResultAssert.Success(await service.RemoveDuplicateAsync(deletePost.Id, deleteFiles: true));
 
             Assert.False(File.Exists(deletePath));
             Assert.True(File.Exists(keepPath));
@@ -85,7 +76,7 @@ public class DuplicateWriteServiceTests
             var postFileId = post.PostFiles.Single().Id;
             db.ChangeTracker.Clear();
 
-            var service = new DuplicateWriteService(db, new FolderTaggingService());
+            var service = CreateService(db);
             ResultAssert.Success(await service.DeleteExactDuplicateFileAsync(postFileId));
 
             Assert.False(File.Exists(deletePath));
@@ -102,7 +93,7 @@ public class DuplicateWriteServiceTests
     }
 
     [Fact]
-    public async Task KeepOneAsync_MergesFavoriteAndNonFolderTagsIntoKeptPost()
+    public async Task MergeDuplicatesAsync_MergesMetadataIntoKeptPost()
     {
         await using var db = await CreateContextAsync();
 
@@ -115,7 +106,17 @@ public class DuplicateWriteServiceTests
 
         var keepPost = CreatePost(library.Id, "keep.png", "hash-a", DateTime.UtcNow);
         var removePost = CreatePost(library.Id, "other_folder/remove.png", "hash-b", DateTime.UtcNow);
+        keepPost.Rating = PostRating.General;
+        keepPost.RatingSource = PostRatingSource.Ai;
+        keepPost.Sources = [new PostSource { Url = "https://a.example", Order = 0 }];
         removePost.IsFavorite = true;
+        removePost.Rating = PostRating.Explicit;
+        removePost.RatingSource = PostRatingSource.Danbooru;
+        removePost.Sources =
+        [
+            new PostSource { Url = "https://a.example", Order = 0 },
+            new PostSource { Url = "https://b.example", Order = 1 },
+        ];
         removePost.PostTags =
         [
             new PostTag { TagId = manualTag.Id, Source = PostTagSource.Manual },
@@ -124,25 +125,62 @@ public class DuplicateWriteServiceTests
         db.Posts.AddRange(keepPost, removePost);
         await db.SaveChangesAsync();
 
-        var group = new DuplicateGroup
-        {
-            Entries =
-            [
-                new DuplicateGroupEntry { PostId = keepPost.Id },
-                new DuplicateGroupEntry { PostId = removePost.Id },
-            ],
-        };
-        db.DuplicateGroups.Add(group);
-        await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var service = new DuplicateWriteService(db, new FolderTaggingService());
-        ResultAssert.Success(await service.KeepOneAsync(group.Id, keepPost.Id));
+        var service = CreateService(db);
+        ResultAssert.Success(await service.MergeDuplicatesAsync(keepPost.Id, [removePost.Id], deleteFiles: false));
 
-        var kept = await db.Posts.Include(p => p.PostTags).SingleAsync(p => p.Id == keepPost.Id);
+        db.ChangeTracker.Clear();
+        var kept = await db.Posts.Include(p => p.PostTags).Include(p => p.Sources).SingleAsync(p => p.Id == keepPost.Id);
         Assert.True(kept.IsFavorite);
+        Assert.Equal(PostRating.Explicit, kept.Rating);
+        Assert.Equal(PostRatingSource.Danbooru, kept.RatingSource);
         Assert.Equal([manualTag.Id], kept.PostTags.Select(pt => pt.TagId));
+        Assert.Equal(["https://a.example", "https://b.example"], kept.Sources.OrderBy(s => s.Order).Select(s => s.Url));
         Assert.False(await db.Posts.AnyAsync(p => p.Id == removePost.Id));
+        Assert.Equal("other_folder/remove.png", (await db.ExcludedFiles.SingleAsync()).RelativePath);
+    }
+
+    [Fact]
+    public async Task MergeDuplicatesAsync_KeptPostTakesOverVariantsOfRemovedPost()
+    {
+        await using var db = await CreateContextAsync();
+        var (kept, copy, variant) = await SeedThreePostsAsync(db);
+        ResultAssert.Success(await new PostRelationService(db).MarkVariantsAsync([copy, variant]));
+
+        ResultAssert.Success(await CreateService(db).MergeDuplicatesAsync(kept, [copy], deleteFiles: false));
+
+        var group = await db.VariantGroups.Select(g => g.Posts.Select(p => p.Id).Order().ToList()).SingleAsync();
+        Assert.Equal([kept, variant], group);
+    }
+
+    [Fact]
+    public async Task MergeDuplicatesAsync_PostsMarkedAsVariants_RemovesNothing()
+    {
+        await using var db = await CreateContextAsync();
+        var (kept, variant, copy) = await SeedThreePostsAsync(db);
+        ResultAssert.Success(await new PostRelationService(db).MarkVariantsAsync([kept, variant]));
+
+        var result = await CreateService(db).MergeDuplicatesAsync(kept, [variant, copy], deleteFiles: false);
+
+        Assert.True(result is Error { Kind: OperationError.InvalidInput });
+        Assert.Equal(3, await db.Posts.CountAsync());
+    }
+
+    private static DuplicateWriteService CreateService(DamebooruDbContext db)
+        => new(db, new FolderTaggingService(), new PostRelationService(db));
+
+    private static async Task<(int, int, int)> SeedThreePostsAsync(DamebooruDbContext db)
+    {
+        var library = new Library { Name = "Library", Path = Path.GetTempPath() };
+        db.Libraries.Add(library);
+        await db.SaveChangesAsync();
+
+        var posts = new[] { "a", "b", "c" }.Select(name => CreatePost(library.Id, $"{name}.png", $"hash-{name}", DateTime.UtcNow)).ToList();
+        db.Posts.AddRange(posts);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        return (posts[0].Id, posts[1].Id, posts[2].Id);
     }
 
     private static async Task<DamebooruDbContext> CreateContextAsync()

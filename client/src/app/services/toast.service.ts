@@ -7,6 +7,12 @@ export interface Toast {
   message: string;
   type: ToastType;
   duration?: number;
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  run: () => void;
 }
 
 @Injectable({
@@ -16,9 +22,9 @@ export class ToastService {
   private nextId = 0;
   toasts = signal<Toast[]>([]);
 
-  show(message: string, type: ToastType = 'success', duration = 5000) {
+  show(message: string, type: ToastType = 'success', duration = 5000, action?: ToastAction) {
     const id = this.nextId++;
-    const toast: Toast = { id, message, type, duration };
+    const toast: Toast = { id, message, type, duration, action };
     
     this.toasts.update(t => [...t, toast]);
 
@@ -28,8 +34,8 @@ export class ToastService {
     return id;
   }
 
-  success(message: string, duration?: number) {
-    return this.show(message, 'success', duration);
+  success(message: string, duration?: number, action?: ToastAction) {
+    return this.show(message, 'success', duration, action);
   }
 
   warning(message: string, duration?: number) {
@@ -42,6 +48,11 @@ export class ToastService {
 
   info(message: string, duration?: number) {
     return this.show(message, 'info', duration);
+  }
+
+  runAction(toast: Toast) {
+    this.remove(toast.id);
+    toast.action?.run();
   }
 
   remove(id: number) {

@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219200606_AddBooruFileInfo";
+    public override string LastMigrationId => "20261221200313_ReplaceDuplicateGroupsWithRelations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -144,49 +144,6 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                         Id = 1,
                         PerceptualSimilarityThresholdPercent = 36
                     });
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroup", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime>("DetectedDate")
-                    .HasColumnType("TEXT");
-
-                b.Property<bool>("IsResolved")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int?>("SimilarityPercent")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("IsResolved");
-
-                b.ToTable("DuplicateGroups");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroupEntry", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("DuplicateGroupId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("PostId")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("DuplicateGroupId");
-
-                b.HasIndex("PostId");
-
-                b.ToTable("DuplicateGroupEntries");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.ExcludedFile", b =>
@@ -387,6 +344,9 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("SizeBytes")
                     .HasColumnType("INTEGER");
 
+                b.Property<int?>("VariantGroupId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int?>("Width")
                     .HasColumnType("INTEGER");
 
@@ -396,6 +356,8 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("IsFavorite");
+
+                b.HasIndex("VariantGroupId");
 
                 b.HasIndex("FileModifiedDate", "Id");
 
@@ -694,6 +656,27 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PostFiles");
             });
 
+        modelBuilder.Entity("Damebooru.Core.Entities.PostPair", b =>
+            {
+                b.Property<int>("PostAId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PostBId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("SimilarityPercent")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("PostAId", "PostBId");
+
+                b.HasIndex("PostBId");
+
+                b.ToTable("PostPairs");
+            });
+
         modelBuilder.Entity("Damebooru.Core.Entities.PostSource", b =>
             {
                 b.Property<int>("Id")
@@ -838,23 +821,15 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("TagImplicationDismissals");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroupEntry", b =>
+        modelBuilder.Entity("Damebooru.Core.Entities.VariantGroup", b =>
             {
-                b.HasOne("Damebooru.Core.Entities.DuplicateGroup", "DuplicateGroup")
-                    .WithMany("Entries")
-                    .HasForeignKey("DuplicateGroupId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                b.HasOne("Damebooru.Core.Entities.Post", "Post")
-                    .WithMany("DuplicateGroupEntries")
-                    .HasForeignKey("PostId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                b.HasKey("Id");
 
-                b.Navigation("DuplicateGroup");
-
-                b.Navigation("Post");
+                b.ToTable("VariantGroups");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.ExcludedFile", b =>
@@ -888,6 +863,16 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Library");
+            });
+
+        modelBuilder.Entity("Damebooru.Core.Entities.Post", b =>
+            {
+                b.HasOne("Damebooru.Core.Entities.VariantGroup", "VariantGroup")
+                    .WithMany("Posts")
+                    .HasForeignKey("VariantGroupId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("VariantGroup");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.PostAiPrediction", b =>
@@ -986,6 +971,25 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Post");
             });
 
+        modelBuilder.Entity("Damebooru.Core.Entities.PostPair", b =>
+            {
+                b.HasOne("Damebooru.Core.Entities.Post", "PostA")
+                    .WithMany()
+                    .HasForeignKey("PostAId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Damebooru.Core.Entities.Post", "PostB")
+                    .WithMany()
+                    .HasForeignKey("PostBId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("PostA");
+
+                b.Navigation("PostB");
+            });
+
         modelBuilder.Entity("Damebooru.Core.Entities.PostSource", b =>
             {
                 b.HasOne("Damebooru.Core.Entities.Post", "Post")
@@ -1065,15 +1069,8 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Tag");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.DuplicateGroup", b =>
-            {
-                b.Navigation("Entries");
-            });
-
         modelBuilder.Entity("Damebooru.Core.Entities.Post", b =>
             {
-                b.Navigation("DuplicateGroupEntries");
-
                 b.Navigation("PostFiles");
 
                 b.Navigation("PostTags");
@@ -1097,6 +1094,11 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Aliases");
 
                 b.Navigation("PostTags");
+            });
+
+        modelBuilder.Entity("Damebooru.Core.Entities.VariantGroup", b =>
+            {
+                b.Navigation("Posts");
             });
 #pragma warning restore 612, 618
     }
