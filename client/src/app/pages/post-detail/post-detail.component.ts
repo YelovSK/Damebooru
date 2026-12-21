@@ -1206,6 +1206,15 @@ export class PostDetailComponent {
     return this.damebooru.getThumbnailUrl(post.contentHash);
   }
 
+  async copyPdqHash(hash: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(hash);
+      this.toastService.success('PDQ hash copied.');
+    } catch {
+      this.toastService.error('Failed to copy the hash.');
+    }
+  }
+
   compareWith(related: RelatedPost): void {
     const postId = this.relatedPostsLoadedForPostId;
     if (postId === null) {

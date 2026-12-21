@@ -436,6 +436,7 @@ export interface JobHistoryResponse {
 export interface RelatedPosts {
   variants: RelatedPost[];
   similar: RelatedPost[];
+  pdqHash: string | null;
 }
 
 export interface RelatedPost {

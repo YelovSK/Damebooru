@@ -10,7 +10,7 @@ namespace Damebooru.Processing.Services.Duplicates;
 public class RelatedPostsService(DamebooruDbContext context)
 {
     // Deliberately looser than the duplicate threshold so variations of an image show up too.
-    private const int MinSimilarityPercent = 50;
+    private const int MinSimilarityPercent = 36;
     private const int MaxSimilarPosts = 30;
 
     /// <summary>The post's variants, and similar images the user hasn't decided on.</summary>
@@ -34,6 +34,7 @@ public class RelatedPostsService(DamebooruDbContext context)
         {
             Variants = variants.OrderBy(p => p.Id).ToList(),
             Similar = await GetSimilarPostsAsync(postId, target.PdqHash256, variants.Select(p => p.Id), cancellationToken),
+            PdqHash = target.PdqHash256,
         };
     }
 

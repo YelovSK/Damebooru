@@ -165,6 +165,9 @@ public class RelatedPostsDto
 {
     public List<RelatedPostDto> Variants { get; set; } = [];
     public List<RelatedPostDto> Similar { get; set; } = [];
+
+    /// <summary>The post's own hash. Null for videos and images that aren't hashed yet.</summary>
+    public string? PdqHash { get; set; }
 }
 
 public class RelatedPostDto
