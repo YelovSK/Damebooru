@@ -6,19 +6,16 @@ import { type BetterCopy, type DamebooruPostDto } from '@models';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { ConfirmService } from '@services/confirm.service';
 import { ToastService } from '@services/toast.service';
-import { ModalComponent } from '@shared/components/modal/modal.component';
-import { ZoomPanContainerComponent } from '@shared/components/zoom-pan-container/zoom-pan-container.component';
+import { type CompareItem, CompareModalComponent } from '@shared/components/compare-modal/compare-modal.component';
 import { ButtonDirective } from '@shared/directives';
-import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
-import { FileSizePipe } from '@shared/pipes/file-size.pipe';
 import { getAutoTagProviderLabel } from '@shared/utils/auto-tag-provider';
 import { errorMessage } from '@shared/utils/http-error';
-import { getMediaType } from '@shared/utils/utils';
+import { getFileFormat, getMediaType } from '@shared/utils/utils';
 
 @Component({
   selector: 'app-better-copy-modal',
   standalone: true,
-  imports: [ModalComponent, ZoomPanContainerComponent, ButtonDirective, DimensionsPipe, FileSizePipe],
+  imports: [CompareModalComponent, ButtonDirective],
   templateUrl: './better-copy-modal.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -35,11 +32,36 @@ export class BetterCopyModalComponent {
   readonly replaced = output<DamebooruPostDto>();
 
   readonly replacing = signal(false);
-  readonly loadFailed = signal(false);
 
   readonly providerLabel = computed(() => getAutoTagProviderLabel(this.copy().provider));
-  readonly contentUrl = computed(() => this.damebooru.getBetterCopyContentUrl(this.post().id, this.copy().provider));
-  readonly isVideo = computed(() => getMediaType(this.post().contentType) === 'video');
+  private readonly isVideo = computed(() => getMediaType(this.post().contentType) === 'video');
+
+  readonly currentItem = computed<CompareItem>(() => {
+    const post = this.post();
+    return {
+      label: 'Current',
+      name: 'Current file',
+      contentUrl: this.damebooru.getPostContentUrl(post),
+      isVideo: this.isVideo(),
+      width: post.width,
+      height: post.height,
+      sizeBytes: post.sizeBytes,
+      format: getFileFormat(post.relativePath, post.contentType),
+    };
+  });
+
+  readonly copyItem = computed<CompareItem>(() => {
+    const copy = this.copy();
+    return {
+      label: this.providerLabel(),
+      name: `${this.providerLabel()} copy`,
+      contentUrl: this.damebooru.getBetterCopyContentUrl(this.post().id, copy.provider),
+      isVideo: this.isVideo(),
+      width: copy.width,
+      height: copy.height,
+      sizeBytes: copy.sizeBytes,
+    };
+  });
 
   replace(): void {
     const post = this.post();

@@ -1,0 +1,95 @@
+<app-modal
+  [open]="true"
+  [title]="title()"
+  sizeClass="w-[calc(100vw-1.5rem)] md:w-[96vw]"
+  (closed)="closed.emit()">
+  <div modalHeaderActions class="flex items-center gap-3">
+    <ng-content select="[compareHeaderInfo]" />
+    <div class="hidden rounded-lg border border-line bg-sunken p-0.5 text-sm md:flex">
+      <button type="button" class="cursor-pointer rounded-md px-3 py-1 transition-colors"
+        [class.bg-raised]="mode() === 'side-by-side'"
+        [class.text-fg-muted]="mode() !== 'side-by-side'" (click)="mode.set('side-by-side')">Side by side</button>
+      <button type="button" class="cursor-pointer rounded-md px-3 py-1 transition-colors"
+        [class.bg-raised]="mode() === 'flip'"
+        [class.text-fg-muted]="mode() !== 'flip'" (click)="mode.set('flip')">Flip</button>
+    </div>
+    <ng-content select="[compareHeaderActions]" />
+  </div>
+
+  <div class="flex h-[86dvh] w-full flex-col gap-2 overflow-hidden md:h-[82vh]">
+    @if (flipping()) {
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex rounded-lg border border-line bg-sunken p-0.5 text-sm" role="radiogroup" aria-label="Shown image">
+          @for (panel of panels(); track panel.side) {
+            <button type="button" role="radio" [attr.aria-checked]="shownSide() === panel.side"
+              class="cursor-pointer rounded-md px-3 py-1 transition-colors"
+              [class.bg-accent]="shownSide() === panel.side"
+              [class.text-on-accent]="shownSide() === panel.side"
+              [class.text-fg-muted]="shownSide() !== panel.side"
+              [class.hover:text-fg]="shownSide() !== panel.side"
+              (click)="shownSide.set(panel.side)">
+              <span class="font-semibold">{{ panel.$implicit.label }}</span>
+              <span> · {{ panel.$implicit | dimensions }} {{ panel.$implicit.format }}</span>
+            </button>
+          }
+        </div>
+        <span class="hidden text-xs text-fg-subtle sm:inline">Space to flip</span>
+      </div>
+    }
+
+    <!-- Flipping hides a panel instead of removing it, so its file isn't fetched again on every flip. -->
+    <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-3" [class.grid-cols-1]="flipping()" [class.grid-cols-2]="!flipping()">
+      @for (panel of panels(); track panel.side) {
+        @let item = panel.$implicit;
+        <section class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-sunken"
+          [class.col-start-1]="flipping()" [class.row-start-1]="flipping()"
+          [class.invisible]="flipping() && shownSide() !== panel.side">
+          <header class="flex items-start justify-between gap-3 border-b border-line px-3 py-2">
+            <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-2">
+                @if (nameTemplate(); as template) {
+                  <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="panel" />
+                } @else {
+                  <span class="truncate text-sm font-medium text-fg" [title]="item.name">{{ item.name }}</span>
+                }
+              </div>
+              <div class="mt-0.5 text-xs text-fg-muted">
+                <span [class.font-semibold]="hasMorePixels(item, panel.other)" [class.text-success]="hasMorePixels(item, panel.other)">{{ item | dimensions }}</span>
+                @if (item.format) { · {{ item.format }} }
+                @if (item.sizeBytes) { · {{ item.sizeBytes | fileSize }} }
+                @if (item.badge) {
+                  · <span class="text-success">{{ item.badge }}</span>
+                }
+              </div>
+            </div>
+            @if (actionsTemplate(); as template) {
+              <div class="flex shrink-0 items-center self-center">
+                <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="panel" />
+              </div>
+            }
+          </header>
+
+          <div class="min-h-0 flex-1 bg-black">
+            @if (hasFailed(item)) {
+              <div class="flex h-full items-center justify-center text-sm text-white/70">Couldn't load this file.</div>
+            } @else {
+              <app-zoom-pan-container [sync]="zoomSync" [touchEnabled]="true">
+                @if (item.isVideo) {
+                  <video [src]="item.contentUrl" class="h-full w-full object-contain" muted loop controls playsinline (error)="onMediaError(item)"></video>
+                } @else {
+                  <img [src]="item.contentUrl" [alt]="item.name" class="h-full w-full object-contain" draggable="false" (error)="onMediaError(item)">
+                }
+              </app-zoom-pan-container>
+            }
+          </div>
+
+          @if (footerTemplate(); as template) {
+            <footer class="flex items-center justify-between gap-3 border-t border-line px-3 py-1.5">
+              <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="panel" />
+            </footer>
+          }
+        </section>
+      }
+    </div>
+  </div>
+</app-modal>

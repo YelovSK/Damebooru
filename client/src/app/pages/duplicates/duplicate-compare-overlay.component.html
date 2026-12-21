@@ -1,142 +1,64 @@
-<app-modal
-  [open]="true"
-  title="Compare"
-  sizeClass="w-[calc(100vw-1.5rem)] md:w-[96vw]"
-  (closed)="close()">
-  <div modalHeaderActions class="flex items-center gap-3">
-    <span class="hidden text-sm text-fg-muted sm:inline">
-      @if (group().similarityPercent) {
-        <span class="font-medium text-fg">~{{ group().similarityPercent }}% similar</span> ·
-      }
-      {{ group().posts.length }} posts
-    </span>
-    <div class="hidden rounded-lg border border-line bg-sunken p-0.5 text-sm md:flex">
-      <button type="button" class="cursor-pointer rounded-md px-3 py-1 transition-colors"
-        [class.bg-raised]="mode() === 'side-by-side'"
-        [class.text-fg-muted]="mode() !== 'side-by-side'" (click)="setMode('side-by-side')">Side by side</button>
-      <button type="button" class="cursor-pointer rounded-md px-3 py-1 transition-colors"
-        [class.bg-raised]="mode() === 'flip'"
-        [class.text-fg-muted]="mode() !== 'flip'" (click)="setMode('flip')">Flip</button>
-    </div>
-  </div>
-
-  <div class="flex h-[86dvh] w-full flex-col overflow-hidden md:h-[82vh]">
-    @if (activeMode() === 'side-by-side') {
-      <div class="grid min-h-0 flex-1 gap-3 md:grid-cols-2">
-        @if (selectedLeftPost(); as leftPost) {
-          <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ post: leftPost, other: selectedRightPost(), label: 'A', side: 'left' }" />
-        }
-        @if (selectedRightPost(); as rightPost) {
-          <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ post: rightPost, other: selectedLeftPost(), label: 'B', side: 'right' }" />
-        }
-      </div>
-    } @else {
-      @if (activeFlipPost(); as activePost) {
-        <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{
-          post: activePost,
-          other: flipShowingRight() ? selectedLeftPost() : selectedRightPost(),
-          label: flipShowingRight() ? 'B' : 'A',
-          side: flipShowingRight() ? 'right' : 'left',
-          flip: true
-        }" />
-      }
+<app-compare-modal
+  [left]="leftItem()"
+  [right]="rightItem()"
+  [nameTemplate]="canChoosePosts() ? postPicker : null"
+  [actionsTemplate]="panelActions"
+  [footerTemplate]="panelFooter"
+  (closed)="closed.emit()">
+  <span compareHeaderInfo class="hidden text-sm text-fg-muted sm:inline">
+    @if (group().similarityPercent) {
+      <span class="font-medium text-fg">~{{ group().similarityPercent }}% similar</span> ·
     }
-  </div>
+    {{ group().posts.length }} posts
+  </span>
+</app-compare-modal>
 
-  <ng-template #panel let-post="post" let-other="other" let-label="label" let-side="side" let-flip="flip">
-    <section class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-sunken">
-      <header class="flex items-start justify-between gap-3 border-b border-line px-3 py-2">
-        <div class="min-w-0">
-          @if (flip) {
-            <div class="mb-2 flex flex-wrap items-center gap-3">
-              <div class="flex rounded-lg border border-line bg-surface p-0.5 text-sm" role="radiogroup" aria-label="Shown image">
-                @for (choice of [{ label: 'A', right: false, post: selectedLeftPost() }, { label: 'B', right: true, post: selectedRightPost() }]; track choice.label) {
-                  <button type="button" role="radio" [attr.aria-checked]="flipShowingRight() === choice.right"
-                    class="cursor-pointer rounded-md px-3 py-1 transition-colors"
-                    [class.bg-accent]="flipShowingRight() === choice.right"
-                    [class.text-on-accent]="flipShowingRight() === choice.right"
-                    [class.text-fg-muted]="flipShowingRight() !== choice.right"
-                    [class.hover:text-fg]="flipShowingRight() !== choice.right"
-                    (click)="flipShowingRight.set(choice.right)">
-                    <span class="font-semibold">{{ choice.label }}</span>
-                    @if (choice.post) {
-                      <span> · {{ choice.post | dimensions }} {{ getFormat(choice.post) }}</span>
-                    }
-                  </button>
-                }
-              </div>
-              <span class="hidden text-xs text-fg-subtle sm:inline">Space to flip</span>
-            </div>
-          }
-          <div class="flex min-w-0 items-center gap-2">
-            @if (canChoosePosts()) {
-              <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
-                [cdkMenuTriggerFor]="postMenu" [title]="post.relativePath">
-                <span class="truncate">{{ post.relativePath | fileName }}</span>
-                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              </button>
-              <ng-template #postMenu>
-                <div class="max-h-80 min-w-64 overflow-y-auto" appMenu>
-                  @for (option of group().posts; track option.id) {
-                    <button class="flex items-center justify-between gap-4"
-                      [class.text-accent]="option.id === post.id"
-                      appMenuItem
-                      [cdkMenuItemDisabled]="option.id === other?.id"
-                      (cdkMenuItemTriggered)="selectPost(side, option)">
-                      <span class="truncate">{{ option.relativePath | fileName }}</span>
-                      <span class="shrink-0 text-xs text-fg-muted">
-                        @if (option.id === other?.id) {
-                          @if (flip) {
-                            shown as {{ label === 'A' ? 'B' : 'A' }}
-                          } @else {
-                            shown on the {{ side === 'left' ? 'right' : 'left' }}
-                          }
-                        } @else {
-                          {{ option | dimensions }} · {{ getFormat(option) }}
-                        }
-                      </span>
-                    </button>
-                  }
-                </div>
-              </ng-template>
+<ng-template #postPicker let-item let-other="other" let-side="side" let-flipping="flipping">
+  @let otherPost = getPost(side === 'left' ? 'right' : 'left');
+  <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
+    [cdkMenuTriggerFor]="postMenu" [title]="item.name">
+    <span class="truncate">{{ item.name }}</span>
+    <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </button>
+  <ng-template #postMenu>
+    <div class="max-h-80 min-w-64 overflow-y-auto" appMenu>
+      @for (option of group().posts; track option.id) {
+        <button class="flex items-center justify-between gap-4"
+          [class.text-accent]="option.id === getPost(side).id"
+          appMenuItem
+          [cdkMenuItemDisabled]="option.id === otherPost.id"
+          (cdkMenuItemTriggered)="selectPost(side, option)">
+          <span class="truncate">{{ option.relativePath | fileName }}</span>
+          <span class="shrink-0 text-xs text-fg-muted">
+            @if (option.id === otherPost.id) {
+              @if (flipping) {
+                shown as {{ other.label }}
+              } @else {
+                shown on the {{ side === 'left' ? 'right' : 'left' }}
+              }
             } @else {
-              <span class="truncate text-sm font-medium text-fg" [title]="post.relativePath">{{ post.relativePath | fileName }}</span>
+              {{ option | dimensions }} · {{ getFormat(option) }}
             }
-          </div>
-          <div class="mt-0.5 text-xs text-fg-muted">
-            <span [class.font-semibold]="hasMorePixels(post, other)" [class.text-success]="hasMorePixels(post, other)">{{ post | dimensions }}</span>
-            · {{ getFormat(post) }} · {{ post.sizeBytes | fileSize }}
-            @if (post.isRecommendedKeep) {
-              · <span class="text-success">✓ Best</span>
-            }
-          </div>
-        </div>
-        <div class="flex shrink-0 items-center self-center">
-          <a appButton variant="ghost" size="icon" [routerLink]="['/post', post.id]" appTooltip="Open post" aria-label="Open post">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-            </svg>
-          </a>
-        </div>
-      </header>
-
-      <div class="min-h-0 flex-1 bg-black">
-        <app-zoom-pan-container [sync]="zoomSync" [touchEnabled]="true">
-          @if (isVideo(post)) {
-            <video [src]="getPostContentUrl(post)" class="h-full w-full object-contain" muted loop controls playsinline></video>
-          } @else {
-            <img [src]="getPostContentUrl(post)" [alt]="post.relativePath" class="h-full w-full object-contain" draggable="false">
-          }
-        </app-zoom-pan-container>
-      </div>
-
-      <footer class="flex items-center justify-between gap-3 border-t border-line px-3 py-1.5">
-        <span class="min-w-0 truncate text-xs text-fg-subtle" [title]="post.relativePath">{{ getFolder(post) }}</span>
-        <div class="flex shrink-0 gap-1">
-          <button appButton type="button" variant="ghost" size="sm" class="!text-fg" (click)="excludePost.emit(post)">Exclude</button>
-          <button appButton type="button" variant="ghost" size="sm" class="!text-danger" (click)="deletePost.emit(post)">Delete</button>
-        </div>
-      </footer>
-    </section>
+          </span>
+        </button>
+      }
+    </div>
   </ng-template>
-</app-modal>
+</ng-template>
+
+<ng-template #panelActions let-side="side">
+  <a appButton variant="ghost" size="icon" [routerLink]="['/post', getPost(side).id]" appTooltip="Open post" aria-label="Open post">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </svg>
+  </a>
+</ng-template>
+
+<ng-template #panelFooter let-side="side">
+  @let post = getPost(side);
+  <span class="min-w-0 truncate text-xs text-fg-subtle" [title]="post.relativePath">{{ getFolder(post) }}</span>
+  <div class="flex shrink-0 gap-1">
+    <button appButton type="button" variant="ghost" size="sm" class="!text-fg" (click)="excludePost.emit(post)">Exclude</button>
+    <button appButton type="button" variant="ghost" size="sm" class="!text-danger" (click)="deletePost.emit(post)">Delete</button>
+  </div>
+</ng-template>

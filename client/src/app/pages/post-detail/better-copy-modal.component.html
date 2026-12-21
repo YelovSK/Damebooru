@@ -1,31 +1,13 @@
-<app-modal
-  [open]="true"
-  [title]="providerLabel() + ' copy'"
-  sizeClass="w-[calc(100vw-1.5rem)] md:w-[90vw]"
+<app-compare-modal
+  #compare
+  title="Better copy"
+  [left]="currentItem()"
+  [right]="copyItem()"
   (closed)="closed.emit()">
-  <div modalHeaderActions class="flex items-center gap-3">
-    <span class="hidden text-sm text-fg-muted sm:inline">
-      <span class="font-medium text-success">{{ copy() | dimensions }}</span>@if (copy().sizeBytes; as sizeBytes) { · {{ sizeBytes | fileSize }}}
-      <span class="text-fg-subtle"> vs current {{ post() | dimensions }} · {{ post().sizeBytes | fileSize }}</span>
-    </span>
+  <div compareHeaderActions class="flex items-center gap-3">
     <a appButton variant="ghost" size="sm" [href]="copy().url" target="_blank" rel="noopener noreferrer">Open on {{ providerLabel() }}</a>
-    <button appButton type="button" variant="primary" size="sm" [disabled]="replacing() || loadFailed()" (click)="replace()">
+    <button appButton type="button" variant="primary" size="sm" [disabled]="replacing() || compare.hasFailed(copyItem())" (click)="replace()">
       {{ replacing() ? 'Replacing…' : 'Replace' }}
     </button>
   </div>
-
-  <div class="h-[80dvh] w-full overflow-hidden rounded-lg bg-black">
-    @if (loadFailed()) {
-      <div class="flex h-full items-center justify-center text-sm text-fg-muted">Couldn't load the {{ providerLabel() }} file.</div>
-    } @else {
-      <app-zoom-pan-container [touchEnabled]="true">
-        @if (isVideo()) {
-          <video [src]="contentUrl()" class="h-full w-full object-contain" controls loop muted playsinline (error)="loadFailed.set(true)"></video>
-        } @else {
-          <img [src]="contentUrl()" [alt]="providerLabel() + ' copy'" class="h-full w-full object-contain" draggable="false"
-            (error)="loadFailed.set(true)">
-        }
-      </app-zoom-pan-container>
-    }
-  </div>
-</app-modal>
+</app-compare-modal>
