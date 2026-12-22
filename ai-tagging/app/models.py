@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from PIL import Image
 
@@ -33,12 +33,15 @@ class ModelSpec:
         return self.category_thresholds.get(category, self.default_threshold)
 
 
-def read_camie_tags(metadata: dict) -> TagList:
-    tag_mapping = metadata["dataset_info"]["tag_mapping"]
+def read_indexed_tags(tag_mapping: dict) -> TagList:
     idx_to_tag: dict[str, str] = tag_mapping["idx_to_tag"]
     tag_to_category: dict[str, str] = tag_mapping["tag_to_category"]
     names = [idx_to_tag[str(idx)] for idx in range(len(idx_to_tag))]
     return [(name, tag_to_category.get(name, "general")) for name in names]
+
+
+def read_camie_tags(metadata: dict) -> TagList:
+    return read_indexed_tags(metadata["dataset_info"]["tag_mapping"])
 
 
 def read_pixai_tags(config: dict) -> TagList:
@@ -104,4 +107,39 @@ PIXAI_V1 = ModelSpec(
     },
 )
 
-MODELS: dict[str, ModelSpec] = {spec.id: spec for spec in (CAMIE_V2, PIXAI_V1)}
+HARUKA = ModelSpec(
+    id="haruka",
+    repo="KaraKaraWitch/haruka-tagger",
+    model_file="haruka-tagger.onnx",
+    tags_file="haruka-tagger_metadata.json",
+    license="apache-2.0",
+    read_tags=read_indexed_tags,
+    rating_tags={
+        "rating_g": "general",
+        "rating_s": "sensitive",
+        "rating_q": "questionable",
+        "rating_e": "explicit",
+    },
+    image_size=448,
+    mean=(0.485, 0.456, 0.406),
+    std=(0.229, 0.224, 0.225),
+    pad_color=(255, 255, 255),
+    resample=Image.Resampling.BICUBIC,
+    output_index=0,
+    outputs_probabilities=False,
+    default_threshold=0.35,
+    category_thresholds={
+        "artist": 0.25,
+        "year": 0.25,
+    },
+)
+
+HARUKA_LARGE = replace(
+    HARUKA,
+    id="haruka-large",
+    repo="KaraKaraWitch/haruka-tagger-large",
+)
+
+MODELS: dict[str, ModelSpec] = {
+    spec.id: spec for spec in (CAMIE_V2, PIXAI_V1, HARUKA, HARUKA_LARGE)
+}

@@ -9,9 +9,14 @@ Docker image. Each is licensed separately:
 | --- | --- | --- |
 | `camie-v2` | [Camais03/camie-tagger-v2](https://huggingface.co/Camais03/camie-tagger-v2) | GPL-3.0 |
 | `pixai-v1` | [nocturna/pixai-tagger-v1.0-onnx](https://huggingface.co/nocturna/pixai-tagger-v1.0-onnx), an FP16 ONNX export of [pixai-labs/pixai-tagger-v1.0](https://huggingface.co/pixai-labs/pixai-tagger-v1.0) | Apache-2.0 |
+| `haruka` | [KaraKaraWitch/haruka-tagger](https://huggingface.co/KaraKaraWitch/haruka-tagger) | Apache-2.0 |
+| `haruka-large` | [KaraKaraWitch/haruka-tagger-large](https://huggingface.co/KaraKaraWitch/haruka-tagger-large) | Apache-2.0 |
 
 PixAI is more accurate (especially for characters) but much slower: it runs at
 1008×1008 with about 3× the parameters of Camie.
+
+Both Haruka models run at 448×448 and share a vocabulary of about 99k tags,
+including 38k artists. The large one is more accurate, but slower and twice the size.
 
 ## Run Locally
 
