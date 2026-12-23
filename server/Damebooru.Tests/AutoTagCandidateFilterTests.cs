@@ -9,17 +9,17 @@ namespace Damebooru.Tests;
 public sealed class AutoTagCandidateFilterTests
 {
     [Fact]
-    public async Task ExcludeAutoTagIgnoredPathsAsync_RemovesPostsWithImagesUnderExcludedPrefixes()
+    public async Task ExcludeAutoTagIgnoredPathsAsync_RemovesPostsUnderExcludedPrefixes()
     {
         await using var db = await CreateContextAsync();
-        var (keptPostId, excludedPostId, nonImagePostId) = await SeedPostsAsync(db);
+        var (keptPostId, excludedPostId, excludedVideoPostId) = await SeedPostsAsync(db);
 
         var filtered = await AutoTagCandidateFilter.ExcludeAutoTagIgnoredPathsAsync(
             db,
-            [keptPostId, excludedPostId, nonImagePostId],
+            [keptPostId, excludedPostId, excludedVideoPostId],
             CancellationToken.None);
 
-        Assert.Equal([keptPostId, nonImagePostId], filtered);
+        Assert.Equal([keptPostId], filtered);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class AutoTagCandidateFilterTests
         return context;
     }
 
-    private static async Task<(int KeptPostId, int ExcludedPostId, int NonImagePostId)> SeedPostsAsync(DamebooruDbContext db)
+    private static async Task<(int KeptPostId, int ExcludedPostId, int ExcludedVideoPostId)> SeedPostsAsync(DamebooruDbContext db)
     {
         var library = new Library
         {
@@ -59,9 +59,9 @@ public sealed class AutoTagCandidateFilterTests
 
         var keptPost = CreatePost(library, "allowed/image.png", "image/png", "hash-allowed");
         var excludedPost = CreatePost(library, "blocked/image.png", "image/png", "hash-blocked");
-        var nonImagePost = CreatePost(library, "blocked/video.mp4", "video/mp4", "hash-video");
+        var excludedVideoPost = CreatePost(library, "blocked/video.mp4", "video/mp4", "hash-video");
 
-        db.Posts.AddRange(keptPost, excludedPost, nonImagePost);
+        db.Posts.AddRange(keptPost, excludedPost, excludedVideoPost);
         db.LibraryAutoTagExcludedPaths.Add(new LibraryAutoTagExcludedPath
         {
             Library = library,
@@ -69,7 +69,7 @@ public sealed class AutoTagCandidateFilterTests
         });
 
         await db.SaveChangesAsync();
-        return (keptPost.Id, excludedPost.Id, nonImagePost.Id);
+        return (keptPost.Id, excludedPost.Id, excludedVideoPost.Id);
     }
 
     private static Post CreatePost(Library library, string relativePath, string contentType, string hash)

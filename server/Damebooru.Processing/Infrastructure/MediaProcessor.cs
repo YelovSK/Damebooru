@@ -105,6 +105,25 @@ public class MediaProcessor : IMediaFileProcessor
             .ProcessAsynchronously();
     }
 
+    /// <summary>
+    /// Saves the frame Danbooru would use as the video's thumbnail. Reverse image searches index videos by that thumbnail,
+    /// so any other frame matches worse.
+    /// </summary>
+    public async Task ExtractRepresentativeFrameAsync(string videoPath, string framePath, CancellationToken cancellationToken = default)
+    {
+        // Same as Danbooru's FFmpeg#smart_video_preview!: the most representative of the first 300 frames, at 720px.
+        const string filters = "scale=iw*sar:ih,scale=720:720:force_original_aspect_ratio=decrease:flags=lanczos,thumbnail=300";
+
+        await FFMpegArguments
+            .FromFileInput(videoPath)
+            .OutputToFile(framePath, true, options => options
+                .WithCustomArgument($"-vf {filters}")
+                .WithCustomArgument("-frames:v 1"))
+            .CancellableThrough(cancellationToken)
+            .ProcessAsynchronously();
+        EnsureDerivativeCreated(framePath, videoPath);
+    }
+
     private static TimeSpan GetVideoCaptureTime(TimeSpan duration)
     {
         if (duration <= TimeSpan.Zero)

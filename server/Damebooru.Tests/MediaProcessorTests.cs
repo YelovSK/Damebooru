@@ -34,6 +34,26 @@ public sealed class MediaProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task RepresentativeFrameSkipsABlankOpening()
+    {
+        var source = Path.Combine(_root.FullName, "fade in.mp4");
+        var frame = Path.Combine(_root.FullName, "frame.png");
+        await FFMpegArguments
+            .FromFileInput("testsrc2=size=640x480:duration=2,fade=in:0:10", false, options => options.ForceFormat("lavfi"))
+            .OutputToFile(source, true, options => options.WithCustomArgument("-c:v mpeg4"))
+            .ProcessAsynchronously();
+
+        await _processor.ExtractRepresentativeFrameAsync(source, frame);
+
+        var image = Assert.Single(ImageFileInfo.Load(frame).Frames);
+        Assert.Equal((720, 540), (image.Width, image.Height));
+        using var pipeline = MagicImageProcessor.BuildPipeline(frame, new ProcessImageSettings { Width = 1, Height = 1, ResizeMode = CropScaleMode.Stretch });
+        var pixel = new byte[pipeline.PixelSource.Format == PixelFormats.Grey8bpp ? 1 : 4];
+        pipeline.PixelSource.CopyPixels(new System.Drawing.Rectangle(0, 0, 1, 1), pixel.Length, pixel);
+        Assert.Contains(pixel.Take(3), value => value > 50);
+    }
+
+    [Fact]
     public async Task FailedRebuildPreservesExistingImages()
     {
         var source = Path.Combine(_root.FullName, "source.png");

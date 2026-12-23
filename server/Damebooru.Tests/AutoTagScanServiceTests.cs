@@ -83,6 +83,60 @@ public sealed class AutoTagScanServiceTests : IDisposable
         Assert.NotNull(step.NextRetryAtUtc);
     }
 
+    [Fact]
+    public async Task ScanPostAsync_VideoFoundOnABooru_SkipsReverseImageSearch()
+    {
+        await using var db = await CreateContextAsync();
+        var postId = await SeedPostAsync(db, "a.mp4", "video/mp4");
+        var sauceNao = new FakeDiscoveryClient(AutoTagProvider.SauceNao);
+        var iqdb = new FakeDiscoveryClient(AutoTagProvider.Iqdb);
+        var danbooru = new FakeDiscoveryClient(AutoTagProvider.Danbooru, matches: [new DiscoveredUrlMatch("Danbooru/1", 100m)]);
+        var gelbooru = new FakeDiscoveryClient(AutoTagProvider.Gelbooru);
+        var service = CreateService(db, "https://cdn.example/a.mp4", sauceNao, iqdb, danbooru, gelbooru);
+
+        var result = ResultAssert.Success(await service.ScanPostAsync(postId));
+
+        Assert.Equal(AutoTagScanStatus.Completed, result.Status);
+        Assert.Equal((0, 0, 1, 1), (sauceNao.Calls, iqdb.Calls, danbooru.Calls, gelbooru.Calls));
+    }
+
+    [Fact]
+    public async Task ScanPostAsync_VideoNotOnABooru_SearchesByATemporaryFrame()
+    {
+        await using var db = await CreateContextAsync();
+        var postId = await SeedPostAsync(db, "a.mp4", "video/mp4");
+        var sauceNao = new FakeDiscoveryClient(AutoTagProvider.SauceNao);
+        var service = CreateService(db, sauceNao, new FakeDiscoveryClient(AutoTagProvider.Iqdb));
+
+        ResultAssert.Success(await service.ScanPostAsync(postId));
+
+        Assert.Equal("image/png", sauceNao.LastContext!.ContentType);
+        Assert.Equal("frame", sauceNao.LastFileContent);
+        Assert.False(File.Exists(sauceNao.LastContext.FilePath));
+    }
+
+    [Theory]
+    [InlineData("a.mp4", "video/mp4", "https://cdn.example/b.jpg", null)]
+    [InlineData("a.mp4", "video/mp4", null, null)]
+    [InlineData("a.mp4", "video/mp4", "https://cdn.example/b.webm?download=1", 4000)]
+    [InlineData("a.png", "image/png", "https://cdn.example/b.jpg", 4000)]
+    public async Task ScanPostAsync_KeepsBooruFileSizeOnlyWhenItCanReplaceThePost(string fileName, string contentType, string? booruFileUrl, int? expectedWidth)
+    {
+        await using var db = await CreateContextAsync();
+        var postId = await SeedPostAsync(db, fileName, contentType);
+        var service = CreateService(
+            db,
+            booruFileUrl,
+            new FakeDiscoveryClient(AutoTagProvider.SauceNao, matches: [new DiscoveredUrlMatch("Danbooru/1", 90m)]),
+            new FakeDiscoveryClient(AutoTagProvider.Iqdb));
+
+        ResultAssert.Success(await service.ScanPostAsync(postId));
+
+        var step = await db.PostAutoTagScanSteps.SingleAsync(s => s.Provider == AutoTagProvider.Danbooru && s.Kind == AutoTagScanStepKind.Metadata);
+        Assert.Equal(AutoTagScanStepStatus.Succeeded, step.Status);
+        Assert.Equal(expectedWidth, step.FileWidth);
+    }
+
     public static TheoryData<Exception> RetryableFailures() => new()
     {
         new ExternalProviderException(AutoTagProvider.SauceNao, "HTTP 502"),
@@ -91,17 +145,21 @@ public sealed class AutoTagScanServiceTests : IDisposable
     };
 
     private static AutoTagScanService CreateService(DamebooruDbContext db, params FakeDiscoveryClient[] clients)
+        => CreateService(db, booruFileUrl: null, clients);
+
+    private static AutoTagScanService CreateService(DamebooruDbContext db, string? booruFileUrl, params FakeDiscoveryClient[] clients)
     {
         IExternalPostDiscoveryClient[] discovery =
         [
             .. clients,
-            new FakeDiscoveryClient(AutoTagProvider.Danbooru),
-            new FakeDiscoveryClient(AutoTagProvider.Gelbooru),
+            .. new[] { AutoTagProvider.Danbooru, AutoTagProvider.Gelbooru }
+                .Except(clients.Select(client => client.Provider))
+                .Select(provider => new FakeDiscoveryClient(provider)),
         ];
         IExternalPostMetadataClient[] metadata =
         [
-            new FakeMetadataClient(AutoTagProvider.Danbooru),
-            new FakeMetadataClient(AutoTagProvider.Gelbooru),
+            new FakeMetadataClient(AutoTagProvider.Danbooru, booruFileUrl),
+            new FakeMetadataClient(AutoTagProvider.Gelbooru, booruFileUrl),
         ];
 
         return new AutoTagScanService(
@@ -109,14 +167,15 @@ public sealed class AutoTagScanServiceTests : IDisposable
             discovery,
             metadata,
             new AutoTagDiscoverySettingsService(db),
+            new StubMediaFileProcessor(),
             new DamebooruConfig(),
             NullLogger<AutoTagScanService>.Instance);
     }
 
-    private async Task<int> SeedPostAsync(DamebooruDbContext db)
+    private async Task<int> SeedPostAsync(DamebooruDbContext db, string fileName = "a.png", string contentType = "image/png")
     {
         Directory.CreateDirectory(_libraryPath);
-        await File.WriteAllBytesAsync(Path.Combine(_libraryPath, "a.png"), [1, 2, 3]);
+        await File.WriteAllBytesAsync(Path.Combine(_libraryPath, fileName), [1, 2, 3]);
 
         var library = new Library { Name = "Library", Path = _libraryPath };
         db.Libraries.Add(library);
@@ -126,8 +185,8 @@ public sealed class AutoTagScanServiceTests : IDisposable
         {
             ImportDate = DateTime.UtcNow,
             ContentHash = "hash",
-            ContentType = "image/png",
-            PostFiles = [new PostFile { LibraryId = library.Id, RelativePath = "a.png" }],
+            ContentType = contentType,
+            PostFiles = [new PostFile { LibraryId = library.Id, RelativePath = fileName }],
         };
         db.Posts.Add(post);
         await db.SaveChangesAsync();
@@ -154,29 +213,35 @@ public sealed class AutoTagScanServiceTests : IDisposable
         }
     }
 
-    private sealed class FakeDiscoveryClient(AutoTagProvider provider, Exception? failure = null) : IExternalPostDiscoveryClient
+    private sealed class FakeDiscoveryClient(AutoTagProvider provider, Exception? failure = null, DiscoveredUrlMatch[]? matches = null) : IExternalPostDiscoveryClient
     {
         public int Calls { get; private set; }
+        public PostDiscoveryContext? LastContext { get; private set; }
+        public string? LastFileContent { get; private set; }
         public AutoTagProvider Provider => provider;
 
         public Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)
         {
             Calls++;
+            LastContext = context;
+            LastFileContent = File.ReadAllText(context.FilePath);
             if (failure != null)
             {
                 throw failure;
             }
 
-            return Task.FromResult(new ExternalDiscoveryResult([]));
+            return Task.FromResult(new ExternalDiscoveryResult(matches ?? []));
         }
     }
 
-    private sealed class FakeMetadataClient(AutoTagProvider provider) : IExternalPostMetadataClient
+    private sealed class FakeMetadataClient(AutoTagProvider provider, string? fileUrl) : IExternalPostMetadataClient
     {
         public AutoTagProvider Provider => provider;
-        public ExternalPostReference? TryParseReference(string url, decimal score) => null;
+        public ExternalPostReference? TryParseReference(string url, decimal score)
+            => url.StartsWith($"{provider}/") ? new ExternalPostReference(provider, 1, url, score) : null;
         public Task<ExternalPostDetails?> GetPostDetailsAsync(long postId, CancellationToken cancellationToken = default)
-            => Task.FromResult<ExternalPostDetails?>(null);
+            => Task.FromResult<ExternalPostDetails?>(new ExternalPostDetails(
+                provider, postId, $"{provider}/{postId}", [], [], null, new ExternalPostFile(4000, 3000, null, fileUrl)));
         public Task<HttpResponseMessage> GetFileAsync(string url, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }

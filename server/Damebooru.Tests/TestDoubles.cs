@@ -30,6 +30,9 @@ internal sealed class StubMediaFileProcessor : IMediaFileProcessor
     public Task GenerateImagesAsync(string sourcePath, string previewPath, string thumbnailPath, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
+    public Task ExtractRepresentativeFrameAsync(string videoPath, string framePath, CancellationToken cancellationToken = default)
+        => File.WriteAllTextAsync(framePath, "frame", cancellationToken);
+
     public Task<MediaMetadata> GetMetadataAsync(string filePath, CancellationToken cancellationToken = default)
         => Task.FromResult(new MediaMetadata { Width = 10, Height = 10 });
 }

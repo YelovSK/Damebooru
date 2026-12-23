@@ -18,6 +18,12 @@ internal static class AutoTagDiscoveryPlan
         AutoTagProvider.Gelbooru,
     ];
 
-    public static bool StopsDiscoveryAfterMatch(AutoTagProvider provider)
+    /// <summary>
+    /// Boorus find a video by its exact file, while a reverse image search only sees one frame, so the boorus go first.
+    /// </summary>
+    public static AutoTagProvider[] OrderForVideo(IEnumerable<AutoTagProvider> providers)
+        => providers.OrderBy(IsReverseImageSearch).ToArray();
+
+    public static bool IsReverseImageSearch(AutoTagProvider provider)
         => provider is AutoTagProvider.SauceNao or AutoTagProvider.Iqdb;
 }

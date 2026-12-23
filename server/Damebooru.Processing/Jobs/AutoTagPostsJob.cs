@@ -167,13 +167,11 @@ public sealed class AutoTagPostsJob : IScheduledJob
         CancellationToken cancellationToken)
     {
         var currentDiscoveryProviderArray = currentDiscoveryProviders.ToArray();
-        var imagePosts = db.Posts
-            .AsNoTracking()
-            .Where(p => EF.Functions.Like(p.ContentType, "image/%"));
+        var posts = db.Posts.AsNoTracking();
 
         if (mode == JobMode.All)
         {
-            var allPostIds = await imagePosts
+            var allPostIds = await posts
                 .OrderBy(p => p.Id)
                 .Select(p => p.Id)
                 .ToListAsync(cancellationToken);
@@ -182,7 +180,7 @@ public sealed class AutoTagPostsJob : IScheduledJob
         }
 
         var now = DateTime.UtcNow;
-        var missingPostIds = await imagePosts
+        var missingPostIds = await posts
             .GroupJoin(
                 db.PostAutoTagScans.AsNoTracking(),
                 post => post.Id,

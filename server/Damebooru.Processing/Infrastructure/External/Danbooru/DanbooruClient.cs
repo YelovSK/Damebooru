@@ -86,13 +86,17 @@ internal sealed partial class DanbooruClient : IDanbooruClient
 
     public async Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)
     {
-        var iqdbHash = await TryComputeIqdbHashAsync(context, cancellationToken);
-        return iqdbHash != null
+        var exact = await DiscoverByMd5Async(context.Md5Hash, cancellationToken);
+        if (exact.Matches.Count > 0)
+        {
+            return exact;
+        }
+
+        return await TryComputeIqdbHashAsync(context, cancellationToken) is { } iqdbHash
             ? await DiscoverBySimilarityAsync(iqdbHash, cancellationToken)
-            : await DiscoverByMd5Async(context.Md5Hash, cancellationToken);
+            : exact;
     }
 
-    // Anything that doesn't decode as an image (videos, mostly) can still match by md5.
     private static async Task<string?> TryComputeIqdbHashAsync(PostDiscoveryContext context, CancellationToken cancellationToken)
     {
         if (!context.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))

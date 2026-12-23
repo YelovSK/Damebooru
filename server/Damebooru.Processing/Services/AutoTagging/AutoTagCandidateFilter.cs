@@ -37,7 +37,7 @@ internal static class AutoTagCandidateFilter
         {
             var candidatePaths = await db.PostFiles
                 .AsNoTracking()
-                .Where(pf => batchIds.Contains(pf.PostId) && EF.Functions.Like(pf.Post.ContentType, "image/%"))
+                .Where(pf => batchIds.Contains(pf.PostId))
                 .Select(pf => new CandidatePath(pf.PostId, pf.LibraryId, pf.RelativePath))
                 .ToListAsync(cancellationToken);
 

@@ -264,6 +264,7 @@ public sealed class SauceNaoPrivacyTests
                 [capturingDiscovery],
                 [],
                 settingsService,
+                new StubMediaFileProcessor(),
                 new DamebooruConfig { ExternalApis = { SauceNao = { MinimumSimilarity = 75m } } },
                 NullLogger<AutoTagScanService>.Instance);
 

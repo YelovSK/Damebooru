@@ -19,6 +19,7 @@ public sealed class AutoTagScanService
     private readonly IReadOnlyDictionary<AutoTagProvider, IExternalPostDiscoveryClient> _discoveryClients;
     private readonly IReadOnlyDictionary<AutoTagProvider, IExternalPostMetadataClient> _metadataClients;
     private readonly AutoTagDiscoverySettingsService _discoverySettingsService;
+    private readonly IMediaFileProcessor _mediaFileProcessor;
     private readonly decimal _minimumSauceNaoSimilarity;
     private readonly ILogger<AutoTagScanService> _logger;
 
@@ -27,6 +28,7 @@ public sealed class AutoTagScanService
         IEnumerable<IExternalPostDiscoveryClient> discoveryClients,
         IEnumerable<IExternalPostMetadataClient> metadataClients,
         AutoTagDiscoverySettingsService discoverySettingsService,
+        IMediaFileProcessor mediaFileProcessor,
         DamebooruConfig config,
         ILogger<AutoTagScanService> logger)
     {
@@ -34,6 +36,7 @@ public sealed class AutoTagScanService
         _discoveryClients = discoveryClients.ToDictionary(client => client.Provider);
         _metadataClients = metadataClients.ToDictionary(client => client.Provider);
         _discoverySettingsService = discoverySettingsService;
+        _mediaFileProcessor = mediaFileProcessor;
         _minimumSauceNaoSimilarity = Math.Max(0m, config.ExternalApis.SauceNao.MinimumSimilarity);
         _logger = logger;
     }
@@ -54,10 +57,7 @@ public sealed class AutoTagScanService
             return Error.NotFound($"Post {postId} was not found.");
         }
 
-        if (!CanAutoTag(post))
-        {
-            return Error.InvalidInput($"Post {postId} is not eligible for auto-tagging. Only image posts are supported.");
-        }
+        var isVideo = SupportedMedia.IsVideo(Path.GetExtension(post.RelativePath));
 
         var scan = await _db.PostAutoTagScans
             .Include(s => s.Steps)
@@ -83,6 +83,11 @@ public sealed class AutoTagScanService
 
         var discoverySettings = await _discoverySettingsService.GetAsync(cancellationToken);
         var enabledDiscoveryProviders = AutoTagDiscoverySettingsService.GetEnabledDiscoveryProviders(discoverySettings);
+        if (isVideo)
+        {
+            enabledDiscoveryProviders = AutoTagDiscoveryPlan.OrderForVideo(enabledDiscoveryProviders);
+        }
+
         var enabledDiscoveryProviderSet = enabledDiscoveryProviders.ToHashSet();
 
         RemoveDisabledDiscoveryCandidates(scan, enabledDiscoveryProviderSet);
@@ -105,21 +110,34 @@ public sealed class AutoTagScanService
 
         var filePath = Path.Combine(post.LibraryPath, post.RelativePath);
         var md5Hash = await EnsureMd5HashAsync(scan, filePath, cancellationToken);
-        var discoveryContext = new PostDiscoveryContext(
-            post.Id,
-            post.RelativePath,
-            post.ContentType,
-            filePath,
-            md5Hash,
-            discoverySettings.SauceNaoPrivacyMode);
-
-        var (discoveryComplete, directive) = await RunDiscoveryPipelineAsync(scan, discoveryContext, enabledDiscoveryProviders, cancellationToken);
+        var needsDiscovery = enabledDiscoveryProviders.Any(provider => ShouldRunStep(EnsureStep(scan, provider, AutoTagScanStepKind.Discovery)));
+        var framePath = isVideo && needsDiscovery ? await TryExtractFrameAsync(post, filePath, cancellationToken) : null;
+        bool discoveryComplete;
+        AutoTagExecutionDirective? directive;
+        try
+        {
+            var discoveryContext = new PostDiscoveryContext(
+                post.Id,
+                post.RelativePath,
+                framePath == null ? post.ContentType : "image/png",
+                framePath ?? filePath,
+                md5Hash,
+                discoverySettings.SauceNaoPrivacyMode);
+            (discoveryComplete, directive) = await RunDiscoveryPipelineAsync(scan, discoveryContext, enabledDiscoveryProviders, cancellationToken);
+        }
+        finally
+        {
+            if (framePath != null)
+            {
+                File.Delete(framePath);
+            }
+        }
 
         if (discoveryComplete)
         {
             foreach (var provider in AutoTagDiscoveryPlan.MetadataProviders)
             {
-                await RunMetadataStepAsync(scan, provider, cancellationToken);
+                await RunMetadataStepAsync(scan, provider, isVideo, cancellationToken);
             }
         }
 
@@ -132,6 +150,28 @@ public sealed class AutoTagScanService
         await _db.SaveChangesAsync(cancellationToken);
         var shouldApply = discoveryComplete && ShouldApply(scan, enabledDiscoveryProviders);
         return new AutoTagScanResult(scan.Status, shouldApply, directive);
+    }
+
+    /// <returns>The frame's temporary file, or null when the video can't be decoded. Its exact file can still be found by md5.</returns>
+    private async Task<string?> TryExtractFrameAsync(PostScanTarget post, string videoPath, CancellationToken cancellationToken)
+    {
+        var framePath = Path.Combine(Path.GetTempPath(), $"damebooru-frame-{Guid.NewGuid():N}.png");
+        try
+        {
+            await _mediaFileProcessor.ExtractRepresentativeFrameAsync(videoPath, framePath, cancellationToken);
+            return framePath;
+        }
+        catch (Exception ex)
+        {
+            File.Delete(framePath);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            _logger.LogWarning(ex, "Failed to extract a frame of post {PostId} ({RelativePath}) for auto-tag discovery", post.Id, post.RelativePath);
+            return null;
+        }
     }
 
     private async Task<(bool Complete, AutoTagExecutionDirective? Directive)> RunDiscoveryPipelineAsync(
@@ -159,6 +199,12 @@ public sealed class AutoTagScanService
                 continue;
             }
 
+            if (scan.Candidates.Count > 0 && AutoTagDiscoveryPlan.IsReverseImageSearch(provider))
+            {
+                MarkStepSkipped(step);
+                continue;
+            }
+
             if (!_discoveryClients.TryGetValue(provider, out var client))
             {
                 throw new InvalidOperationException($"No discovery client is registered for provider {provider}.");
@@ -179,7 +225,7 @@ public sealed class AutoTagScanService
                 step.NextRetryAtUtc = null;
                 step.LastError = null;
 
-                if (AutoTagDiscoveryPlan.StopsDiscoveryAfterMatch(provider) && scan.Candidates.Count > 0)
+                if (AutoTagDiscoveryPlan.IsReverseImageSearch(provider) && scan.Candidates.Count > 0)
                 {
                     MarkRemainingDiscoveryStepsSkipped(scan, provider, enabledDiscoveryProviders);
                     return (true, null);
@@ -203,9 +249,9 @@ public sealed class AutoTagScanService
     }
 
     private static bool HasDiscoveryStoppingCandidate(PostAutoTagScan scan)
-        => scan.Candidates.Any(candidate => AutoTagDiscoveryPlan.StopsDiscoveryAfterMatch(candidate.DiscoveryProvider));
+        => scan.Candidates.Any(candidate => AutoTagDiscoveryPlan.IsReverseImageSearch(candidate.DiscoveryProvider));
 
-    private async Task RunMetadataStepAsync(PostAutoTagScan scan, AutoTagProvider provider, CancellationToken cancellationToken)
+    private async Task RunMetadataStepAsync(PostAutoTagScan scan, AutoTagProvider provider, bool isVideo, CancellationToken cancellationToken)
     {
         var step = EnsureStep(scan, provider, AutoTagScanStepKind.Metadata);
         var candidate = scan.Candidates
@@ -257,7 +303,8 @@ public sealed class AutoTagScanService
             ReplaceProviderSources(scan, provider, details.SourceUrls.Append(details.CanonicalUrl));
             ReplaceProviderTags(scan, provider, details.PostId, details.Tags);
             step.Rating = details.Rating;
-            SetFile(step, details.File);
+            // One frame of a video can match a still image, which is never a better copy of the video.
+            SetFile(step, isVideo && !IsVideoFile(details.File) ? null : details.File);
 
             step.Status = AutoTagScanStepStatus.Succeeded;
             step.NextRetryAtUtc = null;
@@ -365,9 +412,8 @@ public sealed class AutoTagScanService
             : new AutoTagExecutionDirective(providerException.Provider, providerException.Message, providerException.RetryAfter, providerException.StopCurrentRun);
     }
 
-    private static bool CanAutoTag(PostScanTarget post)
-        => post.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-           || SupportedMedia.IsImage(Path.GetExtension(post.RelativePath));
+    private static bool IsVideoFile(ExternalPostFile? file)
+        => Uri.TryCreate(file?.Url, UriKind.Absolute, out var uri) && SupportedMedia.IsVideo(Path.GetExtension(uri.AbsolutePath));
 
     private void ReplaceProviderDiscoveryArtifacts(PostAutoTagScan scan, AutoTagProvider discoveryProvider, ExternalDiscoveryResult result)
     {
