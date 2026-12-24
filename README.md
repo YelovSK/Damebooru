@@ -1,6 +1,17 @@
-# Damebooru
+<p align="center">
+  <img src="client/public/logo.png" width="128" alt="Damebooru logo">
+</p>
 
-Damebooru is a self-hosted booru board.
+<h1 align="center">Damebooru</h1>
+
+<p align="center">
+  A self-hosted booru for the media folders you already have.<br>
+</p>
+
+<p align="center">
+  <a href="https://github.com/YelovSK/Damebooru/actions/workflows/publish-ghcr.yml"><img alt="Docker images" src="https://img.shields.io/github/actions/workflow/status/YelovSK/Damebooru/publish-ghcr.yml?branch=main&label=docker%20images"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/YelovSK/Damebooru"></a>
+</p>
 
 Most booru boards manage their own file storage, not allowing users to use an existing file folder structure. This board is designed to use external libraries similar to Immich. Additionally, the job system was inspired by Immich as well. That includes scheduled library scanning, thumbnail generation etc.
 
