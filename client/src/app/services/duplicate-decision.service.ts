@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { type Observable, filter, map } from 'rxjs';
+import { type Observable, defer, filter, map, switchMap } from 'rxjs';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { ConfirmService } from '@services/confirm.service';
-import { type DuplicateComparePost, type MergeRequest } from '@shared/components/duplicate-compare/duplicate-compare-overlay.component';
+import { PendingMergeService } from '@services/pending-merge.service';
+import { type DuplicateComparePost } from '@shared/components/duplicate-compare/duplicate-compare-overlay.component';
 import { getPostFilePlacementLabel } from '@shared/components/duplicate-compare/duplicate-posts';
 import { getFileNameFromPath } from '@shared/utils/utils';
 
@@ -24,8 +25,9 @@ export interface DuplicateDecision {
 export class DuplicateDecisionService {
   private readonly damebooru = inject(DamebooruService);
   private readonly confirmService = inject(ConfirmService);
+  private readonly pendingMerge = inject(PendingMergeService);
 
-  merge({ keeper, removed }: MergeRequest): Observable<DuplicateDecision> {
+  merge(keeper: DuplicateComparePost, removed: DuplicateComparePost[]): Observable<DuplicateDecision> {
     const removedIds = removed.map(post => post.id);
     const others = removed.length === 1 ? 'Other' : 'Others';
     return this.confirmService.choose({
@@ -42,7 +44,7 @@ export class DuplicateDecisionService {
     ]).pipe(
       filter(choice => choice !== null),
       map(choice => ({
-        save: this.damebooru.mergeDuplicates(keeper.id, removedIds, choice === 'delete'),
+        save: this.afterPendingMerge(this.damebooru.mergeDuplicates(keeper.id, removedIds, choice === 'delete')),
         successMessage: `Kept one post and ${choice === 'delete' ? 'deleted' : 'excluded'} ${removed.length}.`,
         failureMessage: 'Failed to merge the posts.',
         postIds: [keeper.id, ...removedIds],
@@ -64,7 +66,7 @@ export class DuplicateDecisionService {
       confirmText: 'Exclude',
       variant: 'warning',
     }, {
-      save: this.damebooru.excludeDuplicatePost(post.id),
+      save: this.afterPendingMerge(this.damebooru.excludeDuplicatePost(post.id)),
       successMessage: 'Post excluded.',
       failureMessage: 'Failed to exclude the post.',
       postIds: [post.id],
@@ -84,7 +86,7 @@ export class DuplicateDecisionService {
       confirmText: 'Delete',
       variant: 'danger',
     }, {
-      save: this.damebooru.deleteDuplicatePost(post.id),
+      save: this.afterPendingMerge(this.damebooru.deleteDuplicatePost(post.id)),
       successMessage: 'Post and files deleted.',
       failureMessage: 'Failed to delete the post.',
       postIds: [post.id],
@@ -98,7 +100,7 @@ export class DuplicateDecisionService {
     const newIds = posts.filter(post => post.variantGroupId === null).map(post => post.id);
     const joinsGroups = new Set(posts.map(post => post.variantGroupId).filter(id => id !== null)).size > 1;
     return {
-      save: this.damebooru.markVariants(postIds),
+      save: this.afterPendingMerge(this.damebooru.markVariants(postIds)),
       successMessage: 'Marked as variants.',
       failureMessage: 'Failed to mark the posts as variants.',
       postIds,
@@ -111,13 +113,18 @@ export class DuplicateDecisionService {
     const ids = posts.map(post => post.id);
     const otherIds = otherPosts.map(post => post.id);
     return {
-      save: this.damebooru.markNotRelated(ids, otherIds),
+      save: this.afterPendingMerge(this.damebooru.markNotRelated(ids, otherIds)),
       successMessage: 'Marked as not related.',
       failureMessage: 'Failed to mark the posts as not related.',
       postIds: [...ids, ...otherIds],
       removedPostIds: [],
       undo: this.damebooru.returnNotRelatedToReview(ids, otherIds),
     };
+  }
+
+  /** Decisions can build on each other, so they are saved in the order they were made. */
+  private afterPendingMerge(save: Observable<void>): Observable<void> {
+    return defer(() => this.pendingMerge.flush()).pipe(switchMap(() => save));
   }
 
   private confirm(options: Parameters<ConfirmService['confirm']>[0], decision: DuplicateDecision): Observable<DuplicateDecision> {

@@ -53,13 +53,10 @@
                   <span class="truncate text-sm font-medium text-fg" [title]="item.name">{{ item.name }}</span>
                 }
               </div>
-              <div class="mt-0.5 text-xs text-fg-muted">
+              <div class="mt-0.5 text-sm text-fg-muted">
                 <span [class.font-semibold]="hasMorePixels(item, panel.other)" [class.text-success]="hasMorePixels(item, panel.other)">{{ item | dimensions }}</span>
-                @if (item.format) { · {{ item.format }} }
-                @if (item.sizeBytes) { · {{ item.sizeBytes | fileSize }} }
-                @if (item.badge) {
-                  · <span class="text-success">{{ item.badge }}</span>
-                }
+                @if (item.format) { · <span class="text-fg">{{ item.format }}</span> }
+                @if (item.sizeBytes) { · <span class="text-fg">{{ item.sizeBytes | fileSize }}</span> }
               </div>
             </div>
             @if (actionsTemplate(); as template) {

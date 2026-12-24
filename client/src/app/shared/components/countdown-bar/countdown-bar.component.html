@@ -1,0 +1,4 @@
+<!-- Tracking the end time recreates the bar for a new countdown, which restarts its animation. -->
+@for (end of [endsAt()]; track end) {
+  <div class="bar absolute inset-x-0 bottom-0 h-1 origin-left bg-accent" [style.animation-duration.ms]="remainingMs()" aria-hidden="true"></div>
+}

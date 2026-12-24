@@ -1,3 +1,13 @@
+:host {
+  --toast-offscreen: 100%;
+}
+
+@media (width >= 48rem) {
+  :host {
+    --toast-offscreen: -100%;
+  }
+}
+
 .toast-enter {
   animation: toast-slide-in 300ms ease-out;
 }
@@ -8,7 +18,7 @@
 
 @keyframes toast-slide-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(var(--toast-offscreen));
     opacity: 0;
   }
 }

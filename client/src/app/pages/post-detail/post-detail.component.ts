@@ -18,6 +18,7 @@ import {
   type Observable,
   Subject,
   filter,
+  firstValueFrom,
   fromEvent,
   switchMap,
   catchError,
@@ -76,6 +77,7 @@ import { DateTimePipe } from "@shared/pipes/date-time.pipe";
 import { errorMessage } from "@shared/utils/http-error";
 import { getAutoTagProviderLabel } from "@shared/utils/auto-tag-provider";
 import { type DuplicateDecision, DuplicateDecisionService } from "@services/duplicate-decision.service";
+import { PendingMergeService } from "@services/pending-merge.service";
 import { DuplicateCompareOverlayComponent, type DuplicateCompareGroup, type DuplicateComparePost, type MergeRequest } from "@shared/components/duplicate-compare/duplicate-compare-overlay.component";
 import { BetterCopyModalComponent } from "./better-copy-modal.component";
 
@@ -297,11 +299,21 @@ export class PostDetailComponent {
     return position === undefined || total === null ? null : { current: position + 1, total };
   });
 
-  relatedPosts = signal<RelatedPosts | null>(null);
+  private readonly loadedRelatedPosts = signal<RelatedPosts | null>(null);
+  readonly relatedPosts = computed<RelatedPosts | null>(() => {
+    const related = this.loadedRelatedPosts();
+    const removedIds = this.pendingMerge.removedPostIds();
+    return related && {
+      ...related,
+      variants: related.variants.filter(post => !removedIds.has(post.id)),
+      similar: related.similar.filter(post => !removedIds.has(post.id)),
+    };
+  });
   isRelatedPostsLoading = signal(false);
   isRelationSaving = signal(false);
   readonly comparison = signal<DuplicateCompareGroup | null>(null);
   readonly decisions = inject(DuplicateDecisionService);
+  private readonly pendingMerge = inject(PendingMergeService);
   private relatedPostsLoadedForPostId: number | null = null;
   readonly relatedTabLabel = computed(() => {
     const count = this.post()?.variantCount ?? 0;
@@ -322,6 +334,14 @@ export class PostDetailComponent {
   private readonly heldNavigationKeys = new Set<string>();
 
   constructor() {
+    this.pendingMerge.saved.pipe(takeUntilDestroyed()).subscribe(({ keeper, removed }) => {
+      if (this.currentPostId() === keeper.id || removed.some(post => post.id === this.currentPostId())) {
+        this.refreshAfterRemoval(removed.map(post => post.id), keeper.id);
+      } else {
+        this.dropFromNavigation(removed.map(post => post.id));
+      }
+    });
+
     effect(() => {
       const postId = this.currentPostId();
       if (postId === this.lastResetPostId) {
@@ -728,7 +748,7 @@ export class PostDetailComponent {
         if (this.editService.isEditing()) {
           this.cancelEditing();
         } else {
-          this.startEditing();
+          void this.startEditing();
         }
       });
 
@@ -1019,9 +1039,25 @@ export class PostDetailComponent {
   }
 
   // Edit mode methods
-  startEditing() {
+  async startEditing() {
+    // Saving an edit replaces all tags and sources, so it has to start from the merged ones.
+    if (this.pendingMerge.hasUnsaved()) {
+      const postId = this.currentPostId();
+      await this.pendingMerge.flush();
+      if (postId === null || this.currentPostId() !== postId) {
+        return;
+      }
+
+      try {
+        this.replacePostInWindow(await firstValueFrom(this.damebooru.getPost(postId)));
+      } catch (error) {
+        this.toastService.error(errorMessage('Failed to load the post', error));
+        return;
+      }
+    }
+
     const post = this.post();
-    if (post) {
+    if (post && !this.editService.isEditing()) {
       this.editService.startEditing(post);
       this.sourcesValue.set((post.sources || []).join("\n"));
     }
@@ -1242,7 +1278,11 @@ export class PostDetailComponent {
   }
 
   onMergeCompared(request: MergeRequest): void {
-    this.decisions.merge(request).subscribe(decision => this.decide(decision));
+    this.comparison.set(null);
+    this.pendingMerge.schedule(request);
+    if (request.removed.some(post => post.id === this.currentPostId())) {
+      void this.navigateToPostId(request.keeper.id);
+    }
   }
 
   onExcludeCompared(post: DuplicateComparePost): void {
@@ -1265,22 +1305,28 @@ export class PostDetailComponent {
           run: () => this.returnToReview(undo, postIds),
         });
 
-        const dropRemovedPosts = () =>
-          this.navigationPosts.update(posts => posts.filter(post => !removedPostIds.includes(post.id)));
-        const currentId = this.currentPostId();
-        if (currentId !== null && removedPostIds.includes(currentId)) {
-          // The current post has to stay in the window until the page has left it.
-          void this.navigateToPostId(comparedIds.find(id => !removedPostIds.includes(id)))?.then(dropRemovedPosts);
-        } else {
-          dropRemovedPosts();
-          this.refreshAfterRelationChange();
-        }
+        this.refreshAfterRemoval(removedPostIds, comparedIds.find(id => !removedPostIds.includes(id)));
       },
       error: (error) => {
         this.isRelationSaving.set(false);
         this.toastService.error(errorMessage(failureMessage.replace(/\.$/, ''), error));
       },
     });
+  }
+
+  private refreshAfterRemoval(removedPostIds: number[], remainingPostId: number | undefined): void {
+    const currentId = this.currentPostId();
+    if (currentId !== null && removedPostIds.includes(currentId)) {
+      // The current post has to stay in the window until the page has left it.
+      void this.navigateToPostId(remainingPostId)?.then(() => this.dropFromNavigation(removedPostIds));
+    } else {
+      this.dropFromNavigation(removedPostIds);
+      this.refreshAfterRelationChange();
+    }
+  }
+
+  private dropFromNavigation(postIds: number[]): void {
+    this.navigationPosts.update(posts => posts.filter(post => !postIds.includes(post.id)));
   }
 
   returnVariantToReview(variant: RelatedPost): void {
@@ -1514,7 +1560,7 @@ export class PostDetailComponent {
             return;
           }
 
-          this.relatedPosts.set(related);
+          this.loadedRelatedPosts.set(related);
           this.setVariantCount([postId, ...related.variants.map(variant => variant.id)], related.variants.length);
           this.isRelatedPostsLoading.set(false);
         },
@@ -1609,7 +1655,7 @@ export class PostDetailComponent {
     }
 
     if (this.relatedPostsLoadedForPostId !== postId) {
-      this.relatedPosts.set(null);
+      this.loadedRelatedPosts.set(null);
       this.relatedPostsLoadedForPostId = null;
       this.isRelatedPostsLoading.set(false);
     }

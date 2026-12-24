@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, HostListener, LOCALE_ID, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, LOCALE_ID, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule, formatNumber } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { type Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import {
   type DuplicateGroup,
@@ -28,9 +29,10 @@ import { DisplayPathPipe } from '@shared/pipes/display-path.pipe';
 import { PaginatorComponent } from '@shared/components/paginator/paginator.component';
 import { PostPreviewOverlayComponent } from '@shared/components/post-preview-overlay/post-preview-overlay.component';
 import { PostHoverPreview } from '@shared/components/post-preview-overlay/post-hover-preview';
-import { DuplicateCompareOverlayComponent, type DuplicateComparePost, type MergeRequest } from '@shared/components/duplicate-compare/duplicate-compare-overlay.component';
+import { DuplicateCompareOverlayComponent, type DuplicateComparePost, type MergeRequest, type PreviousDecision } from '@shared/components/duplicate-compare/duplicate-compare-overlay.component';
 import { areVariants, getBestQualityPost, getPostFilePlacementLabel } from '@shared/components/duplicate-compare/duplicate-posts';
 import { type DuplicateDecision, DuplicateDecisionService } from '@services/duplicate-decision.service';
+import { PendingMergeService } from '@services/pending-merge.service';
 import { PageComponent } from '@shared/components/page/page.component';
 
 type DuplicateViewFilter = 'same-folder' | 'different-folder';
@@ -50,6 +52,11 @@ interface VisibleDuplicatePost {
   variantGroupId: number | null;
   files: DuplicatePostFile[];
   contentType?: string;
+}
+
+interface SavedDecision {
+  message: string;
+  undo: () => void;
 }
 
 interface ExactClusterFileView {
@@ -97,6 +104,7 @@ export class DuplicatesPageComponent {
   private readonly damebooru = inject(DamebooruService);
   private readonly confirmService = inject(ConfirmService);
   private readonly decisions = inject(DuplicateDecisionService);
+  private readonly pendingMerge = inject(PendingMergeService);
   private readonly toast = inject(ToastService);
   private readonly locale = inject(LOCALE_ID);
   readonly hoverPreview = inject(PostHoverPreview);
@@ -118,8 +126,13 @@ export class DuplicatesPageComponent {
     ?? (this.exactClusters().some(cluster => cluster.hasSameFolderDuplicates) ? 'same-folder' : 'different-folder'));
   /** Set while a decision is being saved and the groups are reloading. */
   readonly isDeciding = signal(false);
-  /** Takes back the last decision, if it can be taken back. */
-  readonly undoLastDecision = signal<(() => void) | null>(null);
+  /** The last decision, if it was saved right away and can be taken back. */
+  private readonly savedDecision = signal<SavedDecision | null>(null);
+  readonly previousDecision = computed<PreviousDecision | null>(() => {
+    const pending = this.pendingMerge.pending();
+    const saved = this.savedDecision();
+    return pending ?? (saved && { message: saved.message, endsAt: null });
+  });
   private readonly comparePostIds = signal<ReadonlySet<number>>(new Set());
   readonly visiblePageSize = 25;
   exactPage = signal(1);
@@ -130,6 +143,19 @@ export class DuplicatesPageComponent {
   private reviewTabInitialized = false;
   private variantsTabInitialized = false;
   private excludedTabInitialized = false;
+
+  constructor() {
+    effect(() => this.pendingMerge.shownOnPage.set(this.compareGroup() !== null));
+    inject(DestroyRef).onDestroy(() => this.pendingMerge.shownOnPage.set(false));
+
+    // The review groups already hide the merged posts, and reloading them would reset the zoom of an open comparison.
+    this.pendingMerge.saved.pipe(takeUntilDestroyed()).subscribe(() => this.reloadOtherTabs());
+    this.pendingMerge.undone.pipe(takeUntilDestroyed()).subscribe(({ keeper, removed }) => {
+      if (this.compareIndex() >= 0) {
+        this.comparePostIds.set(new Set([keeper, ...removed].map(post => post.id)));
+      }
+    });
+  }
 
   onExactTabInit() {
     if (this.exactTabInitialized) {
@@ -173,7 +199,8 @@ export class DuplicatesPageComponent {
   }
 
   readonly visibleGroups = computed<VisibleDuplicateGroup[]>(() => {
-    return this.groups().map(group => {
+    const removedIds = this.pendingMerge.removedPostIds();
+    return this.groups().flatMap(group => withoutPosts(group, removedIds) ?? []).map(group => {
       const files = group.posts.flatMap(post => this.getDuplicatePostFiles(post));
       const spansLibraries = new Set(files.map(file => file.libraryId)).size > 1;
 
@@ -299,6 +326,17 @@ export class DuplicatesPageComponent {
     } else {
       this.closeCompareGroup();
       this.toast.success('Reached the end of the review queue.');
+      const saved = this.savedDecision();
+      if (saved) {
+        this.toastWithUndo(saved);
+      }
+    }
+  }
+
+  /** Moves on to the group that took the compared one's place, if that one is gone from the queue. */
+  private leaveFinishedGroup(comparedIndex: number): void {
+    if (comparedIndex >= 0 && this.compareIndex() < 0) {
+      this.compareGroupAt(comparedIndex);
     }
   }
 
@@ -330,7 +368,7 @@ export class DuplicatesPageComponent {
   }
 
   isBestTarget(group: VisibleDuplicateGroup, post: VisibleDuplicatePost): boolean {
-    return getBestQualityPost(this.getTargetPosts(group)).id === post.id;
+    return getBestQualityPost(this.getTargetPosts(group))?.id === post.id;
   }
 
   /** Why the group's posts can't be merged into one, or null if they can. */
@@ -346,11 +384,16 @@ export class DuplicatesPageComponent {
   }
 
   onKeepPost(group: VisibleDuplicateGroup, keeper: VisibleDuplicatePost) {
-    this.onMerge({ keeper, removed: this.getTargetPosts(group).filter(post => post.id !== keeper.id) });
+    const removed = this.getTargetPosts(group).filter(post => post.id !== keeper.id);
+    this.decisions.merge(keeper, removed).subscribe(decision => this.decide(decision));
   }
 
-  onMerge(request: MergeRequest) {
-    this.decisions.merge(request).subscribe(decision => this.decide(decision));
+  onMergeCompared(request: MergeRequest) {
+    const comparedIndex = this.compareIndex();
+    this.savedDecision.set(null);
+    this.pendingMerge.schedule(request);
+    this.visiblePage.set(this.visibleCurrentPage());
+    this.leaveFinishedGroup(comparedIndex);
   }
 
   onMarkVariants(posts: DuplicateComparePost[]) {
@@ -364,13 +407,20 @@ export class DuplicatesPageComponent {
   /** Saves a decision and reloads the groups. If the compared group is finished, the next one takes its place. */
   private decide({ save, successMessage, failureMessage, postIds, undo }: DuplicateDecision) {
     this.isDeciding.set(true);
-    this.undoLastDecision.set(null);
+    this.savedDecision.set(null);
     save.subscribe({
       next: () => {
         this.reloadDuplicatesAndExcluded();
-        const run = undo ? () => this.undoDecision(undo, postIds) : null;
-        this.undoLastDecision.set(run);
-        this.toast.success(successMessage, undefined, run ? { label: 'Undo', run } : undefined);
+        if (!undo) {
+          this.toast.success(successMessage);
+          return;
+        }
+
+        const saved = { message: successMessage, undo: () => this.undoDecision(undo, postIds) };
+        this.savedDecision.set(saved);
+        if (!this.compareGroup()) {
+          this.toastWithUndo(saved);
+        }
       },
       error: () => {
         this.reloadDuplicatesAndExcluded();
@@ -379,9 +429,21 @@ export class DuplicatesPageComponent {
     });
   }
 
+  undoPreviousDecision() {
+    if (this.pendingMerge.pending()) {
+      this.pendingMerge.undo();
+    } else {
+      this.savedDecision()?.undo();
+    }
+  }
+
+  private toastWithUndo({ message, undo }: SavedDecision) {
+    this.toast.success(message, undefined, { label: 'Undo', run: undo });
+  }
+
   private undoDecision(undo: Observable<void>, postIds: number[]) {
     this.isDeciding.set(true);
-    this.undoLastDecision.set(null);
+    this.savedDecision.set(null);
     undo.subscribe({
       next: () => {
         this.reloadDuplicatesAndExcluded(postIds);
@@ -521,9 +583,7 @@ export class DuplicatesPageComponent {
         this.selectedPostIds.set(new Set());
         this.choosingKeeperKey.set(null);
         this.visiblePage.set(Math.min(this.visiblePage(), this.visibleTotalPages()));
-        if (comparedIndex >= 0 && this.compareIndex() < 0) {
-          this.compareGroupAt(comparedIndex);
-        }
+        this.leaveFinishedGroup(comparedIndex);
         this.isDeciding.set(false);
       },
       error: () => this.isDeciding.set(false)
@@ -649,12 +709,16 @@ export class DuplicatesPageComponent {
   }
 
   private reloadDuplicatesAndExcluded(comparePostIds?: number[]) {
-    if (this.exactTabInitialized) {
-      this.loadExactClusters();
-    }
-
     if (this.reviewTabInitialized) {
       this.loadGroups(comparePostIds);
+    }
+
+    this.reloadOtherTabs();
+  }
+
+  private reloadOtherTabs() {
+    if (this.exactTabInitialized) {
+      this.loadExactClusters();
     }
 
     if (this.variantsTabInitialized) {
@@ -665,6 +729,25 @@ export class DuplicatesPageComponent {
       this.loadExcludedFiles();
     }
   }
+}
+
+/** The group without the given posts and any posts that were only similar to them, or null if nothing is left to review. */
+function withoutPosts(group: DuplicateGroup, removedIds: ReadonlySet<number>): DuplicateGroup | null {
+  if (!group.posts.some(post => removedIds.has(post.id))) {
+    return group;
+  }
+
+  const suggestedPairs = group.suggestedPairs.filter(pair => !removedIds.has(pair.postAId) && !removedIds.has(pair.postBId));
+  if (suggestedPairs.length === 0) {
+    return null;
+  }
+
+  const pairedIds = new Set(suggestedPairs.flatMap(pair => [pair.postAId, pair.postBId]));
+  return {
+    posts: group.posts.filter(post => pairedIds.has(post.id)),
+    suggestedPairs,
+    similarityPercent: suggestedPairs[suggestedPairs.length - 1].similarityPercent,
+  };
 }
 
 function splitPath(path: string): string[] {

@@ -7,10 +7,11 @@ import { HotkeysService } from '@services/hotkeys.service';
 import { type DuplicatePostFile, type SuggestedPair } from '@models';
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { type CompareItem, CompareModalComponent, type CompareSide } from '@shared/components/compare-modal/compare-modal.component';
+import { CountdownBarComponent } from '@shared/components/countdown-bar/countdown-bar.component';
 import { FileNamePipe } from '@shared/pipes/file-name.pipe';
 import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
 import { formatPathForDisplay, getFileFormat, getFileNameFromPath } from '@shared/utils/utils';
-import { areVariants, getBestQualityPost } from './duplicate-posts';
+import { areVariants, describeQualityAdvantage } from './duplicate-posts';
 
 export interface DuplicateComparePost {
   id: number;
@@ -35,6 +36,15 @@ export interface DuplicateCompareGroup {
 export interface MergeRequest {
   keeper: DuplicateComparePost;
   removed: DuplicateComparePost[];
+  /** Otherwise the removed files stay on disk as excluded. */
+  deleteFiles: boolean;
+}
+
+/** The decision made before the shown pair came up, which can still be undone. */
+export interface PreviousDecision {
+  message: string;
+  /** When it can no longer be undone, in epoch milliseconds, if there is a limit. */
+  endsAt: number | null;
 }
 
 @Component({
@@ -42,6 +52,7 @@ export interface MergeRequest {
   standalone: true,
   imports: [
     CompareModalComponent,
+    CountdownBarComponent,
     DimensionsPipe,
     RouterLink,
     CdkMenuTrigger,
@@ -60,10 +71,10 @@ export class DuplicateCompareOverlayComponent {
   private readonly compareModal = viewChild(CompareModalComponent);
 
   readonly group = input.required<DuplicateCompareGroup>();
-  /** Position in the review queue, like "3 of 20". Skip and Undo only show up in a queue. */
+  /** Position in the review queue, like "3 of 20". Skip only shows up in a queue. */
   readonly progress = input<string | null>(null);
   readonly busy = input(false);
-  readonly canUndo = input(false);
+  readonly previousDecision = input<PreviousDecision | null>(null);
 
   readonly closed = output<void>();
   readonly excludePost = output<DuplicateComparePost>();
@@ -76,8 +87,6 @@ export class DuplicateCompareOverlayComponent {
 
   private readonly selectedLeftId = signal<number | null>(null);
   private readonly selectedRightId = signal<number | null>(null);
-  /** After "Keep one", until the user picks which of the two to keep. */
-  readonly choosingKeeper = signal(false);
 
   /** With only two posts there is nothing to pick, so the panels show plain names instead of selectors. */
   readonly canChoosePosts = computed(() => this.group().posts.length > 2);
@@ -93,8 +102,6 @@ export class DuplicateCompareOverlayComponent {
     const others = posts.filter(post => post.id !== left.id);
     return others.find(post => post.id === this.selectedRightId()) ?? others[0] ?? left;
   });
-
-  private readonly bestPostId = computed(() => getBestQualityPost([this.leftPost(), this.rightPost()]).id);
 
   readonly alreadyVariants = computed(() => areVariants(this.leftPost(), this.rightPost()));
 
@@ -113,37 +120,29 @@ export class DuplicateCompareOverlayComponent {
       const [left, right] = pair ? posts.filter(post => post.id === pair.postAId || post.id === pair.postBId) : posts;
       this.selectedLeftId.set(left.id);
       this.selectedRightId.set(right?.id ?? null);
-      this.choosingKeeper.set(false);
       untracked(() => this.compareModal()?.reset());
     });
 
-    this.onHotkey('1', () => this.choosingKeeper() ? this.keep('left') : this.onSame());
-    this.onHotkey('2', () => this.choosingKeeper() ? this.keep('right') : this.onVariants());
-    this.onHotkey('3', () => {
-      if (!this.choosingKeeper()) {
-        this.onNotRelated();
-      }
-    });
-    this.onHotkey('4', () => {
-      if (!this.choosingKeeper() && this.progress() !== null) {
+    this.onHotkey('1', () => this.keep('left'));
+    this.onHotkey('2', () => this.keep('right'));
+    this.onHotkey('3', () => this.onVariants());
+    this.onHotkey('4', () => this.onNotRelated());
+    this.onHotkey('5', () => {
+      if (this.progress() !== null) {
         this.skip.emit();
       }
     });
     this.onHotkey('u', () => {
-      if (!this.choosingKeeper() && this.canUndo()) {
+      if (this.previousDecision()) {
         this.undo.emit();
       }
     });
   }
 
-  onSame(): void {
+  keep(side: CompareSide, deleteOther = true): void {
     if (!this.alreadyVariants()) {
-      this.choosingKeeper.set(true);
+      this.merge.emit({ keeper: this.getPost(side), removed: [this.getPost(getOtherSide(side))], deleteFiles: deleteOther });
     }
-  }
-
-  keep(side: CompareSide): void {
-    this.merge.emit({ keeper: this.getPost(side), removed: [this.getPost(side === 'left' ? 'right' : 'left')] });
   }
 
   onVariants(): void {
@@ -164,7 +163,10 @@ export class DuplicateCompareOverlayComponent {
 
   selectPost(side: CompareSide, post: DuplicateComparePost): void {
     (side === 'left' ? this.selectedLeftId : this.selectedRightId).set(post.id);
-    this.choosingKeeper.set(false);
+  }
+
+  getQualityAdvantage(side: CompareSide): string | null {
+    return describeQualityAdvantage(this.getPost(side), this.getPost(getOtherSide(side)));
   }
 
   getFormat(post: DuplicateComparePost): string {
@@ -175,6 +177,8 @@ export class DuplicateCompareOverlayComponent {
     const separator = Math.max(post.relativePath.lastIndexOf('/'), post.relativePath.lastIndexOf('\\'));
     return formatPathForDisplay(separator < 0 ? '' : post.relativePath.slice(0, separator)) || '(library root)';
   }
+
+  readonly getOtherSide = getOtherSide;
 
   private onHotkey(key: string, action: () => void): void {
     this.hotkeys.on(key).pipe(takeUntilDestroyed()).subscribe(event => {
@@ -195,7 +199,10 @@ export class DuplicateCompareOverlayComponent {
       height: post.height,
       sizeBytes: post.sizeBytes,
       format: this.getFormat(post),
-      badge: this.choosingKeeper() && post.id === this.bestPostId() ? 'best quality' : undefined,
     };
   }
+}
+
+function getOtherSide(side: CompareSide): CompareSide {
+  return side === 'left' ? 'right' : 'left';
 }

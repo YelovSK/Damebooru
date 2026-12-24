@@ -17,37 +17,39 @@
     }
   </span>
 
-  <div compareFooter class="flex shrink-0 flex-wrap items-center justify-center gap-2">
-    @if (choosingKeeper()) {
-      <span class="text-sm font-medium text-fg">Which one do you want to keep? The other will be <span class="text-danger">removed</span>.</span>
-      <button appButton type="button" variant="ghost" [disabled]="busy()" (click)="choosingKeeper.set(false)">Cancel</button>
-    } @else {
-      <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onSame()"
-        [appTooltip]="alreadyVariants() ? 'These are already variants' : 'Copies of the same image: keep one, merge the metadata and remove the other'">
-        Keep one… <span class="hidden text-xs opacity-60 md:inline">1</span>
-      </button>
+  <div compareFooter class="grid shrink-0 items-center gap-2 md:grid-cols-[1fr_auto_1fr]">
+    @if (previousDecision(); as previous) {
+      <div class="relative flex h-10 min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-line bg-sunken pl-3 pr-1 text-sm md:max-w-md">
+        <span class="shrink-0 text-fg-subtle">Previous</span>
+        <span class="min-w-0 grow truncate text-fg" [title]="previous.message">{{ previous.message }}</span>
+        <button appButton type="button" variant="ghost" size="sm" class="shrink-0" [disabled]="busy()" (click)="undo.emit()">
+          Undo <span class="hidden text-xs opacity-60 md:inline">U</span>
+        </button>
+        @if (previous.endsAt; as endsAt) {
+          <app-countdown-bar [endsAt]="endsAt" />
+        }
+      </div>
+    }
+    <div class="flex flex-wrap items-center justify-center gap-2 md:col-start-2">
       <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onVariants()"
         [appTooltip]="alreadyVariants() ? 'These are already variants' : 'Different versions of the same picture: keep both and link them'">
-        Variants <span class="hidden text-xs opacity-60 md:inline">2</span>
+        Variants <span class="hidden text-xs opacity-60 md:inline">3</span>
       </button>
       <button appButton type="button" [disabled]="busy() || alreadyVariants()" (click)="onNotRelated()"
         [appTooltip]="alreadyVariants() ? 'These are already variants' : 'These have nothing to do with each other'">
-        Not related <span class="hidden text-xs opacity-60 md:inline">3</span>
+        Not related <span class="hidden text-xs opacity-60 md:inline">4</span>
       </button>
       @if (progress() !== null) {
         <button appButton type="button" variant="ghost" [disabled]="busy()" (click)="skip.emit()">
-          Skip <span class="hidden text-xs opacity-60 md:inline">4</span>
-        </button>
-        <button appButton type="button" variant="ghost" [disabled]="busy() || !canUndo()" (click)="undo.emit()" appTooltip="Take back the last Variants or Not related">
-          Undo <span class="hidden text-xs opacity-60 md:inline">U</span>
+          Skip <span class="hidden text-xs opacity-60 md:inline">5</span>
         </button>
       }
-    }
+    </div>
   </div>
 </app-compare-modal>
 
 <ng-template #postPicker let-item let-other="other" let-side="side" let-flipping="flipping">
-  @let otherPost = getPost(side === 'left' ? 'right' : 'left');
+  @let otherPost = getPost(getOtherSide(side));
   <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
     [cdkMenuTriggerFor]="postMenu" [title]="item.name">
     <span class="truncate">{{ item.name }}</span>
@@ -92,6 +94,7 @@
   </button>
   <ng-template #removeMenu>
     <div class="min-w-44" appMenu>
+      <button appMenuItem [cdkMenuItemDisabled]="alreadyVariants()" (cdkMenuItemTriggered)="keep(getOtherSide(side), false)">Merge into the other, keep file on disk</button>
       <button appMenuItem (cdkMenuItemTriggered)="excludePost.emit(getPost(side))">Exclude without merging</button>
       <button appMenuItem class="text-danger" (cdkMenuItemTriggered)="deletePost.emit(getPost(side))">Delete without merging</button>
     </div>
@@ -101,9 +104,14 @@
 <ng-template #panelFooter let-side="side">
   @let post = getPost(side);
   <span class="min-w-0 truncate text-xs/8 text-fg-subtle" [title]="post.relativePath">{{ getFolder(post) }}</span>
-  @if (choosingKeeper()) {
-    <button appButton type="button" variant="primary" size="sm" class="shrink-0" [disabled]="busy()" (click)="keep(side)">
+  @let advantage = getQualityAdvantage(side);
+  <div class="flex shrink-0 items-center gap-2">
+    @if (advantage) {
+      <span class="rounded-md bg-success/15 px-2 py-1 text-sm font-semibold text-success">{{ advantage }}</span>
+    }
+    <button appButton type="button" size="sm" [variant]="advantage ? 'primary' : 'secondary'" [disabled]="busy() || alreadyVariants()" (click)="keep(side)"
+      [appTooltip]="alreadyVariants() ? 'These are already variants' : 'Merge the metadata of the other into this one and delete the other'">
       Keep this <span class="hidden text-xs opacity-60 md:inline">{{ side === 'left' ? 1 : 2 }}</span>
     </button>
-  }
+  </div>
 </ng-template>

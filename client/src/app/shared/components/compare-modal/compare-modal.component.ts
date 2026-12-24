@@ -19,7 +19,6 @@ export interface CompareItem {
   height: number | null;
   sizeBytes: number | null;
   format?: string;
-  badge?: string;
 }
 
 export interface ComparePanelContext {
