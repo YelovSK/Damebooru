@@ -106,13 +106,6 @@ AI tagging suggestion/apply thresholds are runtime settings stored in SQLite and
 
 The optional `ai-tagging` service is a separate FastAPI container. The ASP.NET server talks to it over the Docker Compose network using `Damebooru__AiTagging__BaseUrl`, usually `http://ai-tagging:8000`.
 
-If your Docker UI does not support Compose profiles, remove this block from the `ai-tagging` service in your real compose file:
-
-```yaml
-profiles:
-  - ai
-```
-
 CPU image example:
 
 ```yaml

@@ -3,18 +3,13 @@ services:
     image: ghcr.io/yelovsk/damebooru-server:latest
     restart: unless-stopped
     environment:
-      ASPNETCORE_HTTP_PORTS: "${SERVER_PORT:-6666}"
-      TZ: "${TZ:-UTC}"
-      Damebooru__Storage__DatabasePath: /app/data/damebooru.db
-      Damebooru__Storage__ThumbnailPath: /app/data/thumbnails
-      Damebooru__Auth__Enabled: "${AUTH_ENABLED:-true}"
-      Damebooru__Auth__Username: "${AUTH_USERNAME:-admin}"
-      Damebooru__Proxy__TrustForwardedHeaders: "${TRUST_FORWARDED_HEADERS:-false}"
-      Damebooru__AiTagging__Enabled: "${AI_TAGGING_ENABLED:-false}"
-      Damebooru__AiTagging__BaseUrl: "${AI_TAGGING_BASE_URL:-http://ai-tagging:8000}"
-      Damebooru__ExternalApis__Danbooru__Username: "${DANBOORU_USERNAME:-}"
-      Damebooru__ExternalApis__Gelbooru__UserId: "${GELBOORU_USER_ID:-}"
-      Damebooru__ExternalApis__Iqdb__BaseUrl: "${IQDB_BASE_URL:-https://iqdb.org}"
+      TZ: UTC
+      # Damebooru__Auth__Username: admin
+      # Damebooru__ExternalApis__Danbooru__Username: your-username
+      # Damebooru__ExternalApis__Gelbooru__UserId: "123456"
+      # Damebooru__AiTagging__Enabled: "true"
+      # Only behind a trusted reverse proxy
+      # Damebooru__Proxy__TrustForwardedHeaders: "true"
     secrets:
       - source: auth_password
         target: Damebooru__Auth__Password
@@ -26,32 +21,24 @@ services:
         target: Damebooru__ExternalApis__Gelbooru__ApiKey
     volumes:
       - ./data/server:/app/data
-      - ${MEDIA_PATH:-./media}:/media
+      - ./media:/media
 
   client:
     image: ghcr.io/yelovsk/damebooru-client:latest
     restart: unless-stopped
     depends_on:
       - server
-    environment:
-      BACKEND_HOST: server
-      BACKEND_PORT: "${SERVER_PORT:-6666}"
     ports:
-      - "${CLIENT_PORT:-8080}:80"
+      - "8080:80"
 
-  ai-tagging:
-    image: ghcr.io/yelovsk/damebooru-ai-tagging:${AI_TAGGING_TAG:-latest}
-    restart: unless-stopped
-    profiles:
-      - ai
-    environment:
-      AI_TAGGING_MODEL: "${AI_TAGGING_MODEL:-camie-v2}"
-      AI_TAGGING_PROVIDER: "${AI_TAGGING_PROVIDER:-cpu}"
-      AI_TAGGING_OPENVINO_DEVICE: "${AI_TAGGING_OPENVINO_DEVICE:-CPU}"
-      AI_TAGGING_OPENVINO_CACHE_DIR: "${AI_TAGGING_OPENVINO_CACHE_DIR:-/openvino-cache}"
-    volumes:
-      - ./data/ai-tagging/models:/models
-      - ./data/ai-tagging/openvino-cache:/openvino-cache
+  # Local AI tagging; also set Damebooru__AiTagging__Enabled above
+  # ai-tagging:
+  #   image: ghcr.io/yelovsk/damebooru-ai-tagging:latest
+  #   restart: unless-stopped
+  #   environment:
+  #     AI_TAGGING_MODEL: camie-v2
+  #   volumes:
+  #     - ./data/ai-tagging/models:/models
 
 secrets:
   auth_password:

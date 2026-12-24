@@ -4,33 +4,50 @@ Damebooru is a self-hosted booru board.
 
 Most booru boards manage their own file storage, not allowing users to use an existing file folder structure. This board is designed to use external libraries similar to Immich. Additionally, the job system was inspired by Immich as well. That includes scheduled library scanning, thumbnail generation etc.
 
-The functionality is relatively basic compared to most booru boards, as I want to use the board as a single user just to manage my own media collection.
+There are no multi-user or community features (accounts, comments, uploads, ..), as I want to use the board as a single user just to manage my own media collection.
 
-At the moment, the project is half-baked, and will very likely stay like that.
-
-**Note:** This project is NOT intended to be used by anyone else other than me. It is 100% tailored for my own use case, and I have no plans to maintain it, fix issues, or add features. Additionally, it is a personal project that I use to test agentic coding, so the code quality might be questionable, at best. Screaming at LLMs in caps didn't seem to improve the results.
+**Note:** This project is not intended to be used by anyone else other than me. It is 100% tailored for my own use case. This was the first project where I tried agentic coding, so it started mostly as a test bed.
 
 ## Tech Stack
 - ASP.NET Core backend (`server/`) + EF Core with SQLite
 - Angular frontend (`client/`)
+- Optional Python (FastAPI) service for local AI tagging (`ai-tagging/`)
 
 ## Prerequisites (Local Development)
-- .NET 10 SDK
-- Node.js 22+ with Corepack enabled for pnpm
+- .NET 11 SDK
+- Node.js 22.22.3+, 24.15+ or 26+ with Corepack enabled for pnpm
 - FFmpeg + FFprobe on `PATH` (required for video thumbnails/metadata)
 
 ## Features
+
+### Library
 - External library scanning (posts are created for images and videos in the given folder)
 - Real-time file system tracking
-- Cron jobs - library scanning, thumbnail generation, metadata extraction, and so on)
+- Inbox libraries for unsorted files, which can be moved into regular libraries with suggested folders
+- Cron jobs (library scanning, thumbnail generation, metadata extraction, and so on)
+- Export of tags and sources to a `jsonl` file in each library
+
+### Browsing and search
 - Posts grid using virtual scroll
-- Similar and duplicate post detection
-- Tags and tag categories
+- Preloading of thumbnails and data for fast navigation
+- Animated panning and zooming of images
+- Search by tags (include, exclude, OR, wildcards), rating, type, dimensions, file size, date, filename, source and more, with sorting including random (full syntax on the Help page)
+- Favorites and content ratings
+
+### Tagging
+- Tag categories, aliases and implications
+- Tags from folder names
+- Reverse search for the sources of images and videos via Danbooru, Gelbooru, SauceNAO and IQDB
+- Auto-tag from the Danbooru/Gelbooru posts found that way
+- Auto-tag images via a local AI tagging service
+
+### Duplicates and lookup
+- Similar and duplicate post detection, with side-by-side review to merge posts, group them as variants or mark them as unrelated
+- Detection of higher resolution copies on Danbooru/Gelbooru, with the option to replace the local file
+- Reverse image lookup in the library, also from the browser with the [Chrome extension](chrome-extension/README.md)
+
+### Access
 - Single-user optional authentication
-- Search syntax (include/exclude tags, types, tag count, sorting, filename, ..)
-- Move/zoom post with mouse
-- Auto-tag via SauceNAO/Iqdb + Gelbooru/Danbooru
-- Auto-tag via local AI tagging service
 
 ## Configuration
 Configuration can be provided through `server/Damebooru.Server/appsettings.json`, environment variables, or Docker Compose environment blocks/secrets.
@@ -73,11 +90,7 @@ Before applying pending migrations, the server creates a SQLite online backup in
 cp docker-compose.example.yml docker-compose.yml
 ```
 
-2. Edit values as needed:
-- `Damebooru__Auth__Username`
-- volume mounts (`./data/server`, `./media`)
-- client port mapping (`8080:80`)
-- `TRUST_FORWARDED_HEADERS=true` if running behind a TLS reverse proxy (for example Nginx Proxy Manager)
+2. Replace `./media` with your media folder, and edit anything else you need. All settings are listed in [docs/configuration.md](docs/configuration.md).
 
 3. Create Docker secret files for auth/API keys:
 
@@ -102,7 +115,7 @@ docker compose up -d
 cp docker-compose.dev.example.yml docker-compose.yml
 ```
 
-2. Create the same `./secrets/*.txt` files as in Option A before starting.
+2. Edit it and create the `./secrets/*.txt` files as in Option A.
 
 3. Build and start:
 
@@ -110,10 +123,15 @@ cp docker-compose.dev.example.yml docker-compose.yml
 docker compose up -d --build
 ```
 
+### AI Tagging (Optional)
+Uncomment the `ai-tagging` service and `Damebooru__AiTagging__Enabled` in `docker-compose.yml`, then run `docker compose up -d` again. The model is downloaded on first use.
+
+See [ai-tagging/README.md](ai-tagging/README.md) for the available models, and [docs/configuration.md](docs/configuration.md#ai-tagging-sidecar-container) for the service's settings and Intel GPU support.
+
 ## Notes
 - Client uses `BACKEND_HOST` and `BACKEND_PORT` to point Nginx to the API container.
 - In `docker-compose.example.yml`, server is intentionally not published to host by default; the client talks to it over the compose network.
-- Leave `TRUST_FORWARDED_HEADERS=false` for plain local HTTP. Set it to `true` only when the app is behind a trusted reverse proxy that sends `X-Forwarded-For` / `X-Forwarded-Proto`.
+- Set `Damebooru__Proxy__TrustForwardedHeaders` to `true` only when the app is behind a trusted reverse proxy that sends `X-Forwarded-For` / `X-Forwarded-Proto`.
 
 ## Images
 <img width="1382" height="608" alt="Screenshot 2026-02-22 165425" src="https://github.com/user-attachments/assets/9b742e92-2c1b-4620-881f-3eef7b2848c2" />
