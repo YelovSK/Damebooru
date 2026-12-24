@@ -13,11 +13,20 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/YelovSK/Damebooru"></a>
 </p>
 
+<p align="center">
+  <img src="docs/images/posts.webp" alt="Posts grid with a search">
+</p>
+
 Most booru boards manage their own file storage, not allowing users to use an existing file folder structure. This board is designed to use external libraries similar to Immich. Additionally, the job system was inspired by Immich as well. That includes scheduled library scanning, thumbnail generation etc.
 
 There are no multi-user or community features (accounts, comments, uploads, ..), as I want to use the board as a single user just to manage my own media collection.
 
 **Note:** This project is not intended to be used by anyone else other than me. It is 100% tailored for my own use case. This was the first project where I tried agentic coding, so it started mostly as a test bed.
+
+| | |
+| --- | --- |
+| ![Post page with tags by category](docs/images/post.webp) | ![Comparing two similar images side by side](docs/images/compare.webp) |
+| ![Inbox with suggested folders](docs/images/inbox.webp) | ![Tag implications](docs/images/tags.webp) |
 
 ## Tech Stack
 - ASP.NET Core backend (`server/`) + EF Core with SQLite
@@ -143,22 +152,3 @@ See [ai-tagging/README.md](ai-tagging/README.md) for the available models, and [
 - Client uses `BACKEND_HOST` and `BACKEND_PORT` to point Nginx to the API container.
 - In `docker-compose.example.yml`, server is intentionally not published to host by default; the client talks to it over the compose network.
 - Set `Damebooru__Proxy__TrustForwardedHeaders` to `true` only when the app is behind a trusted reverse proxy that sends `X-Forwarded-For` / `X-Forwarded-Proto`.
-
-## Images
-<img width="1382" height="608" alt="Screenshot 2026-02-22 165425" src="https://github.com/user-attachments/assets/9b742e92-2c1b-4620-881f-3eef7b2848c2" />
-
-<img width="1726" height="1244" alt="Screenshot 2026-02-22 165550" src="https://github.com/user-attachments/assets/0c7bc68d-de11-47f2-be73-e229ddc2bdb6" />
-
-<img width="1220" height="1012" alt="Screenshot 2026-02-22 170032" src="https://github.com/user-attachments/assets/fa5c0f49-0666-4634-b13c-72f1dc08777e" />
-
-<img width="1153" height="1239" alt="Screenshot 2026-02-22 165924" src="https://github.com/user-attachments/assets/d881c69d-1fb8-4454-9b7b-497865c26b9a" />
-
-<img width="1916" height="1218" alt="Screenshot 2026-02-22 165850" src="https://github.com/user-attachments/assets/d13ff374-3c04-4bd3-b405-a45ad55910ce" />
-
-<img width="1599" height="667" alt="Screenshot 2026-02-22 165726" src="https://github.com/user-attachments/assets/36f09f7c-ad74-47db-9d2f-4292f423dd84" />
-
-<img width="1724" height="832" alt="Screenshot 2026-02-22 165656" src="https://github.com/user-attachments/assets/8dc878e0-3153-430a-8369-1d0994e38805" />
-
-<img width="2531" height="501" alt="Screenshot 2026-02-22 165246" src="https://github.com/user-attachments/assets/6fdc24b1-b47e-4aff-afcc-1c0794a0a66e" />
-
-<img width="1206" height="1235" alt="Screenshot 2026-02-22 170015" src="https://github.com/user-attachments/assets/593dfcdb-8f40-4459-b803-137d8a843544" />
