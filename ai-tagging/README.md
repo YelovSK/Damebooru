@@ -10,6 +10,7 @@ Docker image. Each is licensed separately:
 | `camie-v2` | [Camais03/camie-tagger-v2](https://huggingface.co/Camais03/camie-tagger-v2) | GPL-3.0 |
 | `pixai-v1` | [nocturna/pixai-tagger-v1.0-onnx](https://huggingface.co/nocturna/pixai-tagger-v1.0-onnx), an FP16 ONNX export of [pixai-labs/pixai-tagger-v1.0](https://huggingface.co/pixai-labs/pixai-tagger-v1.0) | Apache-2.0 |
 | `haruka` | [KaraKaraWitch/haruka-tagger](https://huggingface.co/KaraKaraWitch/haruka-tagger) | Apache-2.0 |
+| `haruka-int8` | `haruka` with 8-bit weights, OpenVINO only | Apache-2.0 |
 | `haruka-large` | [KaraKaraWitch/haruka-tagger-large](https://huggingface.co/KaraKaraWitch/haruka-tagger-large) | Apache-2.0 |
 
 PixAI is more accurate (especially for characters) but much slower: it runs at
@@ -17,6 +18,10 @@ PixAI is more accurate (especially for characters) but much slower: it runs at
 
 Both Haruka models run at 448×448 and share a vocabulary of about 99k tags,
 including 38k artists. The large one is more accurate, but slower and twice the size.
+
+`haruka-int8` takes much less memory than `haruka` and gives nearly the same tags:
+in a test on 50 images, the two agreed on about 99% of them. It uses the same download as
+`haruka`, and the first load converts it once, which briefly needs about 2 GB of memory.
 
 ## Run Locally
 

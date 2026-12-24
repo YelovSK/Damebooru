@@ -13,12 +13,13 @@ from fastapi.responses import FileResponse, JSONResponse
 import uvicorn
 
 from .lazy_tagger import LazyTagger
-from .models import MODELS, ModelSpec
+from .models import ModelSpec, available_models
 from .schemas import HealthResponse, ModelInfo, ModelsResponse, TagResponse
 from .settings import Settings
 from .tagger import TaggingError, elapsed_ms_since
 
 settings = Settings()
+MODELS = available_models(settings.provider)
 if settings.default_model not in MODELS:
     raise ValueError(f"AI_TAGGING_MODEL must be one of: {', '.join(MODELS)}.")
 tagger = LazyTagger(settings)

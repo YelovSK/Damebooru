@@ -28,6 +28,10 @@ class ModelSpec:
     outputs_probabilities: bool
     default_threshold: float
     category_thresholds: dict[str, float] = field(default_factory=dict)
+    # Runs an 8-bit copy of the weights, made from the downloaded model. OpenVINO only.
+    int8_weights: bool = False
+    # The model whose downloaded files this one shares, if not its own.
+    files_id: str | None = None
 
     def threshold_for(self, category: str) -> float:
         return self.category_thresholds.get(category, self.default_threshold)
@@ -134,12 +138,21 @@ HARUKA = ModelSpec(
     },
 )
 
+HARUKA_INT8 = replace(
+    HARUKA,
+    id="haruka-int8",
+    int8_weights=True,
+    files_id="haruka",
+)
+
 HARUKA_LARGE = replace(
     HARUKA,
     id="haruka-large",
     repo="KaraKaraWitch/haruka-tagger-large",
 )
 
-MODELS: dict[str, ModelSpec] = {
-    spec.id: spec for spec in (CAMIE_V2, PIXAI_V1, HARUKA, HARUKA_LARGE)
-}
+MODELS = (CAMIE_V2, PIXAI_V1, HARUKA, HARUKA_INT8, HARUKA_LARGE)
+
+
+def available_models(provider: str) -> dict[str, ModelSpec]:
+    return {spec.id: spec for spec in MODELS if provider == "openvino" or not spec.int8_weights}

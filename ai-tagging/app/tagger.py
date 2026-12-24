@@ -13,6 +13,7 @@ import requests
 from huggingface_hub import hf_hub_url
 from PIL import Image, UnidentifiedImageError
 
+from .int8_weights import convert_to_int8_weights
 from .models import ModelSpec, TagList
 from .schemas import TagResult
 from .settings import Settings
@@ -65,13 +66,9 @@ class Tagger:
     @classmethod
     def load(cls, spec: ModelSpec, settings: Settings) -> "Tagger":
         try:
-            model_dir = settings.model_dir / spec.id
+            model_dir = settings.model_dir / (spec.files_id or spec.id)
             model_dir.mkdir(parents=True, exist_ok=True)
-            model_path = download_file_with_progress(
-                repo_id=spec.repo,
-                filename=spec.model_file,
-                destination=model_dir / spec.model_file,
-            )
+            model_path = prepare_model_file(spec, model_dir)
             tags_path = download_file_with_progress(
                 repo_id=spec.repo,
                 filename=spec.tags_file,
@@ -189,6 +186,24 @@ class Tagger:
             image_array = np.asarray(padded, dtype=np.float32) / 255.0
             image_array = (image_array - np.array(spec.mean, dtype=np.float32)) / np.array(spec.std, dtype=np.float32)
             return np.transpose(image_array, (2, 0, 1)).astype(np.float32)
+
+
+def prepare_model_file(spec: ModelSpec, model_dir: Path) -> Path:
+    int8_path = (model_dir / spec.model_file).with_suffix(".int8.xml")
+    if spec.int8_weights and int8_path.exists():
+        return int8_path
+
+    model_path = download_file_with_progress(
+        repo_id=spec.repo,
+        filename=spec.model_file,
+        destination=model_dir / spec.model_file,
+    )
+    if not spec.int8_weights:
+        return model_path
+
+    print(f"Converting {spec.model_file} to 8-bit weights...", file=sys.stderr, flush=True)
+    convert_to_int8_weights(model_path, int8_path, spec.image_size)
+    return int8_path
 
 
 def load_onnxruntime(model_path: Path, settings: Settings) -> tuple[Infer, str]:
