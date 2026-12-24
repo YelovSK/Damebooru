@@ -121,7 +121,7 @@ public sealed class PostSearchTests : IAsyncLifetime
 
         var anchor = first[10];
         var around = ResultAssert.Success(await service.GetPostsAroundAsync(anchor, "sort:random:7", 3, null, null, CancellationToken.None));
-        Assert.Equal(first[7..14], around.Items.Select(p => p.Id));
+        Assert.Equal(first[7..14], around.Items.Select(item => item.Post.Id));
     }
 
     [Fact]

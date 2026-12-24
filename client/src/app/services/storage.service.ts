@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
     POST_SETTINGS: 'damebooru_post_settings',
     PERFORMANCE_SETTINGS: 'damebooru_performance_settings',
     THEME_SETTINGS: 'damebooru_theme_settings',
+    POST_DETAILS_COLLAPSED: 'damebooru_post_details_collapsed',
     INBOX_RECENT_DESTINATIONS: 'damebooru_inbox_recent_destinations',
 } as const;
 

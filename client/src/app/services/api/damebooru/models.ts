@@ -230,8 +230,6 @@ export interface DamebooruPostDto {
   postFiles: DamebooruPostFileDto[];
   tags: DamebooruTagDto[];
   betterCopies: BetterCopy[];
-  /** Only loaded with single posts, not in lists. */
-  variantCount: number;
 }
 
 /** The same picture on a booru, with more pixels than the post's file. */
@@ -257,8 +255,14 @@ export interface DamebooruPostListDto {
   limit: number;
 }
 
+export interface PostAroundDto {
+  post: DamebooruPostDto;
+  related: RelatedPosts;
+  autoTagStatus: PostAutoTagStatus;
+}
+
 export interface DamebooruPostsAroundDto {
-  items?: DamebooruPostDto[];
+  items?: PostAroundDto[];
   hasPrevious?: boolean;
   hasNext?: boolean;
   offset?: number | null;
@@ -723,20 +727,5 @@ export interface AppLogEntry {
 
 export interface AppLogList {
   items: AppLogEntry[];
-  hasMore: boolean;
-}
-
-export interface PostAuditEntry {
-  id: number;
-  occurredAtUtc: string;
-  entity: string;
-  operation: string;
-  field: string;
-  oldValue?: string;
-  newValue?: string;
-}
-
-export interface PostAuditList {
-  items: PostAuditEntry[];
   hasMore: boolean;
 }

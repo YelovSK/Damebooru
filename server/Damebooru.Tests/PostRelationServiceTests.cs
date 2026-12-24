@@ -139,29 +139,51 @@ public class PostRelationServiceTests
     }
 
     [Fact]
-    public async Task GetRelatedPostsAsync_SplitsVariantsFromUndecidedSimilarPosts()
+    public async Task GetPostsAroundAsync_GivesEachPostItsOwnVariantsAndUndecidedSimilarPosts()
     {
         await using var db = await CreateContextAsync(postCount: 4);
         await db.Posts.ExecuteUpdateAsync(s => s.SetProperty(p => p.PdqHash256, new string('0', 64)));
-        var service = new PostRelationService(db);
-        ResultAssert.Success(await service.MarkVariantsAsync([1, 2]));
-        ResultAssert.Success(await service.MarkNotRelatedAsync([3], [1]));
+        var relationService = new PostRelationService(db);
+        ResultAssert.Success(await relationService.MarkVariantsAsync([1, 2]));
+        ResultAssert.Success(await relationService.MarkNotRelatedAsync([3], [1]));
 
-        var related = ResultAssert.Success(await new RelatedPostsService(db).GetRelatedPostsAsync(1));
+        var around = ResultAssert.Success(await new PostReadService(db).GetPostsAroundAsync(1, "sort:id:asc", 10, null, null, CancellationToken.None));
 
-        Assert.Equal([2], related.Variants.Select(p => p.Id));
-        Assert.Equal([4], related.Similar.Select(p => p.Id));
+        var related = around.Items.ToDictionary(item => item.Post.Id, item => item.Related);
+        Assert.Equal([2], related[1].Variants.Select(p => p.Id));
+        Assert.Equal([4], related[1].Similar.Select(p => p.Id));
+        Assert.Empty(related[4].Variants);
+        Assert.Equal([1, 2, 3], related[4].Similar.Select(p => p.Id));
+        Assert.All(related[4].Similar, p => Assert.Equal(100, p.SimilarityPercent));
+        Assert.All(related[1].Variants, p => Assert.Null(p.SimilarityPercent));
     }
 
     [Fact]
-    public async Task GetPostAsync_CountsVariantsWithoutThePostItself()
+    public async Task GetPostsAroundAsync_GivesEachPostItsOwnAutoTagStatus()
     {
-        await using var db = await CreateContextAsync(postCount: 4);
-        ResultAssert.Success(await new PostRelationService(db).MarkVariantsAsync([1, 2, 3]));
-        var service = new PostReadService(db);
+        await using var db = await CreateContextAsync(postCount: 2);
+        db.PostAutoTagScans.Add(new PostAutoTagScan
+        {
+            PostId = 2,
+            Status = AutoTagScanStatus.Completed,
+            Steps = { new PostAutoTagScanStep { Provider = AutoTagProvider.Danbooru, Kind = AutoTagScanStepKind.Metadata, Status = AutoTagScanStepStatus.Succeeded } },
+            Tags =
+            {
+                new PostAutoTagScanTag { Provider = AutoTagProvider.Danbooru, Name = "a" },
+                new PostAutoTagScanTag { Provider = AutoTagProvider.Danbooru, Name = "b" },
+                new PostAutoTagScanTag { Provider = AutoTagProvider.Gelbooru, Name = "a" },
+            },
+        });
+        await db.SaveChangesAsync();
 
-        Assert.Equal(2, ResultAssert.Success(await service.GetPostAsync(1, CancellationToken.None)).VariantCount);
-        Assert.Equal(0, ResultAssert.Success(await service.GetPostAsync(4, CancellationToken.None)).VariantCount);
+        var around = ResultAssert.Success(await new PostReadService(db).GetPostsAroundAsync(1, "sort:id:asc", 10, null, null, CancellationToken.None));
+
+        var statuses = around.Items.ToDictionary(item => item.Post.Id, item => item.AutoTagStatus);
+        Assert.False(statuses[1].HasScan);
+        Assert.Equal(AutoTagScanStatus.Completed, statuses[2].ScanStatus);
+        Assert.Equal(
+            [(AutoTagProvider.Danbooru, 2), (AutoTagProvider.Gelbooru, 1)],
+            statuses[2].MetadataProviders.Select(p => (p.Provider, p.TagCount)));
     }
 
     private static async Task<List<List<int>>> GetVariantGroupsAsync(DamebooruDbContext db)

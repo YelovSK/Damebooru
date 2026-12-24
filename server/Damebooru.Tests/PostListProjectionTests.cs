@@ -337,7 +337,7 @@ public sealed class PostListProjectionTests
             var expectedStart = Math.Max(0, i - window);
             var expectedEnd = Math.Min(orderedIds.Count - 1, i + window);
             var expectedSlice = orderedIds.GetRange(expectedStart, expectedEnd - expectedStart + 1);
-            var actualSlice = aroundResult.Items.Select(p => p.Id).ToList();
+            var actualSlice = aroundResult.Items.Select(item => item.Post.Id).ToList();
 
             Assert.Equal(expectedSlice, actualSlice);
             Assert.Equal(expectedStart > 0, aroundResult.HasPrevious);

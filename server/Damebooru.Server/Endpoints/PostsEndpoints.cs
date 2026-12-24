@@ -3,7 +3,6 @@ using Damebooru.Core.Entities;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.AiTagging;
 using Damebooru.Processing.Services.AutoTagging;
-using Damebooru.Processing.Services.Duplicates;
 using Damebooru.Server.Extensions;
 using Microsoft.AspNetCore.Mvc;
 
@@ -35,9 +34,6 @@ public static class PostsEndpoints
 
         group.MapGet("/{id:int}", (int id, PostReadService readService, CancellationToken ct) =>
             readService.GetPostAsync(id, ct).ToHttpResult());
-
-        group.MapGet("/{id:int}/related", (int id, RelatedPostsService relatedPostsService, CancellationToken ct) =>
-            relatedPostsService.GetRelatedPostsAsync(id, ct).ToHttpResult());
 
         group.MapPut("/{id:int}", (int id, UpdatePostMetadataDto dto, PostWriteService writeService) =>
             writeService.UpdateMetadataAsync(id, dto).ToHttpResult());
@@ -86,19 +82,8 @@ public static class PostsEndpoints
             CancellationToken ct) =>
             betterCopyService.ReplaceAsync(id, provider, ct).ToHttpResult());
 
-        group.MapGet("/{id:int}/audit", (
-            int id,
-            PostReadService readService,
-            long? beforeId = null,
-            int take = 100,
-            CancellationToken ct = default) =>
-            readService.GetPostAuditAsync(id, beforeId, take, ct).ToHttpResult());
-
         group.MapPost("/{id:int}/auto-tag", (int id, PostAutoTaggingService autoTaggingService, CancellationToken ct) =>
             autoTaggingService.AutoTagAsync(id, ct).ToHttpResult());
-
-        group.MapGet("/{id:int}/auto-tag/status", (int id, PostAutoTaggingService autoTaggingService, CancellationToken ct) =>
-            autoTaggingService.GetStatusAsync(id, ct).ToHttpResult());
 
         group.MapPost("/{id:int}/ai-tags/preview", (int id, AiTaggingService aiTaggingService, CancellationToken ct) =>
             aiTaggingService.PreviewAsync(id, ct).ToHttpResult());

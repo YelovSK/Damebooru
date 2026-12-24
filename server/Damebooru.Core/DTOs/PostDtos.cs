@@ -25,7 +25,6 @@ public class PostDto
     public List<PostFileDto> PostFiles { get; set; } = [];
     public List<TagDto> Tags { get; set; } = [];
     public List<BetterCopyDto> BetterCopies { get; set; } = [];
-    public int VariantCount { get; set; }
 
     public static PostDto FromPost(Post post)
     {
@@ -94,9 +93,17 @@ public class PostListDto
     public int Limit { get; set; }
 }
 
+/// <summary>A post with everything the detail page shows, so moving to it needs no further requests.</summary>
+public class PostAroundDto
+{
+    public PostDto Post { get; set; } = null!;
+    public RelatedPostsDto Related { get; set; } = null!;
+    public PostAutoTagStatusDto AutoTagStatus { get; set; } = null!;
+}
+
 public class PostsAroundDto
 {
-    public IReadOnlyList<PostDto> Items { get; set; } = [];
+    public IReadOnlyList<PostAroundDto> Items { get; set; } = [];
     public bool HasPrevious { get; set; }
     public bool HasNext { get; set; }
     /// <summary>Position of the first item in the whole scope, when the scope can report it.</summary>
@@ -196,21 +203,4 @@ public sealed class AiTagSuggestionDto
     public TagCategoryKind Category { get; set; }
     public string RawCategory { get; set; } = string.Empty;
     public bool MeetsApplyThreshold { get; set; }
-}
-
-public class PostAuditEntryDto
-{
-    public long Id { get; set; }
-    public DateTime OccurredAtUtc { get; set; }
-    public string Entity { get; set; } = string.Empty;
-    public string Operation { get; set; } = string.Empty;
-    public string Field { get; set; } = string.Empty;
-    public string? OldValue { get; set; }
-    public string? NewValue { get; set; }
-}
-
-public class PostAuditListDto
-{
-    public List<PostAuditEntryDto> Items { get; set; } = [];
-    public bool HasMore { get; set; }
 }

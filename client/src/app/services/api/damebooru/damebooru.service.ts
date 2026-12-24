@@ -43,18 +43,15 @@ import {
   type ExactDuplicateCluster,
   type ExcludedFile,
   type ClearExcludedFilesResponse,
-  type RelatedPosts,
   type DuplicateLookupResponse,
   type DuplicateHashLookupRequest,
   type AppLogList,
-  type PostAuditList,
   type AutoTagPostResult,
   type AiTagPreview,
   type AiTagPostResult,
   type AutoTagDiscoverySettings,
   type AiTaggingSettings,
   type DuplicateDetectionSettings,
-  type PostAutoTagStatus,
   type StatsGrowthDateKind,
   type StatsGrowthDto,
   type StatsMaintenanceDto,
@@ -349,25 +346,6 @@ export class DamebooruService {
     return this.http.get<DamebooruPostDto>(`${this.baseUrl}/posts/${id}`);
   }
 
-  getRelatedPosts(id: number): Observable<RelatedPosts> {
-    return this.http.get<RelatedPosts>(`${this.baseUrl}/posts/${id}/related`);
-  }
-
-  getPostAudit(
-    id: number,
-    beforeId?: number,
-    take = 100,
-  ): Observable<PostAuditList> {
-    let params = new HttpParams().set("take", String(take));
-    if (beforeId !== undefined && beforeId !== null) {
-      params = params.set("beforeId", String(beforeId));
-    }
-
-    return this.http.get<PostAuditList>(`${this.baseUrl}/posts/${id}/audit`, {
-      params,
-    });
-  }
-
   getThumbnailUrl(contentHash: string): string {
     return this.joinMediaUrl(`/thumbnails/200/${contentHash}.webp`);
   }
@@ -538,10 +516,6 @@ export class DamebooruService {
 
   applyAiTags(id: number): Observable<AiTagPostResult> {
     return this.http.post<AiTagPostResult>(`${this.baseUrl}/posts/${id}/ai-tags`, {});
-  }
-
-  getPostAutoTagStatus(id: number): Observable<PostAutoTagStatus> {
-    return this.http.get<PostAutoTagStatus>(`${this.baseUrl}/posts/${id}/auto-tag/status`);
   }
 
   favoritePost(id: number): Observable<void> {

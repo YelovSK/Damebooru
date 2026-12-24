@@ -1,9 +1,311 @@
 @if (post(); as pd) {
+<ng-template #sectionHeading let-label let-count="count">
+    <span class="flex flex-1 items-baseline gap-1.5 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+        {{ label }}
+        @if (count) {
+        <span class="font-normal text-fg-subtle">{{ count }}</span>
+        }
+    </span>
+</ng-template>
+
+<ng-template #infoSection>
+    <div class="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-compact">
+        <span class="text-fg-muted">ID</span>
+        <span class="text-fg">#{{ pd.id }}</span>
+
+        <span class="text-fg-muted">Library</span>
+        <span class="text-fg">{{ pd.libraryName || '#' + pd.libraryId }}</span>
+
+        <span class="text-fg-muted">File</span>
+        <span class="text-fg break-all" [appTooltip]="pd.relativePath"
+            [tooltipPosition]="twoColumns() ? 'left' : 'right'">
+            {{ pd.relativePath | fileName }}
+        </span>
+
+        @if (pd.postFiles.length > 1) {
+        <span class="text-fg-muted">Files</span>
+        <div class="flex min-w-0 items-center justify-between gap-2">
+            <span class="text-fg">{{ pd.postFiles.length }} linked files</span>
+            <button appButton variant="secondary" size="sm" type="button" (click)="togglePostFiles()">
+                {{ postFilesExpanded() ? 'Hide' : 'Show all' }}
+            </button>
+        </div>
+
+        @if (postFilesExpanded()) {
+        <span class="text-fg-muted">All Files</span>
+        <div class="min-w-0 flex max-h-64 flex-col gap-1 overflow-y-auto pr-1">
+            @for (postFile of pd.postFiles; track postFile.libraryId + ':' + postFile.relativePath) {
+            <div class="rounded-sm border border-line bg-surface px-2 py-1.5 text-xs text-fg">
+                <div class="break-all">{{ postFile.relativePath }}</div>
+                <div class="mt-0.5 text-xs text-fg-muted">
+                    {{ postFile.libraryName || ('#' + postFile.libraryId) }}
+                </div>
+            </div>
+            }
+        </div>
+        }
+        }
+
+        <span class="text-fg-muted">Imported</span>
+        <span class="text-fg">{{ pd.importDate | dateTime }}</span>
+
+        <span class="text-fg-muted">Modified</span>
+        <span class="text-fg">{{ pd.fileModifiedDate | dateTime }}</span>
+
+        <span class="text-fg-muted">Details</span>
+        <span class="text-fg" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
+
+        @if (pd.betterCopies.length > 0) {
+        <span class="text-fg-muted">Better copy</span>
+        <div class="flex min-w-0 flex-col">
+            @for (copy of pd.betterCopies; track copy.url) {
+            <button type="button" (click)="openBetterCopy.set(copy)"
+                class="cursor-pointer truncate text-left font-medium text-accent hover:underline">
+                {{ getProviderLabel(copy.provider) }} · {{ copy | dimensions }}@if (copy.sizeBytes) { · {{ copy.sizeBytes | fileSize }}}
+            </button>
+            }
+        </div>
+        }
+
+        <span class="self-center text-fg-muted">Rating</span>
+        @if (editService.isEditing() && editService.currentState(); as state) {
+        <app-form-dropdown class="min-w-0" [options]="ratingOptions" [value]="state.rating"
+            (valueChange)="editService.setRating($event)" />
+        } @else {
+        <div class="flex min-w-0 items-center gap-2">
+            <span class="text-fg">{{ ratingLabel(pd.rating) }}</span>
+            <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
+        </div>
+        }
+
+        @if (pd.related.pdqHash; as hash) {
+        <span class="text-fg-muted">PDQ</span>
+        <button type="button" class="cursor-pointer truncate text-left text-fg hover:underline"
+            appTooltip="Click to copy" (click)="copyPdqHash(hash)">{{ hash }}</button>
+        }
+    </div>
+</ng-template>
+
+<ng-template #tagsSection>
+    <ng-template #tagGroupHeading let-group>
+        <div class="mb-0.5 flex px-2">
+            <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: getTagCategoryLabel(group), count: group.tags.length }" />
+        </div>
+    </ng-template>
+    @if (editService.isEditing() && editService.currentState(); as state) {
+    <!-- Tag input -->
+    <app-autocomplete [suggestions]="tagSuggestions()" [multi]="false" [debounce]="0" [placeholder]="'Add tag...'"
+        [value]="tagSearchValue()" (queryChange)="onTagQueryChange($event)"
+        (selection)="onTagSelection($event)" (searchTrigger)="onTagSearch($event)"
+        (valueChange)="tagSearchValue.set($event)">
+        <ng-template let-tag>
+            <div class="flex justify-between w-full items-center">
+                <span class="text-fg font-semibold text-xs">
+                    @if (tag.matchedAlias; as alias) {<span class="font-normal text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
+                </span>
+                <span class="badge text-xs">{{ tag.usages | number }}</span>
+            </div>
+        </ng-template>
+    </app-autocomplete>
+
+    <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
+        @for (group of editTagGroups(); track group.category) {
+        <div>
+            <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
+            @for (tag of group.tags; track trackByEditTag(tag)) {
+            <div class="flex items-center gap-2 rounded-md px-2 py-0.5 text-compact odd:bg-raised/40 hover:bg-raised">
+                <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
+                <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
+                @if (canRemoveTag(tag)) {
+                <button appButton type="button" variant="ghost" size="icon" (click)="removeTag(tag)"
+                    class="!h-6 !w-6 hover:!text-danger" [attr.aria-label]="'Remove ' + tag.name">×</button>
+                } @else {
+                <span class="w-6 shrink-0"></span>
+                }
+            </div>
+            }
+        </div>
+        }
+    </div>
+    } @else if (pd.tags.length > 0) {
+    <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
+        @for (group of viewTagGroups(); track group.category) {
+        <div>
+            <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
+            @for (tag of group.tags; track trackByTag(tag)) {
+            <a class="flex items-center gap-2 rounded-md px-2 py-0.5 text-compact no-underline odd:bg-raised/40 hover:bg-raised"
+                [routerLink]="appLinks.posts()" [queryParams]="{ query: tag.name | tag }">
+                <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
+                <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
+                <span class="w-10 shrink-0 text-right text-xs tabular-nums text-fg-subtle">{{ tag.usages | number }}</span>
+            </a>
+            }
+        </div>
+        }
+    </div>
+    } @else {
+    <span class="text-fg-muted text-compact">No tags</span>
+    }
+</ng-template>
+
+<ng-template #sectionChevron let-expanded>
+    <svg class="h-3.5 w-3.5 shrink-0 text-fg-subtle transition-transform" [class.rotate-180]="expanded"
+        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+</ng-template>
+
+<ng-template #sourcesSection>
+    <button type="button" class="flex w-full items-center gap-2 text-left enabled:cursor-pointer" [disabled]="!canCollapseSources()"
+        [attr.aria-expanded]="showSources()" (click)="sourcesExpanded.set(!sourcesExpanded())">
+        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Sources', count: sourceLinks().length }" />
+        @if (canCollapseSources()) {
+        <ng-container [ngTemplateOutlet]="sectionChevron" [ngTemplateOutletContext]="{ $implicit: sourcesExpanded() }" />
+        }
+    </button>
+
+    @if (showSources()) {
+    <div class="mt-2">
+        @if (editService.isEditing()) {
+        <textarea [value]="sourcesValue()" (input)="onSourcesChange($event)"
+            placeholder="Sources (one per line)..."
+            appInput class="!h-40 shrink-0 py-2 resize-y"></textarea>
+        } @else if (sourceLinks().length > 0) {
+        <div class="flex flex-col">
+            @for (link of sourceLinks(); track link.key) {
+            <a [href]="link.urls[0]" target="_blank" rel="noopener noreferrer" [title]="link.urls.join('\n')"
+                class="-mx-2 flex items-center gap-2 rounded-md px-2 py-0.5 text-compact no-underline transition-colors hover:bg-raised">
+                <span class="min-w-0 flex-1 truncate text-fg">{{ link.label }}</span>
+                @if (link.urls.length > 1) {
+                <span class="shrink-0 text-fg-subtle">{{ link.urls.length }} links</span>
+                }
+                <svg class="h-3.5 w-3.5 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                </svg>
+            </a>
+            }
+        </div>
+        } @else {
+        <span class="text-compact text-fg-muted">No sources</span>
+        }
+    </div>
+    }
+</ng-template>
+
+<ng-template #autoTaggingSection>
+    <button type="button" class="flex w-full items-center gap-2 text-left enabled:cursor-pointer" [disabled]="!twoColumns()"
+        [attr.aria-expanded]="showAutoTagDetails()" (click)="autoTagDetailsExpanded.set(!autoTagDetailsExpanded())">
+        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Auto-tagging' }" />
+        <span class="text-xs" [ngClass]="getAutoTagStatusClass(autoTagStatus())">
+            {{ getAutoTagStatusLabel(autoTagStatus()) }}
+        </span>
+        @if (twoColumns()) {
+        <ng-container [ngTemplateOutlet]="sectionChevron" [ngTemplateOutletContext]="{ $implicit: autoTagDetailsExpanded() }" />
+        }
+    </button>
+
+    @if (showAutoTagDetails() && autoTagStatus(); as status) {
+    <div class="mt-2 flex flex-col gap-2 text-compact text-fg-muted">
+        <div>
+            <div class="py-0.5 text-fg-subtle">Find the post</div>
+            @for (lookup of autoTagLookups(); track lookup.step.provider) {
+            <div class="flex justify-between gap-3 py-0.5">
+                <span>{{ getProviderLabel(lookup.step.provider) }}</span>
+                @if (lookup.candidateCount > 0) {
+                <span class="text-fg">{{ lookup.candidateCount }} candidate{{ lookup.candidateCount === 1 ? '' : 's' }}</span>
+                } @else {
+                <span [ngClass]="getProviderStatusClass(lookup.step)">{{ getProviderStatusLabel(lookup.step) }}</span>
+                }
+            </div>
+            @if (lookup.step.lastError; as error) {
+            <div class="break-words pb-0.5 text-danger">{{ error }}</div>
+            }
+            }
+        </div>
+
+        <div>
+            <div class="py-0.5 text-fg-subtle">Get its tags</div>
+            @for (step of status.metadataProviders; track step.provider) {
+            <div class="flex justify-between gap-3 py-0.5">
+                <span>{{ getProviderLabel(step.provider) }}</span>
+                @if (step.tagCount > 0) {
+                <span>
+                    <span class="text-fg">{{ step.tagCount }} tag{{ step.tagCount === 1 ? '' : 's' }}</span>
+                    @if (step.status !== AutoTagScanStepStatus.Succeeded) {
+                    · <span [ngClass]="getProviderStatusClass(step)">{{ getProviderStatusLabel(step) }}</span>
+                    }
+                </span>
+                } @else {
+                <span [ngClass]="getProviderStatusClass(step)">{{ getProviderStatusLabel(step) }}</span>
+                }
+            </div>
+            @if (step.lastError; as error) {
+            <div class="break-words pb-0.5 text-danger">{{ error }}</div>
+            }
+            }
+        </div>
+
+        @if (status.lastCompletedAtUtc ?? status.lastStartedAtUtc; as date) {
+        <div class="flex justify-between gap-3 py-0.5">
+            <span>{{ status.lastCompletedAtUtc ? 'Last ran' : 'Started' }}</span>
+            <span>{{ date | dateTime }}</span>
+        </div>
+        }
+    </div>
+    }
+</ng-template>
+
+<ng-template #relatedSection>
+    @if (relatedPosts(); as related) {
+    <div class="flex flex-col gap-2">
+        @if (related.variants.length > 0) {
+        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Variants', count: related.variants.length }" />
+        @for (variant of related.variants; track variant.id) {
+        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: variant, isVariant: true }" />
+        }
+        }
+        @if (related.similar.length > 0) {
+        <div class="flex" [class.mt-2]="related.variants.length > 0">
+            <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Similar', count: related.similar.length }" />
+        </div>
+        @for (similar of related.similar; track similar.id) {
+        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: similar, isVariant: false }" />
+        }
+        }
+    </div>
+    }
+
+    <ng-template #relatedPost let-item let-isVariant="isVariant">
+        <div class="flex items-center gap-2 rounded-sm border border-line bg-surface p-2">
+            <a class="shrink-0" [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">
+                <img [src]="getRelatedPostThumbnailUrl(item)" [alt]="item.relativePath"
+                    class="h-16 w-16 rounded object-cover border border-line" />
+            </a>
+            <div class="min-w-0 flex-1">
+                <a class="block truncate text-compact text-fg no-underline hover:underline" [title]="item.relativePath"
+                    [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">{{ item.relativePath | fileName }}</a>
+                <div class="mt-0.5 truncate text-xs text-fg-muted">
+                    @if (item.similarityPercent !== null) {
+                    ~{{ item.similarityPercent }}% ·
+                    }
+                    {{ item.libraryName }} · {{ item | dimensions }} · {{ item.sizeBytes | fileSize }}
+                </div>
+                <div class="mt-1 flex gap-1">
+                    @if (isVariant) {
+                    <button appButton type="button" size="sm" variant="ghost" class="-ml-2 !h-6 !px-2 !text-compact" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
+                        appTooltip="Take it out of the variants and decide again">Back to review</button>
+                    } @else {
+                    <button appButton type="button" size="sm" variant="ghost" class="-ml-2 !h-6 !px-2 !text-compact" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </ng-template>
+</ng-template>
+
 <div
     class="p-3 relative flex gap-3 lg:h-[calc(100dvh-4rem-1px)] max-[1100px]:h-auto max-[1100px]:flex-col-reverse max-[1100px]:gap-2">
     <!-- Sidebar -->
     <aside
-        class="flex h-full w-96 min-w-0 flex-col gap-3 transition-all duration-200 lg:min-w-96 2xl:w-[30rem] 2xl:min-w-[30rem] max-[1100px]:h-auto max-[1100px]:w-full"
+        class="flex h-full w-96 min-w-0 flex-col gap-3 transition-all duration-200 lg:min-w-96 2xl:w-80 2xl:min-w-80 min-[112rem]:w-96 min-[112rem]:min-w-96 max-[1100px]:h-auto max-[1100px]:w-full"
         [class.!w-0]="sidebarCollapsed()" [class.!min-w-0]="sidebarCollapsed()"
         [class.overflow-hidden]="sidebarCollapsed()" [class.opacity-0]="sidebarCollapsed()">
 
@@ -67,336 +369,43 @@
             }
         </section>
 
-        <!-- Tabbed Content -->
+        @if (twoColumns()) {
+        <section class="card flex min-h-0 flex-1 flex-col gap-3 p-4">
+            <ng-container [ngTemplateOutlet]="tagsSection" />
+        </section>
+        } @else {
         <section class="card p-4 flex-1 min-h-0 flex flex-col">
             <app-tabs>
-                <!-- Info Tab (with tags) -->
-                <app-tab id="info" label="Info" (open)="onSidebarTabOpen('info')">
-                    <div class="grid grid-cols-[100px_1fr] gap-x-3 gap-y-1 text-sm mb-3 shrink-0">
-                        <span class="text-fg-muted">ID</span>
-                        <span class="text-fg">#{{ pd.id }}</span>
-
-                        <span class="text-fg-muted">Library</span>
-                        <span class="text-fg">{{ pd.libraryName || '#' + pd.libraryId }}</span>
-
-                        <span class="text-fg-muted">File</span>
-                        <span class="text-fg break-all" [appTooltip]="pd.relativePath"
-                            tooltipPosition="right">
-                            {{ pd.relativePath | fileName }}
-                        </span>
-
-                        @if (pd.postFiles.length > 1) {
-                        <span class="text-fg-muted">Files</span>
-                        <div class="flex min-w-0 items-center justify-between gap-2">
-                            <span class="text-fg">{{ pd.postFiles.length }} linked files</span>
-                            <button appButton variant="secondary" size="sm" type="button" (click)="togglePostFiles()">
-                                {{ postFilesExpanded() ? 'Hide' : 'Show all' }}
-                            </button>
-                        </div>
-
-                        @if (postFilesExpanded()) {
-                        <span class="text-fg-muted">All Files</span>
-                        <div class="min-w-0 flex max-h-64 flex-col gap-1 overflow-y-auto pr-1">
-                            @for (postFile of pd.postFiles; track postFile.libraryId + ':' + postFile.relativePath) {
-                            <div class="rounded-sm border border-line bg-surface px-2 py-1.5 text-xs text-fg">
-                                <div class="break-all">{{ postFile.relativePath }}</div>
-                                <div class="mt-0.5 text-xs text-fg-muted">
-                                    {{ postFile.libraryName || ('#' + postFile.libraryId) }}
-                                </div>
-                            </div>
-                            }
-                        </div>
-                        }
-                        }
-
-                        <span class="text-fg-muted">Imported</span>
-                        <span class="text-fg">{{ pd.importDate | dateTime }}</span>
-
-                        <span class="text-fg-muted">File Modified</span>
-                        <span class="text-fg">{{ pd.fileModifiedDate | dateTime }}</span>
-
-                        <span class="text-fg-muted">Details</span>
-                        <span class="text-fg" [title]="pd.contentType">{{ pd | dimensions }} · {{ getFormat(pd) }} · {{ pd.sizeBytes | fileSize }}</span>
-
-                        @if (pd.betterCopies.length > 0) {
-                        <span class="text-fg-muted">Better copy</span>
-                        <div class="flex min-w-0 flex-col">
-                            @for (copy of pd.betterCopies; track copy.url) {
-                            <button type="button" (click)="openBetterCopy.set(copy)"
-                                class="cursor-pointer truncate text-left font-medium text-accent hover:underline">
-                                {{ getProviderLabel(copy.provider) }} · {{ copy | dimensions }}@if (copy.sizeBytes) { · {{ copy.sizeBytes | fileSize }}}
-                            </button>
-                            }
-                        </div>
-                        }
-
-                        <span class="self-center text-fg-muted">Rating</span>
-                        @if (editService.isEditing() && editService.currentState(); as state) {
-                        <app-form-dropdown class="min-w-0" [options]="ratingOptions" [value]="state.rating"
-                            (valueChange)="editService.setRating($event)" />
-                        } @else {
-                        <div class="flex min-w-0 items-center gap-2">
-                            <span class="text-fg">{{ ratingLabel(pd.rating) }}</span>
-                            <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
-                        </div>
-                        }
-
+                <app-tab id="info" label="Info">
+                    <div class="shrink-0 pb-3">
+                        <ng-container [ngTemplateOutlet]="infoSection" />
                     </div>
-
-                    <!-- Tags section within Info tab -->
                     <div class="pt-3 border-t border-line flex flex-col gap-3 flex-1 min-h-0">
-                        <ng-template #tagGroupHeading let-group>
-                            <div class="mb-0.5 flex items-baseline gap-1.5 px-2 text-xs font-semibold uppercase tracking-wide">
-                                <span class="text-fg-muted">{{ getTagCategoryLabel(group) }}</span>
-                                <span class="font-normal text-fg-subtle">{{ group.tags.length }}</span>
-                            </div>
-                        </ng-template>
-                        @if (editService.isEditing() && editService.currentState(); as state) {
-                        <!-- Tag input -->
-                        <app-autocomplete [suggestions]="tagSuggestions()" [multi]="false" [debounce]="0" [placeholder]="'Add tag...'"
-                            [value]="tagSearchValue()" (queryChange)="onTagQueryChange($event)"
-                            (selection)="onTagSelection($event)" (searchTrigger)="onTagSearch($event)"
-                            (valueChange)="tagSearchValue.set($event)">
-                            <ng-template let-tag>
-                                <div class="flex justify-between w-full items-center">
-                                    <span class="text-fg font-semibold text-xs">
-                                        @if (tag.matchedAlias; as alias) {<span class="font-normal text-fg-subtle">{{ alias }} → </span>}{{ tag.name }}
-                                    </span>
-                                    <span class="badge text-xs">{{ tag.usages | number }}</span>
-                                </div>
-                            </ng-template>
-                        </app-autocomplete>
+                        <ng-container [ngTemplateOutlet]="tagsSection" />
+                    </div>
+                </app-tab>
 
-                        <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
-                            @for (group of editTagGroups(); track group.category) {
-                            <div>
-                                <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
-                                @for (tag of group.tags; track trackByEditTag(tag)) {
-                                <div class="flex items-center gap-2 rounded-md px-2 py-0.5 text-sm odd:bg-raised/40 hover:bg-raised">
-                                    <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
-                                    <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
-                                    @if (canRemoveTag(tag)) {
-                                    <button appButton type="button" variant="ghost" size="icon" (click)="removeTag(tag)"
-                                        class="!h-6 !w-6 hover:!text-danger" [attr.aria-label]="'Remove ' + tag.name">×</button>
-                                    } @else {
-                                    <span class="w-6 shrink-0"></span>
-                                    }
-                                </div>
-                                }
-                            </div>
-                            }
+                <app-tab id="source" label="Source">
+                    <div class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+                        <ng-container [ngTemplateOutlet]="sourcesSection" />
+                        <div class="mt-4 border-t border-line pt-4">
+                            <ng-container [ngTemplateOutlet]="autoTaggingSection" />
                         </div>
-                        } @else if (pd.tags.length > 0) {
-                        <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
-                            @for (group of viewTagGroups(); track group.category) {
-                            <div>
-                                <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
-                                @for (tag of group.tags; track trackByTag(tag)) {
-                                <a class="flex items-center gap-2 rounded-md px-2 py-0.5 text-sm no-underline odd:bg-raised/40 hover:bg-raised"
-                                    [routerLink]="appLinks.posts()" [queryParams]="{ query: tag.name | tag }">
-                                    <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
-                                    <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
-                                    <span class="w-10 shrink-0 text-right text-xs tabular-nums text-fg-subtle">{{ tag.usages | number }}</span>
-                                </a>
-                                }
-                            </div>
-                            }
-                        </div>
+                    </div>
+                </app-tab>
+
+                <app-tab id="related" [label]="relatedTabLabel()">
+                    <div class="flex-1 min-h-0 overflow-y-auto">
+                        @if (hasRelatedPosts()) {
+                        <ng-container [ngTemplateOutlet]="relatedSection" />
                         } @else {
-                        <span class="text-fg-muted text-sm">No tags</span>
+                        <span class="text-fg-muted text-compact">No related posts found.</span>
                         }
                     </div>
-                </app-tab>
-
-                <!-- Source Tab -->
-                <app-tab id="source" label="Source" (open)="onSourceTabOpen()">
-                    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                    <h4 class="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">Sources</h4>
-                    @if (editService.isEditing()) {
-                    <textarea [value]="sourcesValue()" (input)="onSourcesChange($event)"
-                        placeholder="Sources (one per line)..."
-                        appInput class="!h-40 shrink-0 py-2 resize-y"></textarea>
-                    } @else if (sourceLinks().length > 0) {
-                    <div class="flex flex-col">
-                        @for (link of sourceLinks(); track link.key) {
-                        <a [href]="link.urls[0]" target="_blank" rel="noopener noreferrer" [title]="link.urls.join('\n')"
-                            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm no-underline transition-colors hover:bg-raised">
-                            <span class="min-w-0 flex-1 truncate text-fg">{{ link.label }}</span>
-                            @if (link.urls.length > 1) {
-                            <span class="shrink-0 text-xs text-fg-subtle">{{ link.urls.length }} links</span>
-                            }
-                            <svg class="h-3.5 w-3.5 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-                            </svg>
-                        </a>
-                        }
-                    </div>
-                    } @else {
-                    <span class="px-2 text-sm text-fg-muted">No sources</span>
-                    }
-
-                    <div class="mt-5 border-t border-line px-2 pt-4">
-                        <div class="mb-2 flex items-center justify-between gap-2">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-fg-subtle">Auto-tagging</h4>
-                            <span class="rounded-full border px-2 py-0.5 text-xs font-semibold"
-                                [ngClass]="getAutoTagStatusClass(autoTagStatus())">
-                                {{ isAutoTagStatusLoading() ? 'Loading...' : getAutoTagStatusLabel(autoTagStatus()) }}
-                            </span>
-                        </div>
-
-                        @if (autoTagStatus(); as status) {
-                        @if (status.hasScan) {
-                        <div class="mb-2 text-xs text-fg-muted">
-                            @if (status.lastCompletedAtUtc) {
-                            Last ran {{ status.lastCompletedAtUtc | dateTime }}
-                            } @else if (status.lastStartedAtUtc) {
-                            Started {{ status.lastStartedAtUtc | dateTime }}
-                            }
-                        </div>
-                        }
-
-                        <div class="space-y-1.5">
-                            @for (providerStatus of status.discoveryProviders; track providerStatus.provider) {
-                            <div class="flex items-start justify-between gap-3 text-xs">
-                                <span class="text-fg-muted">{{ getProviderLabel(providerStatus.provider) }}</span>
-                                <div class="min-w-0 text-right">
-                                    @if (getDiscoveryCandidates(providerStatus.provider); as candidates) {
-                                    @if (candidates.length > 0) {
-                                    <span class="text-success">
-                                        {{ candidates.length }} candidate{{ candidates.length === 1 ? '' : 's' }}
-                                    </span>
-                                    } @else {
-                                    <span [ngClass]="getProviderStatusClass(providerStatus)">
-                                        {{ getProviderStatusLabel(providerStatus) }}
-                                    </span>
-                                    }
-                                    }
-
-                                    @if (providerStatus.lastError) {
-                                    <div class="mt-0.5 max-w-44 break-words text-xs text-danger">
-                                        {{ providerStatus.lastError }}
-                                    </div>
-                                    }
-                                </div>
-                            </div>
-                            }
-                        </div>
-
-                        @if (status.metadataProviders.length > 0) {
-                        <div class="mt-3 border-t border-line pt-2">
-                            <div class="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Tags from</div>
-                            <div class="space-y-1.5">
-                                @for (providerStatus of status.metadataProviders; track providerStatus.provider) {
-                                <div class="flex items-center justify-between gap-3 text-xs">
-                                    <span class="text-fg-muted">{{ getProviderLabel(providerStatus.provider) }}</span>
-                                    <span [ngClass]="getProviderStatusClass(providerStatus)">
-                                        {{ getProviderStatusLabel(providerStatus) }}
-                                        @if (providerStatus.tagCount > 0) {
-                                        · {{ providerStatus.tagCount }} tags
-                                        }
-                                    </span>
-                                </div>
-                                }
-                            </div>
-                        </div>
-                        }
-                        } @else if (!isAutoTagStatusLoading()) {
-                        <p class="m-0 text-xs text-fg-muted">Auto-tagging has not run for this post yet.</p>
-                        }
-                    </div>
-                    </div>
-                </app-tab>
-
-                <!-- Audit Tab -->
-                <app-tab id="audit" label="Audit" (open)="onAuditTabOpen()">
-                    @if (auditEntries().length > 0) {
-                    <div class="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
-                        @for (entry of auditEntries(); track entry.id) {
-                        <div class="rounded-sm border border-line bg-surface p-2">
-                            <div class="text-xs text-fg-muted mb-1">{{ entry.occurredAtUtc | dateTime }}</div>
-                            <div class="text-sm text-fg font-medium">{{ describeAuditEntry(entry) }}</div>
-                            @if (entry.oldValue !== undefined && entry.oldValue !== null && entry.oldValue !== '') {
-                            <div class="mt-1 text-xs text-fg-muted break-all">from: {{ entry.oldValue }}</div>
-                            }
-                            @if (entry.newValue !== undefined && entry.newValue !== null && entry.newValue !== '') {
-                            <div class="text-xs text-fg-muted break-all">to: {{ entry.newValue }}</div>
-                            }
-                        </div>
-                        }
-                    </div>
-
-                    <div class="mt-3">
-                        @if (auditHasMore()) {
-                        <button appButton type="button" variant="secondary" size="sm" (click)="loadMoreAudit()" class="w-full">
-                            Load More
-                        </button>
-                        }
-                    </div>
-                    } @else {
-                    <span class="text-fg-muted text-sm">No audit entries yet</span>
-                    }
-                </app-tab>
-
-                <!-- Related Tab -->
-                <app-tab id="related" [label]="relatedTabLabel()" (open)="onRelatedTabOpen()">
-                    @if (isRelatedPostsLoading()) {
-                    <span class="text-fg-muted text-sm">Loading...</span>
-                    } @else if (relatedPosts(); as related) {
-                    <div class="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
-                        @if (related.variants.length > 0) {
-                        <h3 class="text-sm font-semibold text-fg">Variants</h3>
-                        @for (variant of related.variants; track variant.id) {
-                        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: variant, isVariant: true }" />
-                        }
-                        }
-                        @if (related.similar.length > 0) {
-                        <h3 class="text-sm font-semibold text-fg" [class.mt-3]="related.variants.length > 0">Similar</h3>
-                        @for (similar of related.similar; track similar.id) {
-                        <ng-container *ngTemplateOutlet="relatedPost; context: { $implicit: similar, isVariant: false }" />
-                        }
-                        }
-                        @if (related.variants.length === 0 && related.similar.length === 0) {
-                        <span class="text-fg-muted text-sm">No related posts found.</span>
-                        }
-                    </div>
-                    @if (related.pdqHash; as hash) {
-                    <button type="button" class="mt-3 flex w-full shrink-0 cursor-pointer items-baseline gap-2 text-left text-xs text-fg-subtle transition-colors hover:text-fg"
-                        appTooltip="Click to copy" (click)="copyPdqHash(hash)">
-                        <span class="shrink-0">PDQ</span>
-                        <span class="truncate font-mono">{{ hash }}</span>
-                    </button>
-                    }
-                    }
-
-                    <ng-template #relatedPost let-item let-isVariant="isVariant">
-                        <div class="flex items-center gap-2 rounded-sm border border-line bg-surface p-2">
-                            <a class="shrink-0" [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">
-                                <img [src]="getRelatedPostThumbnailUrl(item)" [alt]="item.relativePath"
-                                    class="h-16 w-16 rounded object-cover border border-line" />
-                            </a>
-                            <div class="min-w-0 flex-1">
-                                <a class="block truncate text-sm text-fg no-underline hover:underline" [title]="item.relativePath"
-                                    [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">{{ item.relativePath | fileName }}</a>
-                                <div class="mt-0.5 truncate text-xs text-fg-muted">
-                                    @if (item.similarityPercent !== null) {
-                                    ~{{ item.similarityPercent }}% ·
-                                    }
-                                    {{ item.libraryName }} · {{ item | dimensions }} · {{ item.sizeBytes | fileSize }}
-                                </div>
-                                <div class="mt-1 flex gap-1">
-                                    @if (isVariant) {
-                                    <button appButton type="button" size="sm" variant="ghost" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
-                                        appTooltip="Take it out of the variants and decide again">Back to review</button>
-                                    } @else {
-                                    <button appButton type="button" size="sm" variant="ghost" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
-                                    }
-                                </div>
-                            </div>
-                        </div>
-                    </ng-template>
                 </app-tab>
             </app-tabs>
         </section>
+        }
     </aside>
 
     <!-- Mobile Post Navigation -->
@@ -444,21 +453,35 @@
         </button>
         }
 
-        @if (!editService.isEditing()) {
-        <button type="button"
-            class="absolute top-3 right-3 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-black/40 text-white/80 transition-colors hover:bg-black/60 hover:text-white max-[1100px]:hidden"
-            [attr.aria-label]="isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
-            [appTooltip]="isFullscreen() ? 'Exit fullscreen (F)' : 'Fullscreen (F)'" tooltipPosition="left"
-            (click)="toggleFullscreen()">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                @if (isFullscreen()) {
-                <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
-                } @else {
-                <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
-                }
-            </svg>
-        </button>
-        }
+        <div class="absolute top-3 right-3 z-10 flex gap-2 max-[1100px]:hidden">
+            @if (!editService.isEditing()) {
+            <button type="button"
+                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-black/40 text-white/80 transition-colors hover:bg-black/60 hover:text-white"
+                [attr.aria-label]="isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
+                [appTooltip]="isFullscreen() ? 'Exit fullscreen (F)' : 'Fullscreen (F)'" tooltipPosition="left"
+                (click)="toggleFullscreen()">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    @if (isFullscreen()) {
+                    <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
+                    } @else {
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
+                    }
+                </svg>
+            </button>
+            }
+
+            @if (twoColumns() && !isFullscreen()) {
+            <button type="button"
+                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-black/40 text-white/80 transition-colors hover:bg-black/60 hover:text-white"
+                [attr.aria-label]="detailsCollapsed() ? 'Show details' : 'Hide details'"
+                [appTooltip]="detailsCollapsed() ? 'Show details' : 'Hide details'" tooltipPosition="left"
+                (click)="toggleDetails()">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" />
+                </svg>
+            </button>
+            }
+        </div>
 
         @if (around(); as nav) {
         @for (arrow of [{ side: 'left', target: nav.prev, label: 'Previous post' }, { side: 'right', target: nav.next, label: 'Next post' }]; track arrow.side) {
@@ -498,6 +521,23 @@
         </app-zoom-pan-container>
         }
     </div>
+
+    @if (twoColumns() && !detailsCollapsed()) {
+    <aside class="card h-full w-80 shrink-0 overflow-y-auto p-4 min-[112rem]:w-96">
+        <ng-container [ngTemplateOutlet]="infoSection" />
+        <div class="mt-4 border-t border-line pt-4">
+            <ng-container [ngTemplateOutlet]="sourcesSection" />
+        </div>
+        <div class="mt-4 border-t border-line pt-4">
+            <ng-container [ngTemplateOutlet]="autoTaggingSection" />
+        </div>
+        @if (hasRelatedPosts()) {
+        <div class="mt-4 border-t border-line pt-4">
+            <ng-container [ngTemplateOutlet]="relatedSection" />
+        </div>
+        }
+    </aside>
+    }
 
     @if (mobileImageViewerOpen()) {
     <div class="fixed inset-0 z-[100] bg-black min-[1101px]:hidden" role="dialog" aria-modal="true" tabindex="-1"

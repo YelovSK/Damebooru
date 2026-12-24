@@ -1,6 +1,8 @@
 using Damebooru.Core.DTOs;
 using Damebooru.Core.Results;
 using Damebooru.Data;
+using Damebooru.Processing.Services.AutoTagging;
+using Damebooru.Processing.Services.Duplicates;
 
 namespace Damebooru.Processing.Services;
 
@@ -35,20 +37,30 @@ internal static class PostsAround
         var prevIds = ids.PrevIds.Take(beforeSize).ToList();
         var nextIds = ids.NextIds.Take(afterSize).ToList();
         var postsById = await PostDtoLoader.LoadPostsByIdAsync(dbContext, prevIds.Concat([postId]).Concat(nextIds), cancellationToken);
-        if (!postsById.TryGetValue(postId, out var currentPost))
+        if (!postsById.ContainsKey(postId))
         {
             return Error.NotFound("Post not found");
         }
 
-        var prevItems = prevIds.Where(postsById.ContainsKey).Select(id => postsById[id]).ToList();
-        var nextItems = nextIds.Where(postsById.ContainsKey).Select(id => postsById[id]).ToList();
+        prevIds.RemoveAll(id => !postsById.ContainsKey(id));
+        nextIds.RemoveAll(id => !postsById.ContainsKey(id));
+        List<int> itemIds = [.. Enumerable.Reverse(prevIds), postId, .. nextIds];
+        var related = await RelatedPosts.LoadAsync(dbContext, itemIds, cancellationToken);
+        var autoTagStatuses = await AutoTagStatuses.LoadAsync(dbContext, itemIds, cancellationToken);
 
         return new PostsAroundDto
         {
-            Items = [.. Enumerable.Reverse(prevItems), currentPost, .. nextItems],
+            Items = itemIds
+                .Select(id => new PostAroundDto
+                {
+                    Post = postsById[id],
+                    Related = related.GetValueOrDefault(id) ?? new RelatedPostsDto(),
+                    AutoTagStatus = autoTagStatuses[id],
+                })
+                .ToList(),
             HasPrevious = ids.PrevIds.Count > beforeSize,
             HasNext = ids.NextIds.Count > afterSize,
-            Offset = ids.Position - prevItems.Count,
+            Offset = ids.Position - prevIds.Count,
             TotalCount = ids.TotalCount,
         };
     }

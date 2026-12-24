@@ -170,7 +170,7 @@ public class RelatedPostsDto
     public string? PdqHash { get; set; }
 }
 
-public class RelatedPostDto
+public record RelatedPostDto
 {
     public int Id { get; set; }
     public int LibraryId { get; set; }

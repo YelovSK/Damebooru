@@ -33,6 +33,7 @@ import {
 import { DamebooruService } from "@services/api/damebooru/damebooru.service";
 import { ImagePreloadService } from "@services/image-preload.service";
 import { SettingsService } from "@services/settings.service";
+import { StorageService, STORAGE_KEYS } from "@services/storage.service";
 import { ToastService } from "@services/toast.service";
 import { TagPipe } from "@shared/pipes/escape-tag.pipe";
 import { escapeTagName, getFileFormat, getMediaType } from "@shared/utils/utils";
@@ -40,16 +41,14 @@ import { describeSourceUrl } from "@shared/utils/source-url";
 import {
   type DamebooruPostDto,
   type DamebooruPostsAroundDto,
+  type PostAroundDto,
   type FolderPostOrder,
   type DamebooruTagDto,
   type RelatedPost,
   type RelatedPosts,
-  type PostAuditEntry,
   TagCategoryKind,
-  type AutoTagProvider,
   AutoTagScanStatus,
   AutoTagScanStepStatus,
-  type PostAutoTagCandidate,
   type PostAutoTagProviderStatus,
   type PostAutoTagStatus,
   type AiTagPreview,
@@ -82,6 +81,8 @@ import { DuplicateCompareOverlayComponent, type DuplicateCompareGroup, type Dupl
 import { BetterCopyModalComponent } from "./better-copy-modal.component";
 
 type NavigationFetchDirection = "initial" | "previous" | "next";
+
+type NavigationPost = DamebooruPostDto & Omit<PostAroundDto, "post">;
 
 const RATING_OPTIONS: FormDropdownOption<PostRating | null>[] = [
   { label: "Unrated", value: null },
@@ -139,6 +140,7 @@ export class PostDetailComponent {
   private readonly imagePreloadService = inject(ImagePreloadService);
   private readonly settingsService = inject(SettingsService);
   private readonly toastService = inject(ToastService);
+  private readonly storage = inject(StorageService);
   readonly editService = inject(PostEditService);
 
   readonly appLinks = AppLinks;
@@ -172,8 +174,20 @@ export class PostDetailComponent {
     explorerOrder: this.activeExplorerOrder() === "Name" ? "Name" : null,
   }));
 
-  // Sidebar collapsed state
   sidebarCollapsed = signal(false);
+  readonly detailsCollapsed = signal(this.storage.getJson<boolean>(STORAGE_KEYS.POST_DETAILS_COLLAPSED) ?? false);
+  /** Matches Tailwind's 2xl breakpoint, which the column widths in the template use. */
+  private readonly twoColumnMedia = window.matchMedia("(min-width: 96rem)");
+  /** Tags on the left and details on the right, instead of one tabbed sidebar. */
+  readonly twoColumns = toSignal(
+    fromEvent(this.twoColumnMedia, "change").pipe(map(() => this.twoColumnMedia.matches)),
+    { initialValue: this.twoColumnMedia.matches },
+  );
+  readonly sourcesExpanded = signal(true);
+  readonly canCollapseSources = computed(() => this.twoColumns() && !this.editService.isEditing());
+  readonly showSources = computed(() => !this.canCollapseSources() || this.sourcesExpanded());
+  readonly autoTagDetailsExpanded = signal(true);
+  readonly showAutoTagDetails = computed(() => !this.twoColumns() || this.autoTagDetailsExpanded());
   mobileImageViewerOpen = signal(false);
   postFilesExpanded = signal(false);
   readonly openBetterCopy = signal<BetterCopy | null>(null);
@@ -192,7 +206,7 @@ export class PostDetailComponent {
   private readonly tapMaxDistancePx = 14;
   private readonly tapMaxDurationMs = 500;
 
-  private readonly navigationPosts = signal<DamebooruPostDto[]>([]);
+  private readonly navigationPosts = signal<NavigationPost[]>([]);
   private readonly navigationHasPrevious = signal(false);
   private readonly navigationHasNext = signal(false);
   private readonly navigationPositions = signal<ReadonlyMap<number, number>>(new Map());
@@ -213,8 +227,6 @@ export class PostDetailComponent {
   isAutoTagging = signal(false);
   isAiTagPreviewLoading = signal(false);
   aiTagPreview = signal<AiTagPreview | null>(null);
-  isAutoTagStatusLoading = signal(false);
-  autoTagStatus = signal<PostAutoTagStatus | null>(null);
 
   // Tag autocomplete for edit mode
   private tagQuery$ = new Subject<string>();
@@ -299,9 +311,18 @@ export class PostDetailComponent {
     return position === undefined || total === null ? null : { current: position + 1, total };
   });
 
-  private readonly loadedRelatedPosts = signal<RelatedPosts | null>(null);
+  readonly autoTagStatus = computed(() => this.post()?.autoTagStatus ?? null);
+  readonly autoTagLookups = computed(() => {
+    const status = this.autoTagStatus();
+    return status?.discoveryProviders.map(step => ({
+      step,
+      candidateCount: status.candidates.filter(candidate => candidate.discoveryProvider === step.provider).length,
+    })) ?? [];
+  });
+  protected readonly AutoTagScanStepStatus = AutoTagScanStepStatus;
+
   readonly relatedPosts = computed<RelatedPosts | null>(() => {
-    const related = this.loadedRelatedPosts();
+    const related = this.post()?.related ?? null;
     const removedIds = this.pendingMerge.removedPostIds();
     return related && {
       ...related,
@@ -309,37 +330,26 @@ export class PostDetailComponent {
       similar: related.similar.filter(post => !removedIds.has(post.id)),
     };
   });
-  isRelatedPostsLoading = signal(false);
+  readonly hasRelatedPosts = computed(() => {
+    const related = this.relatedPosts();
+    return related !== null && related.variants.length + related.similar.length > 0;
+  });
   isRelationSaving = signal(false);
   readonly comparison = signal<DuplicateCompareGroup | null>(null);
   readonly decisions = inject(DuplicateDecisionService);
   private readonly pendingMerge = inject(PendingMergeService);
-  private relatedPostsLoadedForPostId: number | null = null;
   readonly relatedTabLabel = computed(() => {
-    const count = this.post()?.variantCount ?? 0;
+    const count = this.relatedPosts()?.variants.length ?? 0;
     return count > 0 ? `Related (${count})` : 'Related';
   });
 
   suppressFullImage = signal(false);
-  auditEntries = signal<PostAuditEntry[]>([]);
-  auditHasMore = signal(false);
-  private auditRequestInFlight = false;
-  private auditRequestPostId: number | null = null;
-  private activeSidebarTabId = "info";
-  private auditLoadedForPostId: number | null = null;
-  private autoTagStatusLoadedForPostId: number | null = null;
-  private autoTagStatusRequestInFlight = false;
-  private autoTagStatusRequestPostId: number | null = null;
   private lastResetPostId: number | null = null;
   private readonly heldNavigationKeys = new Set<string>();
 
   constructor() {
     this.pendingMerge.saved.pipe(takeUntilDestroyed()).subscribe(({ keeper, removed }) => {
-      if (this.currentPostId() === keeper.id || removed.some(post => post.id === this.currentPostId())) {
-        this.refreshAfterRemoval(removed.map(post => post.id), keeper.id);
-      } else {
-        this.dropFromNavigation(removed.map(post => post.id));
-      }
+      this.refreshAfterRemoval(removed.map(post => post.id), keeper.id);
     });
 
     effect(() => {
@@ -353,7 +363,9 @@ export class PostDetailComponent {
       this.postFilesExpanded.set(false);
       untracked(() => {
         this.editService.cancelEditing();
-        this.resetOnDemandTabData(postId);
+        this.comparison.set(null);
+        this.aiTagPreview.set(null);
+        this.isAiTagPreviewLoading.set(false);
       });
     });
 
@@ -504,7 +516,8 @@ export class PostDetailComponent {
             return;
           }
 
-          this.mergeNavigationWindow(around.items ?? [], around.hasPrevious ?? false, around.hasNext ?? false, direction);
+          const posts = (around.items ?? []).map(({ post, ...details }) => ({ ...post, ...details }));
+          this.mergeNavigationWindow(posts, around.hasPrevious ?? false, around.hasNext ?? false, direction);
           this.recordNavigationPositions(around);
           this.completePendingEdgeNavigation(direction);
         },
@@ -519,7 +532,7 @@ export class PostDetailComponent {
   }
 
   private mergeNavigationWindow(
-    incoming: DamebooruPostDto[],
+    incoming: NavigationPost[],
     hasPrevious: boolean,
     hasNext: boolean,
     direction: NavigationFetchDirection,
@@ -565,7 +578,7 @@ export class PostDetailComponent {
     }
 
     const positions = new Map(this.navigationPositions());
-    (around.items ?? []).forEach((post, index) => positions.set(post.id, offset + index));
+    (around.items ?? []).forEach(({ post }, index) => positions.set(post.id, offset + index));
     this.navigationPositions.set(positions);
     this.navigationTotalCount.set(around.totalCount);
   }
@@ -586,10 +599,10 @@ export class PostDetailComponent {
   }
 
   private mergeOrderedPosts(
-    existing: DamebooruPostDto[],
-    incoming: DamebooruPostDto[],
+    existing: NavigationPost[],
+    incoming: NavigationPost[],
     direction: NavigationFetchDirection,
-  ): DamebooruPostDto[] {
+  ): NavigationPost[] {
     if (existing.length === 0 || direction === "initial") {
       return this.dedupePosts(incoming);
     }
@@ -626,9 +639,9 @@ export class PostDetailComponent {
       : [...existing, ...incoming]);
   }
 
-  private dedupePosts(posts: DamebooruPostDto[]): DamebooruPostDto[] {
+  private dedupePosts(posts: NavigationPost[]): NavigationPost[] {
     const seen = new Set<number>();
-    const deduped: DamebooruPostDto[] = [];
+    const deduped: NavigationPost[] = [];
 
     for (const post of posts) {
       if (seen.has(post.id)) {
@@ -642,7 +655,7 @@ export class PostDetailComponent {
     return deduped;
   }
 
-  private trimNavigationPosts(posts: DamebooruPostDto[], currentIndex: number) {
+  private trimNavigationPosts(posts: NavigationPost[], currentIndex: number) {
     const start = Math.max(0, currentIndex - this.keepBehindCount);
     const end = Math.min(posts.length, currentIndex + this.keepAheadCount + 1);
 
@@ -683,7 +696,7 @@ export class PostDetailComponent {
       }
 
       const next = [...posts];
-      next[index] = updatedPost;
+      next[index] = { ...posts[index], ...updatedPost };
       return next;
     });
   }
@@ -829,47 +842,17 @@ export class PostDetailComponent {
     }
   }
 
-  // Sidebar toggle
   toggleSidebar() {
     this.sidebarCollapsed.update((v) => !v);
   }
 
+  toggleDetails(): void {
+    this.detailsCollapsed.update((v) => !v);
+    this.storage.setJson(STORAGE_KEYS.POST_DETAILS_COLLAPSED, this.detailsCollapsed());
+  }
+
   togglePostFiles(): void {
     this.postFilesExpanded.update((v) => !v);
-  }
-
-  onSourceTabOpen(): void {
-    this.activeSidebarTabId = "source";
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1 || this.autoTagStatusLoadedForPostId === id) {
-      return;
-    }
-
-    this.loadAutoTagStatus(id);
-  }
-
-  onAuditTabOpen(): void {
-    this.activeSidebarTabId = "audit";
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1 || this.auditLoadedForPostId === id) {
-      return;
-    }
-
-    this.loadAudit(id, false);
-  }
-
-  onRelatedTabOpen(): void {
-    this.activeSidebarTabId = "related";
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1 || this.relatedPostsLoadedForPostId === id) {
-      return;
-    }
-
-    this.loadRelatedPosts(id);
-  }
-
-  onSidebarTabOpen(tabId: "info"): void {
-    this.activeSidebarTabId = tabId;
   }
 
   goToPrevPost(): boolean {
@@ -1071,7 +1054,6 @@ export class PostDetailComponent {
     this.editService.save(this.destroyRef).subscribe((updatedPost) => {
       if (updatedPost) {
         this.replacePostInWindow(updatedPost);
-        this.reloadAuditForCurrentPost();
       }
     });
   }
@@ -1130,8 +1112,7 @@ export class PostDetailComponent {
       .subscribe({
         next: result => {
           this.replacePostInWindow(result.post);
-          this.reloadAuditForCurrentPost();
-          this.reloadAutoTagStatusForCurrentPost();
+          this.refreshNavigationWindow();
 
           const parts: string[] = [];
           if (result.addedTags > 0) parts.push(`added ${result.addedTags} tag${result.addedTags === 1 ? '' : 's'}`);
@@ -1161,7 +1142,6 @@ export class PostDetailComponent {
         next: result => {
           this.replacePostInWindow(result.post);
           this.aiTagPreview.set(result.preview);
-          this.reloadAuditForCurrentPost();
 
           const parts: string[] = [];
           if (result.addedTags > 0) parts.push(`added ${result.addedTags} tag${result.addedTags === 1 ? '' : 's'}`);
@@ -1210,7 +1190,6 @@ export class PostDetailComponent {
       .subscribe({
         next: (updatedPost) => {
           this.replacePostInWindow(updatedPost);
-          this.reloadAuditForCurrentPost();
         },
         error: () => {
           this.toastService.error("Failed to update favorite");
@@ -1245,7 +1224,7 @@ export class PostDetailComponent {
   onBetterCopyReplaced(updatedPost: DamebooruPostDto): void {
     this.openBetterCopy.set(null);
     this.replacePostInWindow(updatedPost);
-    this.reloadAuditForCurrentPost();
+    this.refreshNavigationWindow();
   }
 
   getRelatedPostThumbnailUrl(post: RelatedPost): string {
@@ -1262,7 +1241,7 @@ export class PostDetailComponent {
   }
 
   compareWith(related: RelatedPost): void {
-    const postId = this.relatedPostsLoadedForPostId;
+    const postId = this.currentPostId();
     if (postId === null) {
       return;
     }
@@ -1302,7 +1281,7 @@ export class PostDetailComponent {
         this.comparison.set(null);
         this.toastService.success(successMessage, undefined, undo && {
           label: 'Undo',
-          run: () => this.returnToReview(undo, postIds),
+          run: () => this.returnToReview(undo),
         });
 
         this.refreshAfterRemoval(removedPostIds, comparedIds.find(id => !removedPostIds.includes(id)));
@@ -1318,10 +1297,13 @@ export class PostDetailComponent {
     const currentId = this.currentPostId();
     if (currentId !== null && removedPostIds.includes(currentId)) {
       // The current post has to stay in the window until the page has left it.
-      void this.navigateToPostId(remainingPostId)?.then(() => this.dropFromNavigation(removedPostIds));
+      void this.navigateToPostId(remainingPostId)?.then(() => {
+        this.dropFromNavigation(removedPostIds);
+        this.refreshNavigationWindow();
+      });
     } else {
       this.dropFromNavigation(removedPostIds);
-      this.refreshAfterRelationChange();
+      this.refreshNavigationWindow();
     }
   }
 
@@ -1330,18 +1312,16 @@ export class PostDetailComponent {
   }
 
   returnVariantToReview(variant: RelatedPost): void {
-    this.returnToReview(this.damebooru.returnVariantsToReview([variant.id]), [variant.id]);
+    this.returnToReview(this.damebooru.returnVariantsToReview([variant.id]));
   }
 
-  private returnToReview(request: Observable<void>, postIds: number[]): void {
+  private returnToReview(request: Observable<void>): void {
     this.isRelationSaving.set(true);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.isRelationSaving.set(false);
         this.toastService.success('Back in review.');
-        // The reload sets the count again for the posts that are still variants.
-        this.setVariantCount(postIds, 0);
-        this.refreshAfterRelationChange();
+        this.refreshNavigationWindow();
       },
       error: (error) => {
         this.isRelationSaving.set(false);
@@ -1350,19 +1330,12 @@ export class PostDetailComponent {
     });
   }
 
-  /** Reloads the current post, since merging can change its tags and sources, and its related posts. */
-  private refreshAfterRelationChange(): void {
+  /** A merge or relation change can affect the tags, sources and related posts of any post in the window. */
+  private refreshNavigationWindow(): void {
     const postId = this.currentPostId();
-    if (postId === null) {
-      return;
+    if (postId !== null) {
+      this.requestNavigationWindow(postId, this.initialBeforeCount, this.initialAfterCount, "initial");
     }
-
-    this.damebooru.getPost(postId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(post => this.replacePostInWindow(post));
-    this.loadRelatedPosts(postId);
-  }
-
-  private setVariantCount(postIds: number[], variantCount: number): void {
-    this.navigationPosts.update(posts => posts.map(post => postIds.includes(post.id) ? { ...post, variantCount } : post));
   }
 
   private navigateToPostId(postId: number | null | undefined) {
@@ -1375,29 +1348,6 @@ export class PostDetailComponent {
       queryParams: this.detailQueryParams(),
       replaceUrl: true,
     });
-  }
-
-  loadMoreAudit() {
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1) {
-      return;
-    }
-
-    this.loadAudit(id, true);
-  }
-
-  describeAuditEntry(entry: PostAuditEntry): string {
-    const field = entry.field;
-    const operation = entry.operation.toLowerCase();
-    if (operation === "insert") {
-      return `${field} added`;
-    }
-
-    if (operation === "delete") {
-      return `${field} removed`;
-    }
-
-    return `${field} changed`;
   }
 
   getAutoTagStatusLabel(status: PostAutoTagStatus | null): string {
@@ -1422,21 +1372,15 @@ export class PostDetailComponent {
   }
 
   getAutoTagStatusClass(status: PostAutoTagStatus | null): string {
-    if (!status || !status.hasScan || status.scanStatus === null) {
-      return 'bg-raised text-fg-muted border-line';
-    }
-
-    switch (status.scanStatus) {
-      case AutoTagScanStatus.Completed:
-        return 'bg-success/15 text-success border-success/30';
-      case AutoTagScanStatus.Partial:
-        return 'bg-warning/15 text-warning border-warning/30';
-      case AutoTagScanStatus.Failed:
-        return 'bg-danger/15 text-danger border-danger/30';
+    switch (status?.scanStatus) {
       case AutoTagScanStatus.InProgress:
-        return 'bg-accent/15 text-accent border-accent/30';
+        return 'text-accent';
+      case AutoTagScanStatus.Partial:
+        return 'text-warning';
+      case AutoTagScanStatus.Failed:
+        return 'text-danger';
       default:
-        return 'bg-raised text-fg-muted border-line';
+        return 'text-fg-muted';
     }
   }
 
@@ -1449,9 +1393,7 @@ export class PostDetailComponent {
 
     switch (providerStatus.status) {
       case AutoTagScanStepStatus.Succeeded:
-        return providerStatus.tagCount > 0 || providerStatus.sourceCount > 0 || providerStatus.externalPostId !== null
-          ? 'Succeeded'
-          : 'No match';
+        return this.hasProviderMatch(providerStatus) ? 'Succeeded' : 'No match';
       case AutoTagScanStepStatus.Skipped:
         return 'Skipped';
       case AutoTagScanStepStatus.RetryableFailure:
@@ -1474,7 +1416,7 @@ export class PostDetailComponent {
 
     switch (providerStatus.status) {
       case AutoTagScanStepStatus.Succeeded:
-        return 'text-success';
+        return this.hasProviderMatch(providerStatus) ? 'text-fg' : 'text-fg-muted';
       case AutoTagScanStepStatus.RetryableFailure:
       case AutoTagScanStepStatus.PermanentFailure:
         return 'text-danger';
@@ -1485,196 +1427,8 @@ export class PostDetailComponent {
     }
   }
 
-  getDiscoveryCandidates(provider: AutoTagProvider): PostAutoTagCandidate[] {
-    return this.autoTagStatus()?.candidates.filter(candidate => candidate.discoveryProvider === provider) ?? [];
-  }
-
-  private reloadAuditForCurrentPost() {
-    if (this.activeSidebarTabId !== "audit") {
-      return;
-    }
-
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1) {
-      return;
-    }
-
-    this.loadAudit(id, false);
-  }
-
-  private loadAudit(postId: number, append: boolean) {
-    if (this.auditRequestInFlight) {
-      return;
-    }
-
-    const currentEntries = this.auditEntries();
-    const beforeId = append && currentEntries.length > 0
-      ? currentEntries[currentEntries.length - 1].id
-      : undefined;
-
-    this.auditRequestInFlight = true;
-    this.auditRequestPostId = postId;
-    this.damebooru
-      .getPostAudit(postId, beforeId, 50)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (result) => {
-          if (this.auditRequestPostId !== postId || Number(this.id()) !== postId) {
-            if (this.auditRequestPostId === postId) {
-              this.auditRequestInFlight = false;
-              this.auditRequestPostId = null;
-            }
-            return;
-          }
-
-          this.auditLoadedForPostId = postId;
-          if (append) {
-            this.auditEntries.set([...currentEntries, ...result.items]);
-          } else {
-            this.auditEntries.set(result.items);
-          }
-
-          this.auditHasMore.set(result.hasMore);
-          this.auditRequestInFlight = false;
-          this.auditRequestPostId = null;
-        },
-        error: () => {
-          if (this.auditRequestPostId === postId) {
-            this.auditRequestInFlight = false;
-            this.auditRequestPostId = null;
-          }
-        },
-      });
-  }
-
-  private loadRelatedPosts(postId: number) {
-    // Reloading the same post keeps the old list visible until the new one arrives.
-    this.isRelatedPostsLoading.set(this.relatedPostsLoadedForPostId !== postId);
-    this.relatedPostsLoadedForPostId = postId;
-    this.damebooru
-      .getRelatedPosts(postId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: related => {
-          if (this.relatedPostsLoadedForPostId !== postId) {
-            return;
-          }
-
-          this.loadedRelatedPosts.set(related);
-          this.setVariantCount([postId, ...related.variants.map(variant => variant.id)], related.variants.length);
-          this.isRelatedPostsLoading.set(false);
-        },
-        error: () => {
-          if (this.relatedPostsLoadedForPostId !== postId) {
-            return;
-          }
-
-          this.relatedPostsLoadedForPostId = null;
-          this.isRelatedPostsLoading.set(false);
-        },
-      });
-  }
-
-  private loadAutoTagStatus(postId: number) {
-    if (this.autoTagStatusRequestInFlight) {
-      return;
-    }
-
-    this.autoTagStatusRequestInFlight = true;
-    this.autoTagStatusRequestPostId = postId;
-    this.isAutoTagStatusLoading.set(true);
-    this.damebooru
-      .getPostAutoTagStatus(postId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: status => {
-          if (this.autoTagStatusRequestPostId !== postId || Number(this.id()) !== postId) {
-            if (this.autoTagStatusRequestPostId === postId) {
-              this.autoTagStatusRequestInFlight = false;
-              this.autoTagStatusRequestPostId = null;
-            }
-            return;
-          }
-
-          this.autoTagStatusLoadedForPostId = postId;
-          this.autoTagStatus.set(status);
-          this.autoTagStatusRequestInFlight = false;
-          this.autoTagStatusRequestPostId = null;
-          this.isAutoTagStatusLoading.set(false);
-        },
-        error: () => {
-          if (this.autoTagStatusRequestPostId !== postId || Number(this.id()) !== postId) {
-            if (this.autoTagStatusRequestPostId === postId) {
-              this.autoTagStatusRequestInFlight = false;
-              this.autoTagStatusRequestPostId = null;
-            }
-            return;
-          }
-
-          this.autoTagStatusLoadedForPostId = postId;
-          this.autoTagStatus.set(null);
-          this.autoTagStatusRequestInFlight = false;
-          this.autoTagStatusRequestPostId = null;
-          this.isAutoTagStatusLoading.set(false);
-        },
-      });
-  }
-
-  private reloadAutoTagStatusForCurrentPost() {
-    if (this.activeSidebarTabId !== "source") {
-      return;
-    }
-
-    const id = Number(this.id());
-    if (!Number.isInteger(id) || id < 1) {
-      return;
-    }
-
-    this.loadAutoTagStatus(id);
-  }
-
-  private resetOnDemandTabData(postId: number | null) {
-    this.comparison.set(null);
-    this.aiTagPreview.set(null);
-    this.isAiTagPreviewLoading.set(false);
-
-    if (this.auditLoadedForPostId !== postId) {
-      this.auditEntries.set([]);
-      this.auditHasMore.set(false);
-      this.auditLoadedForPostId = null;
-      this.auditRequestInFlight = false;
-      this.auditRequestPostId = null;
-    }
-
-    if (this.autoTagStatusLoadedForPostId !== postId) {
-      this.autoTagStatus.set(null);
-      this.autoTagStatusLoadedForPostId = null;
-      this.autoTagStatusRequestInFlight = false;
-      this.autoTagStatusRequestPostId = null;
-      this.isAutoTagStatusLoading.set(false);
-    }
-
-    if (this.relatedPostsLoadedForPostId !== postId) {
-      this.loadedRelatedPosts.set(null);
-      this.relatedPostsLoadedForPostId = null;
-      this.isRelatedPostsLoading.set(false);
-    }
-
-    if (postId === null) {
-      return;
-    }
-
-    if (this.activeSidebarTabId === "related") {
-      this.loadRelatedPosts(postId);
-    }
-
-    if (this.activeSidebarTabId === "audit") {
-      this.loadAudit(postId, false);
-    }
-
-    if (this.activeSidebarTabId === "source") {
-      this.loadAutoTagStatus(postId);
-    }
+  private hasProviderMatch({ tagCount, sourceCount, externalPostId }: PostAutoTagProviderStatus): boolean {
+    return tagCount > 0 || sourceCount > 0 || externalPostId !== null;
   }
 
   private getNavigationScopeKey(): string {
