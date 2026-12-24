@@ -54,6 +54,21 @@ public sealed class PostSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Wildcards_WorkInRequiredExcludedAndAnyOfTerms()
+    {
+        var both = await AddPostAsync("both", tags: ["blue_eyes", "blue_hair"]);
+        var hair = await AddPostAsync("hair", tags: ["blue_hair", "hat"]);
+        var cat = await AddPostAsync("cat", tags: ["cat", "hat"]);
+        var untagged = await AddPostAsync("untagged");
+
+        Assert.Equal([both.Id, hair.Id], await SearchAsync("blue_*"));
+        Assert.Equal([cat.Id, untagged.Id], await SearchAsync("-blue_*"));
+        Assert.Equal([both.Id, hair.Id, cat.Id], await SearchAsync("~blue_* ~cat"));
+        Assert.Equal([hair.Id, cat.Id], await SearchAsync("~blue_* ~cat hat"));
+        Assert.Equal([hair.Id], await SearchAsync("blue_* -*_eyes"));
+    }
+
+    [Fact]
     public async Task Ranges_FilterDimensionsRatioSizeAndDates()
     {
         var wide = await AddPostAsync("wide", width: 1920, height: 1080, size: 3 * 1024 * 1024, fileDate: new DateTime(2023, 6, 1));

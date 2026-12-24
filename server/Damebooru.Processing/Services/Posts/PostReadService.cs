@@ -458,7 +458,7 @@ public class PostReadService
         return result;
     }
 
-    private static Expression<Func<Post, bool>> HasAnyTag(List<int> ids)
+    private Expression<Func<Post, bool>> HasAnyTag(List<int> ids)
     {
         if (ids.Count == 1)
         {
@@ -466,7 +466,11 @@ public class PostReadService
             return p => p.PostTags.Any(pt => pt.TagId == id);
         }
 
-        return p => p.PostTags.Any(pt => ids.Contains(pt.TagId));
+        // A wildcard can match thousands of tags. EF.Parameter sends them as one parameter instead of one each.
+        var postIds = _context.PostTags
+            .Where(pt => EF.Parameter(ids).Contains(pt.TagId))
+            .Select(pt => pt.PostId);
+        return p => postIds.Contains(p.Id);
     }
 
     private static IQueryable<Post> WhereInRange<T, TValue>(IQueryable<Post> query, SearchRange<T>? range, Expression<Func<Post, TValue>> value)
