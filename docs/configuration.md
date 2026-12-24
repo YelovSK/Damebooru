@@ -2,7 +2,7 @@
 
 Damebooru uses standard ASP.NET Core configuration binding.
 
-The canonical configuration shape lives in `server/Damebooru.Core/Config/DamebooruConfig.cs`.
+The configuration shape and defaults live in `server/Damebooru.Core/Config/DamebooruConfig.cs`. `appsettings.json` only overrides the storage paths for local runs.
 
 Configuration can be supplied through:
 - `server/Damebooru.Server/appsettings.json`
@@ -31,11 +31,12 @@ Examples:
 
 ### Storage
 
-| Path | Env var | Default | Notes |
-| --- | --- | --- | --- |
-| `Damebooru:Storage:DatabasePath` | `Damebooru__Storage__DatabasePath` | `data/damebooru.db` | SQLite database path |
-| `Damebooru:Storage:ThumbnailPath` | `Damebooru__Storage__ThumbnailPath` | `data/thumbnails` | Thumbnail storage root |
-| `Damebooru:Storage:DataProtectionKeysPath` | `Damebooru__Storage__DataProtectionKeysPath` | `data/keys` | Login cookie encryption keys; must persist across restarts |
+| Path | Env var | Default (local) | Default (Docker) | Notes |
+| --- | --- | --- | --- | --- |
+| `Damebooru:Storage:DatabasePath` | `Damebooru__Storage__DatabasePath` | `../../data/damebooru.db` | `/app/data/damebooru.db` | SQLite database path |
+| `Damebooru:Storage:PreviewPath` | `Damebooru__Storage__PreviewPath` | `../../data/previews` | `/app/data/previews` | Preview storage root |
+| `Damebooru:Storage:ThumbnailPath` | `Damebooru__Storage__ThumbnailPath` | `../../data/thumbnails` | `/app/data/thumbnails` | Thumbnail storage root |
+| `Damebooru:Storage:DataProtectionKeysPath` | `Damebooru__Storage__DataProtectionKeysPath` | `data/keys` | `/app/data/keys` | Login cookie encryption keys; must persist across restarts |
 
 When startup detects pending EF Core migrations, Damebooru creates a pre-migration SQLite backup under a `backups/` directory next to the configured database file. For the default Docker mount, that means `./data/server/backups/` on the host.
 
@@ -155,6 +156,7 @@ Depending on host/NAS permissions, OpenVINO GPU may also require adding the cont
 | `AI_TAGGING_MIN_CONFIDENCE` | `0.01` | Sidecar default confidence floor |
 | `AI_TAGGING_TOP_K` | `256` | Sidecar default maximum tags per category |
 | `AI_TAGGING_MAX_UPLOAD_MB` | `32` | Sidecar upload limit |
+| `AI_TAGGING_IDLE_UNLOAD_SECONDS` | `300` | Seconds without requests before the model is unloaded from memory |
 
 ### External APIs
 
@@ -168,7 +170,7 @@ Depending on host/NAS permissions, OpenVINO GPU may also require adding the cont
 | `Damebooru:ExternalApis:SauceNao:ApiKey` | `Damebooru__ExternalApis__SauceNao__ApiKey` | empty | API key |
 | `Damebooru:ExternalApis:SauceNao:ResultsCount` | `Damebooru__ExternalApis__SauceNao__ResultsCount` | `10` | Result count |
 | `Damebooru:ExternalApis:SauceNao:Database` | `Damebooru__ExternalApis__SauceNao__Database` | `999` | SauceNAO database selector |
-| `Damebooru:ExternalApis:SauceNao:MinimumSimilarity` | `Damebooru__ExternalApis__SauceNao__MinimumSimilarity` | `60` | Minimum accepted similarity |
+| `Damebooru:ExternalApis:SauceNao:MinimumSimilarity` | `Damebooru__ExternalApis__SauceNao__MinimumSimilarity` | `75` | Minimum accepted similarity |
 
 #### Danbooru
 
@@ -179,6 +181,7 @@ Depending on host/NAS permissions, OpenVINO GPU may also require adding the cont
 | `Damebooru:ExternalApis:Danbooru:UserAgent` | `Damebooru__ExternalApis__Danbooru__UserAgent` | `Damebooru/1.0` | HTTP user agent |
 | `Damebooru:ExternalApis:Danbooru:Username` | `Damebooru__ExternalApis__Danbooru__Username` | empty | Danbooru username |
 | `Damebooru:ExternalApis:Danbooru:ApiKey` | `Damebooru__ExternalApis__Danbooru__ApiKey` | empty | Danbooru API key |
+| `Damebooru:ExternalApis:Danbooru:MinimumSimilarity` | `Damebooru__ExternalApis__Danbooru__MinimumSimilarity` | `70` | Minimum accepted similarity, on Danbooru's own scale |
 
 #### Gelbooru
 

@@ -127,7 +127,7 @@ public sealed class SauceNaoApiConfig : ExternalApiClientConfig
     public string ApiKey { get; set; } = string.Empty;
     public int ResultsCount { get; set; } = 10;
     public int Database { get; set; } = 999;
-    public decimal MinimumSimilarity { get; set; } = 60m;
+    public decimal MinimumSimilarity { get; set; } = 75m;
 }
 
 public sealed class DanbooruApiConfig : ExternalApiClientConfig
