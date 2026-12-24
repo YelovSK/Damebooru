@@ -141,7 +141,7 @@ Depending on host/NAS permissions, OpenVINO GPU may also require adding the cont
 | --- | --- | --- |
 | `AI_TAGGING_HOST` | `127.0.0.1` locally, `0.0.0.0` in Docker | Sidecar bind host |
 | `AI_TAGGING_PORT` | `8000` | Sidecar bind port |
-| `AI_TAGGING_MODEL` | `camie-v2` | Model used when a request doesn't name one: `camie-v2`, `pixai-v1`, `haruka` or `haruka-large` |
+| `AI_TAGGING_MODEL` | `haruka` | Model used when a request doesn't name one: `camie-v2`, `pixai-v1`, `haruka` or `haruka-large` |
 | `AI_TAGGING_MODEL_DIR` | `./models` locally, `/models` in Docker | Runtime model cache |
 | `AI_TAGGING_PROVIDER` | `cpu` | ONNX Runtime provider selector: `cpu`, `cuda`, `directml`, or `openvino` |
 | `AI_TAGGING_OPENVINO_DEVICE` | `CPU` | OpenVINO target device, for example `CPU`, `GPU`, or `AUTO` |

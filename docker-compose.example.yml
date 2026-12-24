@@ -36,7 +36,7 @@ services:
   #   image: ghcr.io/yelovsk/damebooru-ai-tagging:latest
   #   restart: unless-stopped
   #   environment:
-  #     AI_TAGGING_MODEL: camie-v2
+  #     AI_TAGGING_MODEL: haruka
   #   volumes:
   #     - ./data/ai-tagging/models:/models
 

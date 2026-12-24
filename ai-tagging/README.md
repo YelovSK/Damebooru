@@ -85,7 +85,7 @@ The response reports `elapsed_ms` for the whole tagging call, split into
 | --- | --- | --- |
 | `AI_TAGGING_HOST` | `127.0.0.1` locally, `0.0.0.0` in Docker | Bind host |
 | `AI_TAGGING_PORT` | `8000` | Bind port |
-| `AI_TAGGING_MODEL` | `camie-v2` | Model used when a request doesn't name one |
+| `AI_TAGGING_MODEL` | `haruka` | Model used when a request doesn't name one |
 | `AI_TAGGING_MODEL_DIR` | `./models` | Runtime model cache |
 | `AI_TAGGING_PROVIDER` | `cpu` | `cpu`, `cuda` or `directml` run through ONNX Runtime; `openvino` runs through OpenVINO directly |
 | `AI_TAGGING_OPENVINO_DEVICE` | `CPU` | OpenVINO target device, for example `CPU`, `GPU`, or `AUTO` |

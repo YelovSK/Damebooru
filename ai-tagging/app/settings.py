@@ -9,7 +9,7 @@ from pathlib import Path
 class Settings:
     host: str = os.environ.get("AI_TAGGING_HOST", "127.0.0.1")
     port: int = int(os.environ.get("AI_TAGGING_PORT", "8000"))
-    default_model: str = os.environ.get("AI_TAGGING_MODEL", "camie-v2")
+    default_model: str = os.environ.get("AI_TAGGING_MODEL", "haruka")
     model_dir: Path = Path(os.environ.get("AI_TAGGING_MODEL_DIR", "models"))
     provider: str = os.environ.get("AI_TAGGING_PROVIDER", "cpu").lower()
     min_confidence: float = float(os.environ.get("AI_TAGGING_MIN_CONFIDENCE", "0.01"))
