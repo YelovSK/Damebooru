@@ -29,12 +29,38 @@ internal static class PostDtoLoader
         var posts = await dbContext.Posts
             .AsNoTracking()
             .AsSplitQuery()
-            .Include(p => p.PostFiles)
-                .ThenInclude(pf => pf.Library)
-            .Include(p => p.Sources)
-            .Include(p => p.PostTags)
-                .ThenInclude(pt => pt.Tag)
             .Where(p => idList.Contains(p.Id))
+            .Select(p => new
+            {
+                Dto = new PostDto
+                {
+                    Id = p.Id,
+                    ContentHash = p.ContentHash,
+                    SizeBytes = p.SizeBytes,
+                    Width = p.Width,
+                    Height = p.Height,
+                    ContentType = p.ContentType,
+                    ImportDate = p.ImportDate,
+                    FileModifiedDate = p.FileModifiedDate,
+                    IsFavorite = p.IsFavorite,
+                    Rating = p.Rating,
+                    RatingSource = p.RatingSource,
+                    Sources = p.Sources.OrderBy(s => s.Order).Select(s => s.Url).ToList(),
+                    PostFiles = p.PostFiles
+                        .OrderBy(pf => pf.Id)
+                        .Select(pf => new PostFileDto
+                        {
+                            LibraryId = pf.LibraryId,
+                            LibraryName = pf.Library.Name,
+                            RelativePath = pf.RelativePath,
+                            FileModifiedDate = pf.FileModifiedDate,
+                        })
+                        .ToList(),
+                },
+                TagLinks = p.PostTags
+                    .Select(pt => new PostTagLink(pt.TagId, pt.Tag.Name, pt.Tag.Category, pt.Tag.PostCount, pt.Source))
+                    .ToList(),
+            })
             .ToListAsync(cancellationToken);
 
         var betterCopies = (await BetterCopies.Steps(dbContext)
@@ -58,10 +84,15 @@ internal static class PostDtoLoader
                 .ToListAsync(cancellationToken))
             .ToLookup(row => row.PostId, row => row.Copy);
 
-        return posts.ToDictionary(p => p.Id, p =>
+        return posts.ToDictionary(p => p.Dto.Id, p =>
         {
-            var dto = PostDto.FromPost(p);
-            dto.BetterCopies = betterCopies[p.Id].OrderByDescending(copy => (long)copy.Width * copy.Height).ToList();
+            var dto = p.Dto;
+            var displayFile = dto.PostFiles.FirstOrDefault();
+            dto.LibraryId = displayFile?.LibraryId ?? 0;
+            dto.LibraryName = displayFile?.LibraryName ?? string.Empty;
+            dto.RelativePath = displayFile?.RelativePath ?? string.Empty;
+            dto.Tags = TagDto.FromLinks(p.TagLinks);
+            dto.BetterCopies = betterCopies[dto.Id].OrderByDescending(copy => (long)copy.Width * copy.Height).ToList();
             return dto;
         });
     }

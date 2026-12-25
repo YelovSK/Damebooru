@@ -14,18 +14,18 @@ public class TagDto
     /// <summary>The alias a tag search matched when the tag's own name didn't.</summary>
     public string? MatchedAlias { get; set; }
 
-    public static List<TagDto> FromPostTags(IEnumerable<PostTag> postTags)
-        => postTags
-            .GroupBy(pt => new { pt.Tag.Id, pt.Tag.Name, pt.Tag.Category, pt.Tag.PostCount })
+    public static List<TagDto> FromLinks(IEnumerable<PostTagLink> links)
+        => links
+            .GroupBy(link => new { link.TagId, link.Name, link.Category, link.PostCount })
             .OrderBy(group => GetCategoryDisplayOrder(group.Key.Category))
             .ThenBy(group => group.Key.Name)
             .Select(group => new TagDto
             {
-                Id = group.Key.Id,
+                Id = group.Key.TagId,
                 Name = group.Key.Name,
                 Category = group.Key.Category,
                 Usages = group.Key.PostCount,
-                Sources = group.Select(pt => pt.Source).Distinct().OrderBy(source => source).ToList(),
+                Sources = group.Select(link => link.Source).Distinct().OrderBy(source => source).ToList(),
             })
             .ToList();
 
@@ -39,6 +39,9 @@ public class TagDto
             _ => 4,
         };
 }
+
+/// <summary>One source's link between a post and a tag; a tag has one per source.</summary>
+public sealed record PostTagLink(int TagId, string Name, TagCategoryKind Category, int PostCount, PostTagSource Source);
 
 public class CreateTagDto
 {

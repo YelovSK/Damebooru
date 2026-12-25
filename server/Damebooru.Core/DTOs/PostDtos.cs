@@ -26,35 +26,6 @@ public class PostDto
     public List<TagDto> Tags { get; set; } = [];
     public List<BetterCopyDto> BetterCopies { get; set; } = [];
 
-    public static PostDto FromPost(Post post)
-    {
-        var displayFile = GetDisplayFile(post);
-
-        return new PostDto
-        {
-            Id = post.Id,
-            LibraryId = displayFile?.LibraryId ?? 0,
-            LibraryName = displayFile?.Library?.Name ?? string.Empty,
-            RelativePath = displayFile?.RelativePath ?? string.Empty,
-            ContentHash = post.ContentHash,
-            SizeBytes = post.SizeBytes,
-            Width = post.Width,
-            Height = post.Height,
-            ContentType = post.ContentType,
-            ImportDate = post.ImportDate,
-            FileModifiedDate = post.FileModifiedDate,
-            IsFavorite = post.IsFavorite,
-            Rating = post.Rating,
-            RatingSource = post.RatingSource,
-            Sources = post.Sources.OrderBy(s => s.Order).Select(s => s.Url).ToList(),
-            PostFiles = post.PostFiles
-                .OrderBy(pf => pf.Id)
-                .Select(PostFileDto.FromPostFile)
-                .ToList(),
-            Tags = TagDto.FromPostTags(post.PostTags),
-        };
-    }
-
     public static PostFile? GetDisplayFile(Post post)
         => post.PostFiles.MinBy(pf => pf.Id);
 }
@@ -74,15 +45,6 @@ public class PostFileDto
     public string? LibraryName { get; set; }
     public string RelativePath { get; set; } = string.Empty;
     public DateTime FileModifiedDate { get; set; }
-
-    public static PostFileDto FromPostFile(PostFile postFile)
-        => new()
-        {
-            LibraryId = postFile.LibraryId,
-            LibraryName = postFile.Library?.Name,
-            RelativePath = postFile.RelativePath,
-            FileModifiedDate = postFile.FileModifiedDate,
-        };
 }
 
 public class PostListDto
