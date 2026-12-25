@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type ElementRef, LOCALE_ID, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { formatNumber } from '@angular/common';
 
 export type DataTableSortDirection = 'asc' | 'desc';
@@ -28,6 +28,7 @@ export interface DataTableSort<K extends string = string> {
 })
 export class DataTableComponent<T extends object, K extends string = string> {
   private readonly locale = inject(LOCALE_ID);
+  private readonly head = viewChild.required<ElementRef<HTMLElement>>('head');
 
   columns = input.required<DataTableColumn<T, K>[]>();
   rows = input<T[]>([]);
@@ -78,6 +79,10 @@ export class DataTableComponent<T extends object, K extends string = string> {
 
     this.sortState.set(next);
     this.sortChange.emit(next);
+  }
+
+  scrollToTop(): void {
+    this.head().nativeElement.scrollIntoView({ block: 'nearest' });
   }
 
   onRowClick(row: T): void {

@@ -30,6 +30,7 @@
 
   <h2 class="mb-3 mt-10 text-lg font-semibold text-fg">History</h2>
   <app-data-table
+    #table
     [columns]="historyColumns"
     [rows]="history()"
     [trackBy]="trackHistoryRow"
@@ -41,7 +42,7 @@
         <app-paginator
           [currentPage]="historyPage()"
           [totalPages]="historyTotalPages()"
-          (pageChange)="onHistoryPageChange($event)">
+          (pageChange)="onHistoryPageChange($event); table.scrollToTop()">
         </app-paginator>
       </div>
     }

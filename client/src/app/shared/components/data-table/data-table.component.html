@@ -1,7 +1,7 @@
-<div class="overflow-hidden rounded-xl border border-line bg-surface">
+<div class="overflow-clip rounded-xl border border-line bg-surface">
   <div class="overflow-x-auto">
     <table class="min-w-full border-collapse text-sm">
-      <thead>
+      <thead #head>
         <tr class="border-b border-line">
           @for (column of columns(); track column.key) {
             <th
@@ -49,7 +49,7 @@
       </tbody>
     </table>
   </div>
-  <div class="border-t border-line px-4 py-2 empty:hidden">
+  <div class="sticky bottom-0 border-t border-line bg-surface px-4 py-2 empty:hidden">
     <ng-content select="[tableFooter]" />
   </div>
 </div>

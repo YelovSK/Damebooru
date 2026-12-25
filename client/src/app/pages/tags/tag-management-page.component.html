@@ -8,12 +8,12 @@
         </app-search-input>
       </div>
 
-      <app-data-table [columns]="tagColumns" [rows]="tags()" [trackBy]="trackTagRow"
+      <app-data-table #table [columns]="tagColumns" [rows]="tags()" [trackBy]="trackTagRow"
         sortMode="external" [initialSort]="tagsSort()" (sortChange)="onTagsSortChange($event)"
         (rowClick)="openEditTagModal($event)">
         <div tableFooter class="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <span class="text-xs text-fg-subtle">Showing {{ tags().length | number }} of {{ tagsTotal() | number }} tags</span>
-          <app-paginator [currentPage]="tagsPage()" [totalPages]="tagsTotalPages()" (pageChange)="onTagsPageChange($event)">
+          <app-paginator [currentPage]="tagsPage()" [totalPages]="tagsTotalPages()" (pageChange)="onTagsPageChange($event); table.scrollToTop()">
           </app-paginator>
         </div>
       </app-data-table>
