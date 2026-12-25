@@ -9,7 +9,7 @@ namespace Damebooru.Processing.Services;
 
 /// <summary>
 /// Ranks library folders as destinations for a post by name: a folder named after one of the post's
-/// character, copyright or artist tags is a match, scored by how sure the tag is.
+/// character, copyright or artist tags, or an alias of one, is a match, scored by how sure the tag is.
 /// Folder tags never count: they are the answer, not evidence.
 /// </summary>
 public partial class FolderSuggestionService
@@ -43,7 +43,7 @@ public partial class FolderSuggestionService
             .ToHashSet();
 
         var folders = tags.Count == 0 ? [] : await LoadFoldersAsync(cancellationToken);
-        var index = IndexByName(folders.SelectMany(f => f.SelfAndAncestors()).Distinct());
+        var index = await IndexByNameAsync(folders.SelectMany(f => f.SelfAndAncestors()).Distinct(), cancellationToken);
 
         return ids
             .Select(postId =>
@@ -81,7 +81,7 @@ public partial class FolderSuggestionService
             .SelectMany(paths => paths.SelectMany(f => f.SelfAndAncestors()).Distinct())
             .CountBy(f => f)
             .ToDictionary();
-        var index = IndexByName(postsPerSubtree.Keys);
+        var index = await IndexByNameAsync(postsPerSubtree.Keys, cancellationToken);
         var evaluation = new FolderSuggestionEvaluationDto { Sampled = postIds.Count };
         foreach (var postId in postIds)
         {
@@ -153,6 +153,12 @@ public partial class FolderSuggestionService
             .Select(p => new { p.PostId, p.TagName, p.Category, p.Score })
             .ToListAsync(cancellationToken);
 
+        // Predictions keep the name they were saved with, which may have become an alias since.
+        var canonicalNames = await TagResolver.CanonicalNamesAsync(_context, predictions.Select(p => p.TagName), cancellationToken);
+        var predictionScores = predictions
+            .GroupBy(p => (p.PostId, TagName: canonicalNames[p.TagName]))
+            .ToDictionary(g => g.Key, g => (double)g.Max(p => p.Score));
+
         var tagsByPost = new Dictionary<int, Dictionary<string, NamedTag>>();
         void Add(int postId, string name, TagCategoryKind category, double confidence)
         {
@@ -163,7 +169,6 @@ public partial class FolderSuggestionService
             }
         }
 
-        var predictionScores = predictions.ToDictionary(p => (p.PostId, p.TagName), p => (double)p.Score);
         foreach (var tag in postTags)
         {
             // Applied AI tags keep their prediction score when there is one; other sources are taken as certain.
@@ -173,7 +178,7 @@ public partial class FolderSuggestionService
 
         foreach (var prediction in predictions)
         {
-            Add(prediction.PostId, prediction.TagName, prediction.Category, (double)prediction.Score);
+            Add(prediction.PostId, canonicalNames[prediction.TagName], prediction.Category, (double)prediction.Score);
         }
 
         return tagsByPost;
@@ -219,9 +224,23 @@ public partial class FolderSuggestionService
 
     private sealed record Match(double Score, string Reason);
 
-    private static ILookup<string, FolderKey> IndexByName(IEnumerable<FolderKey> folders)
-        => folders.Where(f => f.Path.Length > 0)
-            .ToLookup(f => NameKey(f.Path[(f.Path.LastIndexOf('/') + 1)..]));
+    private async Task<ILookup<string, FolderKey>> IndexByNameAsync(IEnumerable<FolderKey> folders, CancellationToken cancellationToken)
+    {
+        var aliases = await _context.TagAliases
+            .AsNoTracking()
+            .Select(alias => new { alias.Name, TargetName = alias.TargetTag.Name })
+            .ToListAsync(cancellationToken);
+        var targetsByAlias = aliases.ToLookup(alias => NameKey(alias.Name), alias => NameKey(alias.TargetName));
+
+        return folders
+            .Where(f => f.Path.Length > 0)
+            .SelectMany(f =>
+            {
+                var name = NameKey(f.Path[(f.Path.LastIndexOf('/') + 1)..]);
+                return targetsByAlias[name].Append(name).Distinct().Select(key => (Key: key, Folder: f));
+            })
+            .ToLookup(x => x.Key, x => x.Folder);
+    }
 
     private static List<FolderSuggestionDto> Rank(
         ILookup<string, FolderKey> index, IEnumerable<NamedTag> tags, HashSet<FolderKey>? excluded = null)

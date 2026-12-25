@@ -29,6 +29,34 @@ public sealed class FolderSuggestionServiceTests
     }
 
     [Fact]
+    public async Task Suggest_FolderNamedAfterAlias_MatchesTheTag()
+    {
+        await using var s = await Scenario.CreateAsync();
+        s.AddSorted("Rem/a.png");
+        var post = s.AddInbox(("rem_(re_zero)", TagCategoryKind.Character));
+        s.Alias("rem", "rem_(re_zero)");
+        await s.SaveAsync();
+
+        Assert.Equal("Rem", Assert.Single(await s.SuggestAsync(post)).Folder);
+    }
+
+    [Fact]
+    public async Task Suggest_PredictionSavedUnderAlias_MatchesTheTagsFolder()
+    {
+        await using var s = await Scenario.CreateAsync();
+        s.AddSorted("rem_(re_zero)/a.png", ("rem_(re_zero)", TagCategoryKind.Character));
+        var post = s.AddInbox();
+        s.Predict(post, "rem", TagCategoryKind.Character, 0.9m);
+        s.Predict(post, "rem_(re_zero)", TagCategoryKind.Character, 0.8m);
+        s.Alias("rem", "rem_(re_zero)");
+        await s.SaveAsync();
+
+        var suggestion = Assert.Single(await s.SuggestAsync(post));
+        Assert.Equal("rem_(re_zero)", suggestion.Folder);
+        Assert.Single(suggestion.Reasons);
+    }
+
+    [Fact]
     public async Task Suggest_MatchesAncestorOnceAcrossNestedFolders()
     {
         await using var s = await Scenario.CreateAsync();
@@ -163,6 +191,9 @@ public sealed class FolderSuggestionServiceTests
 
         public void Predict(Post post, string name, TagCategoryKind category, decimal score)
             => _db.PostAiPredictions.Add(new PostAiPrediction { Post = post, TagName = name, Category = category, Score = score });
+
+        public void Alias(string name, string target)
+            => _db.TagAliases.Add(new TagAlias { Name = name, TargetTag = _tags[target] });
 
         public Task SaveAsync() => _db.SaveChangesAsync();
 
