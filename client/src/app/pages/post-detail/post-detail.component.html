@@ -70,7 +70,7 @@
             <button type="button" class="-mx-1.5 flex cursor-pointer items-center gap-1 rounded px-1.5 text-fg hover:bg-raised"
                 aria-label="Change rating" [cdkMenuTriggerFor]="ratingMenu">
                 {{ ratingLabel(pd.rating) }}
-                <svg class="h-3 w-3 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                <svg class="h-3 w-3 -translate-y-px text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
             <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
         </div>
@@ -167,7 +167,7 @@
             <a [href]="link.urls[0]" target="_blank" rel="noopener noreferrer" [title]="link.urls.join('\n')"
                 class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 pl-2 no-underline">
                 <span class="truncate text-fg">{{ link.label }}</span>
-                <svg class="h-3 w-3 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="h-3 w-3 shrink-0 -translate-y-px text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
                 </svg>
                 @if (link.urls.length > 1) {
@@ -203,14 +203,28 @@
         <div>
             <div class="py-0.5 text-fg-subtle">Reverse search</div>
             @for (lookup of autoTagLookups(); track lookup.step.provider) {
+            @let matchesOpen = expandedLookup() === lookup.step.provider;
             <div class="flex justify-between gap-3 py-0.5">
                 <span>{{ getProviderLabel(lookup.step.provider) }}</span>
-                @if (lookup.candidateCount > 0) {
-                <span class="text-fg">{{ lookup.candidateCount }} candidate{{ lookup.candidateCount === 1 ? '' : 's' }}</span>
+                @if (lookup.candidates.length > 0) {
+                <button type="button" class="flex cursor-pointer items-center gap-1 text-fg hover:underline" [attr.aria-expanded]="matchesOpen"
+                    (click)="expandedLookup.set(matchesOpen ? null : lookup.step.provider)">
+                    <svg class="h-3 w-3 -translate-y-px text-fg-subtle transition-transform" [class.rotate-180]="matchesOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    {{ lookup.candidates.length }} candidate{{ lookup.candidates.length === 1 ? '' : 's' }}
+                </button>
                 } @else {
                 <span [ngClass]="getProviderStatusClass(lookup.step)">{{ getProviderStatusLabel(lookup.step) }}</span>
                 }
             </div>
+            @if (matchesOpen) {
+            @for (candidate of lookup.candidates; track candidate.canonicalUrl) {
+            <a class="flex justify-between gap-3 py-0.5 pl-3 text-fg-muted no-underline hover:text-fg"
+                [href]="candidate.canonicalUrl" target="_blank" rel="noopener noreferrer">
+                <span class="truncate">{{ getProviderLabel(candidate.provider) }} #{{ candidate.externalPostId }}</span>
+                <span class="tabular-nums">{{ candidate.similarity | number:'1.0-0' }}%</span>
+            </a>
+            }
+            }
             @if (lookup.step.lastError; as error) {
             <div class="break-words pb-0.5 text-danger">{{ error }}</div>
             }

@@ -48,6 +48,7 @@ import {
   TagCategoryKind,
   AutoTagScanStatus,
   AutoTagScanStepStatus,
+  type AutoTagProvider,
   type PostAutoTagProviderStatus,
   type PostAutoTagStatus,
   type AiTagPreview,
@@ -313,9 +314,13 @@ export class PostDetailComponent {
     const status = this.autoTagStatus();
     return status?.discoveryProviders.map(step => ({
       step,
-      candidateCount: status.candidates.filter(candidate => candidate.discoveryProvider === step.provider).length,
+      candidates: status.candidates
+        .filter(candidate => candidate.discoveryProvider === step.provider)
+        .sort((a, b) => b.similarity - a.similarity),
     })) ?? [];
   });
+  /** The lookup whose matches are listed. */
+  readonly expandedLookup = signal<AutoTagProvider | null>(null);
   protected readonly AutoTagScanStepStatus = AutoTagScanStepStatus;
 
   readonly relatedPosts = computed<RelatedPosts | null>(() => {
@@ -361,6 +366,7 @@ export class PostDetailComponent {
       untracked(() => {
         this.tagSearchValue.set("");
         this.sourceDraft.set("");
+        this.expandedLookup.set(null);
         this.comparison.set(null);
         this.aiTagPreview.set(null);
         this.isAiTagPreviewLoading.set(false);
