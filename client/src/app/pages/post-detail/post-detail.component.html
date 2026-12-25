@@ -82,13 +82,17 @@
                 }
             </div>
         </ng-template>
-
-        @if (pd.related.pdqHash; as hash) {
-        <span class="text-fg-muted">PDQ</span>
-        <button type="button" class="cursor-pointer truncate text-left text-fg hover:underline"
-            appTooltip="Click to copy" (click)="copyPdqHash(hash)">{{ hash }}</button>
-        }
     </div>
+</ng-template>
+
+<ng-template #pdqSection>
+    @if (pd.related.pdqHash; as hash) {
+    <div class="text-xs text-fg-subtle">
+        PDQ
+        <button type="button" class="block w-[32ch] cursor-pointer break-all text-left font-mono hover:text-fg"
+            appTooltip="Click to copy" (click)="copyPdqHash(hash)">{{ hash }}</button>
+    </div>
+    }
 </ng-template>
 
 <ng-template #tagsSection>
@@ -196,7 +200,7 @@
     @if (showAutoTagDetails() && autoTagStatus(); as status) {
     <div class="mt-2 flex flex-col gap-2 text-compact text-fg-muted">
         <div>
-            <div class="py-0.5 text-fg-subtle">Find the post</div>
+            <div class="py-0.5 text-fg-subtle">Reverse search</div>
             @for (lookup of autoTagLookups(); track lookup.step.provider) {
             <div class="flex justify-between gap-3 py-0.5">
                 <span>{{ getProviderLabel(lookup.step.provider) }}</span>
@@ -213,7 +217,7 @@
         </div>
 
         <div>
-            <div class="py-0.5 text-fg-subtle">Get its tags</div>
+            <div class="py-0.5 text-fg-subtle">Tags</div>
             @for (step of status.metadataProviders; track step.provider) {
             <div class="flex justify-between gap-3 py-0.5">
                 <span>{{ getProviderLabel(step.provider) }}</span>
@@ -377,6 +381,9 @@
                         } @else {
                         <span class="text-fg-muted text-compact">No related posts found.</span>
                         }
+                        <div class="mt-4">
+                            <ng-container [ngTemplateOutlet]="pdqSection" />
+                        </div>
                     </div>
                 </app-tab>
             </app-tabs>
@@ -497,7 +504,7 @@
     </div>
 
     @if (twoColumns() && !detailsCollapsed()) {
-    <aside class="card h-full w-80 shrink-0 overflow-y-auto p-4 min-[112rem]:w-96">
+    <aside class="card flex h-full w-80 shrink-0 flex-col overflow-y-auto p-4 min-[112rem]:w-96">
         <ng-container [ngTemplateOutlet]="infoSection" />
         <div class="mt-4 border-t border-line pt-4">
             <ng-container [ngTemplateOutlet]="sourcesSection" />
@@ -510,6 +517,9 @@
             <ng-container [ngTemplateOutlet]="relatedSection" />
         </div>
         }
+        <div class="mt-auto pt-4">
+            <ng-container [ngTemplateOutlet]="pdqSection" />
+        </div>
     </aside>
     }
 
