@@ -161,9 +161,6 @@ public partial class DamebooruDbContext : DbContext
         modelBuilder.Entity<PostTag>()
             .HasIndex(p => new { p.TagId, p.PostId, p.Source });
 
-        modelBuilder.Entity<PostTag>()
-            .HasIndex(p => new { p.PostId, p.Source });
-
         modelBuilder.Entity<PostSource>()
             .HasIndex(ps => new { ps.PostId, ps.Order })
             .IsUnique();
