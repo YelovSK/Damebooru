@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { fromEvent } from 'rxjs';
-import { VelocityTracker } from '@shared/utils/velocity-tracker';
+import { type Point2d, VelocityTracker } from '@shared/utils/velocity-tracker';
 
 export interface ZoomPanViewport {
   zoomLevel: number;
@@ -67,10 +67,10 @@ export class ZoomPanSync {
 export class ZoomPanContainerComponent {
   private readonly minZoom = 1;
   private readonly maxZoom = 10;
-  private readonly minMomentumVelocity = 0.02;
-  private readonly momentumFriction = 0.004;
-  private readonly zoomResponse = 16;
-  private readonly resetResponse = 14;
+  private readonly minMomentumSpeed = 5;
+  private readonly momentumFriction = 6;
+  private readonly zoomResponse = 25;
+  private readonly resetResponse = 20;
   private readonly scaleCompletionRatio = 0.001;
   private readonly positionCompletionDistance = 0.25;
   private readonly animationKeyframeCount = 30;
@@ -78,7 +78,7 @@ export class ZoomPanContainerComponent {
   private readonly container =
     viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
-  private readonly panVelocity = new VelocityTracker(0.65);
+  private readonly panVelocity = new VelocityTracker();
   private animation: Animation | null = null;
   private activeMotion: ZoomPanMotion | null = null;
 
@@ -93,7 +93,7 @@ export class ZoomPanContainerComponent {
     panY: 0,
   };
 
-  readonly zoomDelta = input<number>(0.225);
+  readonly zoomDelta = input<number>(0.35);
   readonly smoothZoomEnabled = input(true);
   readonly momentumEnabled = input(true);
   readonly touchEnabled = input(false);
@@ -105,10 +105,7 @@ export class ZoomPanContainerComponent {
   readonly panY = computed(() => this.targetViewport().panY);
 
   readonly isDragging = signal(false);
-  private dragStartX = 0;
-  private dragStartY = 0;
-  private dragStartPanX = 0;
-  private dragStartPanY = 0;
+  private panPoint: Point2d = { x: 0, y: 0 };
   private readonly touchPointers = new Map<number, { x: number; y: number }>();
   private pinchStartDistance = 0;
   private pinchStartZoom = 1;
@@ -232,23 +229,12 @@ export class ZoomPanContainerComponent {
     event.preventDefault();
     this.interruptAnimation();
     this.isDragging.set(true);
-    this.dragStartX = event.clientX;
-    this.dragStartY = event.clientY;
-    this.dragStartPanX = this.panX();
-    this.dragStartPanY = this.panY();
-    this.startVelocityTracking(event.clientX, event.clientY);
+    this.beginPan({ x: event.clientX, y: event.clientY });
   }
 
   private onMouseMove(event: MouseEvent): void {
     if (!this.isDragging()) return;
-    const clamped = this.clampPan(
-      this.dragStartPanX + (event.clientX - this.dragStartX),
-      this.dragStartPanY + (event.clientY - this.dragStartY),
-      this.zoomLevel(),
-    );
-
-    this.setViewport(this.zoomLevel(), clamped.x, clamped.y);
-    this.trackVelocity(event.clientX, event.clientY);
+    this.panTo({ x: event.clientX, y: event.clientY });
   }
 
   private onMouseUp(): void {
@@ -273,11 +259,7 @@ export class ZoomPanContainerComponent {
     }
 
     if (this.touchPointers.size === 1) {
-      this.dragStartX = event.clientX;
-      this.dragStartY = event.clientY;
-      this.dragStartPanX = this.panX();
-      this.dragStartPanY = this.panY();
-      this.startVelocityTracking(event.clientX, event.clientY);
+      this.beginPan({ x: event.clientX, y: event.clientY });
       return;
     }
 
@@ -298,17 +280,7 @@ export class ZoomPanContainerComponent {
       return;
     }
 
-    if (this.zoomLevel() <= 1) {
-      return;
-    }
-
-    const clamped = this.clampPan(
-      this.dragStartPanX + event.clientX - this.dragStartX,
-      this.dragStartPanY + event.clientY - this.dragStartY,
-      this.zoomLevel(),
-    );
-    this.setViewport(this.zoomLevel(), clamped.x, clamped.y);
-    this.trackVelocity(event.clientX, event.clientY);
+    this.panTo({ x: event.clientX, y: event.clientY });
   }
 
   private onPointerUp(event: PointerEvent): void {
@@ -325,11 +297,7 @@ export class ZoomPanContainerComponent {
 
     const remaining = Array.from(this.touchPointers.values())[0];
     if (remaining) {
-      this.dragStartX = remaining.x;
-      this.dragStartY = remaining.y;
-      this.dragStartPanX = this.panX();
-      this.dragStartPanY = this.panY();
-      this.startVelocityTracking(remaining.x, remaining.y);
+      this.beginPan(remaining);
       return;
     }
 
@@ -381,28 +349,42 @@ export class ZoomPanContainerComponent {
     this.setViewport(nextZoom, clamped.x, clamped.y);
   }
 
-  private startVelocityTracking(x: number, y: number): void {
-    this.panVelocity.reset({ x, y });
+  private beginPan(point: Point2d): void {
+    this.panPoint = point;
+    this.panVelocity.reset(point);
   }
 
-  private trackVelocity(x: number, y: number): void {
-    this.panVelocity.sample({ x, y });
-  }
+  // Moves by the step since the last event rather than from where the drag began, so zooming
+  // mid-drag doesn't throw the image back and dragging past an edge leaves no slack.
+  private panTo(point: Point2d): void {
+    const deltaX = point.x - this.panPoint.x;
+    const deltaY = point.y - this.panPoint.y;
+    this.panPoint = point;
+    this.panVelocity.sample(point);
 
-  private startMomentum(): void {
-    if (!this.momentumEnabled() || this.zoomLevel() <= 1 || this.touchPointers.size > 0) {
+    // Panning would cut a running wheel zoom short.
+    if (this.animation) {
       return;
     }
 
-    const { x: velocityX, y: velocityY } = this.panVelocity.velocity;
-    const peakVelocity = Math.max(Math.abs(velocityX), Math.abs(velocityY));
-    if (peakVelocity < this.minMomentumVelocity) {
+    const { zoomLevel, panX, panY } = this.targetViewport();
+    const clamped = this.clampPan(panX + deltaX, panY + deltaY, zoomLevel);
+    this.setViewport(zoomLevel, clamped.x, clamped.y);
+  }
+
+  private startMomentum(): void {
+    if (!this.momentumEnabled() || this.zoomLevel() <= 1 || this.animation) {
+      return;
+    }
+
+    const { x: velocityX, y: velocityY } = this.panVelocity.velocityAt();
+    const speed = Math.hypot(velocityX, velocityY);
+    if (speed < this.minMomentumSpeed) {
       return;
     }
 
     // Velocity decays as v0 * e^(-friction * t) until it drops below the minimum.
-    const duration =
-      Math.log(peakVelocity / this.minMomentumVelocity) / this.momentumFriction;
+    const durationSec = Math.log(speed / this.minMomentumSpeed) / this.momentumFriction;
     const { zoomLevel, panX, panY } = this.targetViewport();
     const frames = Array.from(
       { length: this.animationKeyframeCount + 1 },
@@ -410,7 +392,7 @@ export class ZoomPanContainerComponent {
         const travel =
           (1 -
             Math.exp(
-              (-this.momentumFriction * duration * i) /
+              (-this.momentumFriction * durationSec * i) /
                 this.animationKeyframeCount,
             )) /
           this.momentumFriction;
@@ -423,7 +405,7 @@ export class ZoomPanContainerComponent {
       },
     );
 
-    this.setTargetViewport(frames[frames.length - 1], { frames, duration, easing: 'linear' });
+    this.setTargetViewport(frames[frames.length - 1], { frames, duration: durationSec * 1000, easing: 'linear' });
   }
 
   private setZoomViewport(zoomLevel: number, panX: number, panY: number, response: number): void {
