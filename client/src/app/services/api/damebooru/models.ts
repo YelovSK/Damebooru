@@ -1,5 +1,3 @@
-export type Safety = "safe" | "sketchy" | "unsafe";
-
 export interface PagedSearchResult<T> {
   query: string;
   offset: number;
@@ -507,13 +505,6 @@ export interface CronPreview {
   nextRuns: string[];
 }
 
-export interface UpdatePostMetadata {
-  tagsWithSources?: UpdatePostTagInput[];
-  sources?: string[];
-  safety?: Safety;
-  version?: string;
-}
-
 export interface AutoTagPostResult {
   scanStatus: number;
   addedTags: number;
@@ -627,11 +618,6 @@ export interface AiTaggingSettings {
 
 export interface DuplicateDetectionSettings {
   perceptualSimilarityThresholdPercent: number;
-}
-
-export interface UpdatePostTagInput {
-  name: string;
-  source: PostTagSource;
 }
 
 export interface DuplicatePost {

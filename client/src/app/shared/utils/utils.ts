@@ -43,36 +43,6 @@ export function formatPathForDisplay(path: string): string {
         .join(' / ');
 }
 
-export function areArraysEqual<T>(
-    left: readonly T[],
-    right: readonly T[],
-    compare: (a: T, b: T) => boolean = Object.is,
-): boolean {
-    if (left === right) return true;
-    if (left.length !== right.length) return false;
-
-    for (let i = 0; i < left.length; i++) {
-        if (!compare(left[i], right[i])) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-export function areSetsEqual<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-    if (left === right) return true;
-    if (left.size !== right.size) return false;
-
-    for (const value of left) {
-        if (!right.has(value)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
 /** Generate a unique ID, with fallback for non-secure contexts (HTTP) */
 export function generateId(): string {
     if (typeof crypto !== 'undefined' && crypto.randomUUID) {

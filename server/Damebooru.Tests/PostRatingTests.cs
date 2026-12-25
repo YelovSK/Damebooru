@@ -177,6 +177,9 @@ public sealed class PostRatingTests : IAsyncLifetime
 
         ResultAssert.Success(await service.SetRatingAsync(post.Id, null));
         Assert.Equal(((PostRating?)null, (PostRatingSource?)null), (post.Rating, post.RatingSource));
+
+        ResultAssert.Success(await service.SetRatingAsync(post.Id, PostRating.General, PostRatingSource.Danbooru));
+        Assert.Equal((PostRating.General, PostRatingSource.Danbooru), (post.Rating, post.RatingSource));
     }
 
     private async Task<Post> AddPostAsync(string hash, PostRating? rating, PostRatingSource? source = null)

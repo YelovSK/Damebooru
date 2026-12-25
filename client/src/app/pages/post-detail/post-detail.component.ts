@@ -18,7 +18,6 @@ import {
   type Observable,
   Subject,
   filter,
-  firstValueFrom,
   fromEvent,
   switchMap,
   catchError,
@@ -65,11 +64,10 @@ import { ZoomPanContainerComponent } from "@shared/components/zoom-pan-container
 import { TabComponent } from "@shared/components/tabs/tab.component";
 import { TabsComponent } from "@shared/components/tabs/tabs.component";
 import { ModalComponent } from "@shared/components/modal/modal.component";
-import { FormDropdownComponent, type FormDropdownOption } from "@shared/components/dropdown/form-dropdown.component";
 import { ButtonDirective, InputDirective, TooltipDirective, MenuDirective, MenuItemDirective } from "@shared/directives";
 import { HotkeysService } from "@services/hotkeys.service";
 import { AppLinks } from "@app/app.paths";
-import { PostEditService, type PostEditTag } from "./post-edit.service";
+import { PostEditService } from "./post-edit.service";
 import { FileSizePipe } from "@shared/pipes/file-size.pipe";
 import { DimensionsPipe } from "@shared/pipes/dimensions.pipe";
 import { FileNamePipe } from "@shared/pipes/file-name.pipe";
@@ -85,7 +83,7 @@ type NavigationFetchDirection = "initial" | "previous" | "next";
 
 type NavigationPost = DamebooruPostDto & Omit<PostAroundDto, "post">;
 
-const RATING_OPTIONS: FormDropdownOption<PostRating | null>[] = [
+const RATING_OPTIONS: { label: string; value: PostRating | null }[] = [
   { label: "Unrated", value: null },
   { label: "General", value: PostRating.General },
   { label: "Sensitive", value: PostRating.Sensitive },
@@ -120,7 +118,6 @@ const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
     TabsComponent,
     TabComponent,
     ModalComponent,
-    FormDropdownComponent,
     ButtonDirective,
     InputDirective,
     TooltipDirective,
@@ -143,7 +140,7 @@ export class PostDetailComponent {
   private readonly settingsService = inject(SettingsService);
   private readonly toastService = inject(ToastService);
   private readonly storage = inject(StorageService);
-  readonly editService = inject(PostEditService);
+  private readonly editService = inject(PostEditService);
 
   readonly appLinks = AppLinks;
 
@@ -186,8 +183,7 @@ export class PostDetailComponent {
     { initialValue: this.twoColumnMedia.matches },
   );
   readonly sourcesExpanded = signal(true);
-  readonly canCollapseSources = computed(() => this.twoColumns() && !this.editService.isEditing());
-  readonly showSources = computed(() => !this.canCollapseSources() || this.sourcesExpanded());
+  readonly showSources = computed(() => !this.twoColumns() || this.sourcesExpanded());
   readonly autoTagDetailsExpanded = signal(true);
   readonly showAutoTagDetails = computed(() => !this.twoColumns() || this.autoTagDetailsExpanded());
   mobileImageViewerOpen = signal(false);
@@ -225,12 +221,12 @@ export class PostDetailComponent {
   private navigationScopeKey = "";
   private readonly navigationRequestsInFlight = new Set<string>();
   private pendingEdgeNavigation: NavigationFetchDirection | null = null;
+  private savedEditCount = 0;
 
   isAutoTagging = signal(false);
   isAiTagPreviewLoading = signal(false);
   aiTagPreview = signal<AiTagPreview | null>(null);
 
-  // Tag autocomplete for edit mode
   private tagQuery$ = new Subject<string>();
   tagSuggestions = toSignal(
     this.tagQuery$.pipe(
@@ -247,8 +243,11 @@ export class PostDetailComponent {
   );
   tagSearchValue = signal("");
 
-  // Sources edit value
-  sourcesValue = signal("");
+  private readonly tagInput = viewChild<AutocompleteComponent<DamebooruTagDto>>("tagInput");
+  private readonly tabs = viewChild(TabsComponent);
+
+  /** Can hold several links, one per line. */
+  readonly sourceDraft = signal("");
 
   readonly currentPostId = computed(() => {
     const id = Number(this.id());
@@ -287,11 +286,7 @@ export class PostDetailComponent {
 
   readonly viewTagGroups = computed(() => groupTagsByCategory(this.post()?.tags ?? []));
   /** Every source among the shown tags; each gets its own column. */
-  readonly tagSourceColumns = computed(() => {
-    const tags = this.editService.isEditing() ? this.editTagGroups().flatMap(group => group.tags) : this.post()?.tags ?? [];
-    return [...new Set(tags.flatMap(tag => tag.sources))];
-  });
-  readonly editTagGroups = computed(() => groupTagsByCategory(this.editService.currentState()?.tags ?? []));
+  readonly tagSourceColumns = computed(() => [...new Set(this.post()?.tags.flatMap(tag => tag.sources) ?? [])]);
 
   readonly around = computed(() => {
     const index = this.currentWindowIndex();
@@ -364,23 +359,17 @@ export class PostDetailComponent {
       this.mobileImageViewerOpen.set(false);
       this.postFilesExpanded.set(false);
       untracked(() => {
-        this.editService.cancelEditing();
+        this.tagSearchValue.set("");
+        this.sourceDraft.set("");
         this.comparison.set(null);
         this.aiTagPreview.set(null);
         this.isAiTagPreviewLoading.set(false);
       });
     });
 
-    // Initialize sources value when entering edit mode
-    effect(() => {
-      const state = this.editService.currentState();
-      if (state && this.sourcesValue() === "") {
-        this.sourcesValue.set(state.sources.join("\n"));
-      }
-      if (!this.editService.isEditing()) {
-        this.sourcesValue.set("");
-        this.tagSearchValue.set("");
-      }
+    this.editService.saved.pipe(takeUntilDestroyed()).subscribe(post => {
+      this.savedEditCount++;
+      this.replacePostInWindow(post);
     });
 
     this.setupHotkeys();
@@ -485,6 +474,7 @@ export class PostDetailComponent {
     }
 
     this.navigationRequestsInFlight.add(directionKey);
+    const editCountAtRequest = this.savedEditCount;
     if (navigateAfterLoad) {
       this.pendingEdgeNavigation = direction;
     }
@@ -515,6 +505,12 @@ export class PostDetailComponent {
         next: (around) => {
           this.navigationRequestsInFlight.delete(directionKey);
           if (scopeKey !== this.navigationScopeKey) {
+            return;
+          }
+
+          // The response may be from before the edit.
+          if (this.savedEditCount !== editCountAtRequest) {
+            this.requestNavigationWindow(anchorId, before, after, direction);
             return;
           }
 
@@ -755,16 +751,13 @@ export class PostDetailComponent {
         }
       });
 
-    // Edit mode toggle
     this.hotkeys
-      .on("e")
-      .pipe(filter(() => this.comparison() === null), takeUntilDestroyed(this.destroyRef))
+      .on("e", { preventDefault: true })
+      .pipe(filter(() => this.comparison() === null && !this.isFullscreen()), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.editService.isEditing()) {
-          this.cancelEditing();
-        } else {
-          void this.startEditing();
-        }
+        this.sidebarCollapsed.set(false);
+        this.tabs()?.selectTab("info");
+        this.tagInput()?.focusInput();
       });
 
     this.hotkeys
@@ -786,10 +779,6 @@ export class PostDetailComponent {
   }
 
   toggleFullscreen(): void {
-    if (this.editService.isEditing()) {
-      return;
-    }
-
     if (this.document.fullscreenElement) {
       void this.document.exitFullscreen();
       return;
@@ -937,7 +926,7 @@ export class PostDetailComponent {
 
   openMobileImageViewer() {
     const post = this.post();
-    if (!post || this.editService.isEditing()) {
+    if (!post) {
       return;
     }
 
@@ -964,7 +953,7 @@ export class PostDetailComponent {
 
   private handleMobileMediaTap(event: PointerEvent): void {
     const post = this.post();
-    if (!post || this.editService.isEditing() || !this.isMobileViewport()) {
+    if (!post || !this.isMobileViewport()) {
       return;
     }
 
@@ -1023,85 +1012,54 @@ export class PostDetailComponent {
     return window.matchMedia('(max-width: 1100px)').matches;
   }
 
-  // Edit mode methods
-  async startEditing() {
-    // Saving an edit replaces all tags and sources, so it has to start from the merged ones.
-    if (this.pendingMerge.hasUnsaved()) {
-      const postId = this.currentPostId();
-      await this.pendingMerge.flush();
-      if (postId === null || this.currentPostId() !== postId) {
-        return;
-      }
-
-      try {
-        this.replacePostInWindow(await firstValueFrom(this.damebooru.getPost(postId)));
-      } catch (error) {
-        this.toastService.error(errorMessage('Failed to load the post', error));
-        return;
-      }
-    }
-
+  async addSources(event: Event): Promise<void> {
+    event.preventDefault();
     const post = this.post();
-    if (post && !this.editService.isEditing()) {
-      this.editService.startEditing(post);
-      this.sourcesValue.set((post.sources || []).join("\n"));
+    const urls = this.sourceDraft().split("\n").map(url => url.trim()).filter(url => url.length > 0);
+    if (!post || urls.length === 0) return;
+
+    if (await this.editService.addSources(post.id, urls) && this.currentPostId() === post.id) {
+      this.sourceDraft.set("");
     }
   }
 
-  cancelEditing() {
-    this.editService.cancelEditing();
+  removeSource(link: { label: string; urls: string[] }): void {
+    const post = this.post();
+    if (post) {
+      void this.editService.removeSources(post.id, link.urls, link.label);
+    }
   }
 
-  saveChanges() {
-    this.editService.save(this.destroyRef).subscribe((updatedPost) => {
-      if (updatedPost) {
-        this.replacePostInWindow(updatedPost);
-      }
-    });
-  }
-
-  // Sources
-  onSourcesChange(event: Event) {
-    const value = (event.target as HTMLTextAreaElement).value;
-    this.sourcesValue.set(value);
-    const sources = value
-      .split("\n")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    this.editService.setSources(sources);
-  }
-
-  // Tags
   onTagQueryChange(word: string) {
     this.tagQuery$.next(escapeTagName(word));
   }
 
-  onTagSelection(tag: DamebooruTagDto) {
-    this.editService.addTag(tag.name, tag.id, tag.category);
+  addTag(name: string): void {
+    const post = this.post();
+    const trimmed = name.trim();
+    if (!post || !trimmed) return;
+
     this.tagSearchValue.set("");
-    this.tagQuery$.next("");
+    void this.editService.addTag(post.id, trimmed);
   }
 
-  onTagSearch(value: string) {
-    // On enter, add the tag directly
-    const trimmed = value.trim();
-    if (trimmed) {
-      this.editService.addTag(trimmed);
-      this.tagSearchValue.set("");
-      this.tagQuery$.next("");
+  /** Implied tags follow the tags that imply them, so only the other sources can be removed. */
+  canRemoveTag(tag: DamebooruTagDto): boolean {
+    return tag.sources.some(source => source !== PostTagSource.Implication);
+  }
+
+  removeTag(tag: DamebooruTagDto): void {
+    const post = this.post();
+    if (post) {
+      void this.editService.removeTag(post.id, tag);
     }
   }
 
-  canRemoveTag(tag: PostEditTag): boolean {
-    return this.editService.canRemoveTag(tag);
-  }
-
-  removeTag(tag: PostEditTag) {
-    this.editService.removeTag(tag);
-  }
-
-  protected trackByEditTag(tag: PostEditTag): string {
-    return `${tag.sources.join(',')}|${tag.name}`;
+  setRating(rating: PostRating | null): void {
+    const post = this.post();
+    if (post && rating !== (post.rating ?? null)) {
+      void this.editService.setRating(post, rating, this.ratingLabel(rating));
+    }
   }
 
   autoTagPost() {

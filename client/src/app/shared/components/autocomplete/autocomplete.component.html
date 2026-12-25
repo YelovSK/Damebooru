@@ -2,7 +2,7 @@
   <div class="relative w-full">
     <input #searchInput type="text" [placeholder]="placeholder()" [value]="inputValue()" (input)="onInput($event)"
       (focus)="onFocus()" (keydown)="onKeyDown($event)" autocomplete="off" spellcheck="false"
-      appInput
+      appInput [quiet]="quiet()"
       [class.!pr-10]="showClear() || internalLoading()" />
 
     @if (showClear() && inputValue().length > 0 && !internalLoading()) {

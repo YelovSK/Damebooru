@@ -98,21 +98,18 @@ public sealed class TagImplicationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateMetadata_LeavesImpliedTagsToTheirAntecedents()
+    public async Task RemoveTag_LeavesTheImpliedLinkToItsAntecedent()
     {
         var post = await AddPostAsync("a.png");
         var emilia = await AddTagAsync("emilia");
         var reZero = await AddTagAsync("re_zero");
         ResultAssert.Success(await new TagImplicationService(_db).AddAsync(emilia.Id, reZero.Id));
         await LinkAsync(post, emilia, PostTagSource.Manual);
+        await LinkAsync(post, reZero, PostTagSource.Ai);
 
-        // A client that drops the implied tag and the antecedent alike only removes the antecedent's link.
-        ResultAssert.Success(await new PostWriteService(_db).UpdateMetadataAsync(post.Id, new UpdatePostMetadataDto
-        {
-            TagsWithSources = [new UpdatePostTagDto { Name = "smile", Source = PostTagSource.Manual }],
-        }));
+        ResultAssert.Success(await new PostWriteService(_db).RemoveTagAsync(post.Id, "re_zero"));
 
-        Assert.Equal([("smile", PostTagSource.Manual)], await TagLinksAsync(post.Id));
+        Assert.Equal([("emilia", PostTagSource.Manual), ("re_zero", PostTagSource.Implication)], await TagLinksAsync(post.Id));
     }
 
     [Fact]

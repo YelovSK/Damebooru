@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, signal, input, output, effect, HostListener, type ElementRef, viewChild, viewChildren, contentChild, TemplateRef, untracked, inject, DestroyRef } from '@angular/core';
+import { booleanAttribute, Component, ChangeDetectionStrategy, signal, input, output, effect, HostListener, type ElementRef, viewChild, viewChildren, contentChild, TemplateRef, untracked, inject, DestroyRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounce, distinctUntilChanged, filter, fromEvent, switchMap, timer } from 'rxjs';
@@ -27,6 +27,8 @@ export class AutocompleteComponent<T> {
   debounce = input<number>(300);
   focusShortcut = input<FocusShortcut | null>(null);
   showClear = input<boolean>(true);
+  /** See {@link InputDirective.quiet}. */
+  quiet = input(false, { transform: booleanAttribute });
   /** Reopen when suggestions change after a selection, for selections that are partial input like `key:`. */
   suggestAfterSelection = input<boolean>(false);
 
@@ -272,7 +274,7 @@ export class AutocompleteComponent<T> {
     });
   }
 
-  private focusInput() {
+  focusInput() {
     requestAnimationFrame(() => {
       this.inputElement()?.nativeElement.focus();
     });

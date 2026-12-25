@@ -1,6 +1,8 @@
 import { booleanAttribute, computed, Directive, input } from '@angular/core';
 
-const baseClasses = 'h-10 w-full min-w-0 px-3 bg-sunken border rounded-lg text-sm text-fg outline-none transition-colors placeholder:text-fg-subtle disabled:opacity-50 disabled:cursor-not-allowed';
+const baseClasses = 'w-full min-w-0 border rounded-lg text-fg outline-none transition-colors placeholder:text-fg-subtle disabled:opacity-50 disabled:cursor-not-allowed';
+const fieldClasses = 'h-10 px-3 bg-sunken text-sm';
+const quietClasses = 'h-8 px-2 text-compact not-focus:border-transparent not-focus:bg-transparent hover:not-focus:bg-raised focus:border-accent focus:bg-sunken';
 const validClasses = 'border-line hover:border-line-strong focus:border-accent';
 const invalidClasses = 'border-danger';
 
@@ -12,7 +14,12 @@ const invalidClasses = 'border-danger';
 export class InputDirective {
   readonly invalid = input(false, { transform: booleanAttribute });
 
-  protected readonly classes = computed(() => `${baseClasses} ${this.invalid() ? invalidClasses : validClasses}`);
+  /** Compact, and plain text until it's focused. */
+  readonly quiet = input(false, { transform: booleanAttribute });
+
+  protected readonly classes = computed(() => this.quiet()
+    ? `${baseClasses} ${quietClasses}`
+    : `${baseClasses} ${fieldClasses} ${this.invalid() ? invalidClasses : validClasses}`);
 }
 
 @Directive({

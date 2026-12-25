@@ -35,14 +35,12 @@ public static class PostsEndpoints
         group.MapGet("/{id:int}", (int id, PostReadService readService, CancellationToken ct) =>
             readService.GetPostAsync(id, ct).ToHttpResult());
 
-        group.MapPut("/{id:int}", (int id, UpdatePostMetadataDto dto, PostWriteService writeService) =>
-            writeService.UpdateMetadataAsync(id, dto).ToHttpResult());
+        group.MapPost("/{id:int}/tags", (int id, AddPostTagDto dto, PostWriteService writeService) =>
+            writeService.AddTagAsync(id, dto.Name, dto.Sources).ToHttpResult());
 
-        group.MapPost("/{id:int}/tags", (int id, [FromBody] string tagName, PostWriteService writeService) =>
-            writeService.AddTagAsync(id, tagName).ToHttpResult());
-
-        group.MapDelete("/{id:int}/tags/{tagName}", (int id, string tagName, PostWriteService writeService) =>
-            writeService.RemoveTagAsync(id, tagName).ToHttpResult());
+        // Tag names can contain slashes, which don't survive in the path.
+        group.MapDelete("/{id:int}/tags", (int id, string name, PostWriteService writeService) =>
+            writeService.RemoveTagAsync(id, name).ToHttpResult());
 
         group.MapPost("/{id:int}/favorite", (int id, PostWriteService writeService) =>
             writeService.FavoriteAsync(id).ToHttpResult());
@@ -51,7 +49,7 @@ public static class PostsEndpoints
             writeService.UnfavoriteAsync(id).ToHttpResult());
 
         group.MapPut("/{id:int}/rating", (int id, SetPostRatingDto dto, PostWriteService writeService) =>
-            writeService.SetRatingAsync(id, dto.Rating).ToHttpResult());
+            writeService.SetRatingAsync(id, dto.Rating, dto.Source).ToHttpResult());
 
         group.MapGet("/{id:int}/sources", (int id, PostReadService readService, CancellationToken ct) =>
             readService.GetPostAsync(id, ct).ToHttpResult(post => Results.Ok(post.Sources)));

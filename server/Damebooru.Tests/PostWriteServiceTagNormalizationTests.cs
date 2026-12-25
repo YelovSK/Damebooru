@@ -1,4 +1,3 @@
-using Damebooru.Core.DTOs;
 using Damebooru.Core.Entities;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
@@ -27,27 +26,32 @@ public sealed class PostWriteServiceTagNormalizationTests
     }
 
     [Fact]
-    public async Task UpdateMetadataAsync_NormalizesTagNames()
+    public async Task RemoveTag_DropsEverySource_AndAddingItBackRestoresThem()
     {
         await using var db = await CreateContextAsync();
         var post = await SeedPostAsync(db);
         var service = new PostWriteService(db);
+        PostTagSource[] sources = [PostTagSource.Folder, PostTagSource.Ai];
+        ResultAssert.Success(await service.AddTagAsync(post.Id, "fate/stay_night", sources));
 
-        ResultAssert.Success(await service.UpdateMetadataAsync(
-            post.Id,
-            new UpdatePostMetadataDto
-            {
-                TagsWithSources =
-                [
-                    new UpdatePostTagDto { Name = "A::B", Source = PostTagSource.Manual },
-                    new UpdatePostTagDto { Name = "a_b", Source = PostTagSource.Manual },
-                ],
-            }));
+        ResultAssert.Success(await service.RemoveTagAsync(post.Id, "fate/stay_night"));
+        Assert.Empty(await db.PostTags.ToListAsync());
 
-        var tag = await db.Tags.SingleAsync();
-        Assert.Equal("a_b", tag.Name);
-        var postTag = await db.PostTags.SingleAsync();
-        Assert.Equal(tag.Id, postTag.TagId);
+        ResultAssert.Success(await service.AddTagAsync(post.Id, "fate/stay_night", sources));
+        Assert.Equal(sources, await db.PostTags.OrderBy(pt => pt.Source).Select(pt => pt.Source).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task SetSources_ReplacesTheListInOrder()
+    {
+        await using var db = await CreateContextAsync();
+        var post = await SeedPostAsync(db);
+        var service = new PostWriteService(db);
+        ResultAssert.Success(await service.SetSourcesAsync(post.Id, ["https://a", "https://b"]));
+
+        ResultAssert.Success(await service.SetSourcesAsync(post.Id, ["https://b", " https://c ", "https://B", "https://a"]));
+
+        Assert.Equal(["https://b", "https://c", "https://a"], await db.PostSources.OrderBy(s => s.Order).Select(s => s.Url).ToListAsync());
     }
 
     private static async Task<DamebooruDbContext> CreateContextAsync()

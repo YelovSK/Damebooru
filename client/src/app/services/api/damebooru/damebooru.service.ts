@@ -22,7 +22,8 @@ import {
   type DamebooruPostListDto,
   type DamebooruTagDto,
   type PostRating,
-  type UpdatePostMetadata,
+  type PostRatingSource,
+  type PostTagSource,
   type ManagedTag,
   type TagImplications,
   type TagImplicationBulkResult,
@@ -506,8 +507,17 @@ export class DamebooruService {
     );
   }
 
-  updatePost(id: number, metadata: UpdatePostMetadata): Observable<void> {
-    return this.http.put<void>(`${this.baseUrl}/posts/${id}`, metadata);
+  /** The sources default to manual. */
+  addPostTag(id: number, name: string, sources?: PostTagSource[]): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/posts/${id}/tags`, { name, sources });
+  }
+
+  removePostTag(id: number, name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/posts/${id}/tags`, { params: { name } });
+  }
+
+  setPostSources(id: number, sources: string[]): Observable<void> {
+    return this.http.put<void>(`${this.baseUrl}/posts/${id}/sources`, sources);
   }
 
   autoTagPost(id: number): Observable<AutoTagPostResult> {
@@ -526,8 +536,9 @@ export class DamebooruService {
     return this.http.delete<void>(`${this.baseUrl}/posts/${id}/favorite`);
   }
 
-  setPostRating(id: number, rating: PostRating | null): Observable<void> {
-    return this.http.put<void>(`${this.baseUrl}/posts/${id}/rating`, { rating });
+  /** The source defaults to manual. */
+  setPostRating(id: number, rating: PostRating | null, source?: PostRatingSource): Observable<void> {
+    return this.http.put<void>(`${this.baseUrl}/posts/${id}/rating`, { rating, source });
   }
 
   getManagedTags(

@@ -65,16 +65,23 @@
         </div>
         }
 
-        <span class="self-center text-fg-muted">Rating</span>
-        @if (editService.isEditing() && editService.currentState(); as state) {
-        <app-form-dropdown class="min-w-0" [options]="ratingOptions" [value]="state.rating"
-            (valueChange)="editService.setRating($event)" />
-        } @else {
+        <span class="text-fg-muted">Rating</span>
         <div class="flex min-w-0 items-center gap-2">
-            <span class="text-fg">{{ ratingLabel(pd.rating) }}</span>
+            <button type="button" class="-mx-1.5 flex cursor-pointer items-center gap-1 rounded px-1.5 text-fg hover:bg-raised"
+                aria-label="Change rating" [cdkMenuTriggerFor]="ratingMenu">
+                {{ ratingLabel(pd.rating) }}
+                <svg class="h-3 w-3 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
             <app-post-tag-sources [sources]="ratingSourceIcons(pd.ratingSource)" />
         </div>
-        }
+        <ng-template #ratingMenu>
+            <div class="min-w-36" appMenu>
+                @for (option of ratingOptions; track option.value) {
+                <button appMenuItem [class.text-accent]="option.value === (pd.rating ?? null)"
+                    (cdkMenuItemTriggered)="setRating(option.value)">{{ option.label }}</button>
+                }
+            </div>
+        </ng-template>
 
         @if (pd.related.pdqHash; as hash) {
         <span class="text-fg-muted">PDQ</span>
@@ -90,11 +97,9 @@
             <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: getTagCategoryLabel(group), count: group.tags.length }" />
         </div>
     </ng-template>
-    @if (editService.isEditing() && editService.currentState(); as state) {
-    <!-- Tag input -->
-    <app-autocomplete [suggestions]="tagSuggestions()" [multi]="false" [debounce]="0" [placeholder]="'Add tag...'"
+    <app-autocomplete #tagInput class="shrink-0" quiet [suggestions]="tagSuggestions()" [debounce]="0" placeholder="Add tag..."
         [value]="tagSearchValue()" (queryChange)="onTagQueryChange($event)"
-        (selection)="onTagSelection($event)" (searchTrigger)="onTagSearch($event)"
+        (selection)="addTag($event.name)" (searchTrigger)="addTag($event)"
         (valueChange)="tagSearchValue.set($event)">
         <ng-template let-tag>
             <div class="flex justify-between w-full items-center">
@@ -106,37 +111,27 @@
         </ng-template>
     </app-autocomplete>
 
-    <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
-        @for (group of editTagGroups(); track group.category) {
-        <div>
-            <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
-            @for (tag of group.tags; track trackByEditTag(tag)) {
-            <div class="flex items-center gap-2 rounded-md px-2 py-0.5 text-compact odd:bg-raised/40 hover:bg-raised">
-                <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
-                <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
-                @if (canRemoveTag(tag)) {
-                <button appButton type="button" variant="ghost" size="icon" (click)="removeTag(tag)"
-                    class="!h-6 !w-6 hover:!text-danger" [attr.aria-label]="'Remove ' + tag.name">×</button>
-                } @else {
-                <span class="w-6 shrink-0"></span>
-                }
-            </div>
-            }
-        </div>
-        }
-    </div>
-    } @else if (pd.tags.length > 0) {
+    @if (pd.tags.length > 0) {
     <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
         @for (group of viewTagGroups(); track group.category) {
         <div>
             <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />
             @for (tag of group.tags; track trackByTag(tag)) {
-            <a class="flex items-center gap-2 rounded-md px-2 py-0.5 text-compact no-underline odd:bg-raised/40 hover:bg-raised"
-                [routerLink]="appLinks.posts()" [queryParams]="{ query: tag.name | tag }">
-                <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
-                <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
-                <span class="w-10 shrink-0 text-right text-xs tabular-nums text-fg-subtle">{{ tag.usages | number }}</span>
-            </a>
+            @let canRemove = canRemoveTag(tag);
+            <div class="group flex items-center gap-2 rounded-md px-2 text-compact odd:bg-raised/40 hover:bg-raised">
+                <a class="flex min-w-0 flex-1 items-center gap-2 py-0.5 no-underline"
+                    [routerLink]="appLinks.posts()" [queryParams]="{ query: tag.name | tag }">
+                    <span class="min-w-0 flex-1 truncate text-fg" [style.color]="getTagNameColor(group)">{{ tag.name }}</span>
+                    <app-post-tag-sources [sources]="tag.sources" [columns]="tagSourceColumns()" />
+                </a>
+                <div class="relative w-10 shrink-0 text-right [@media(hover:none)]:w-18 [@media(hover:none)]:pr-8">
+                    <span class="text-xs tabular-nums text-fg-subtle" [class.group-hover:invisible]="canRemove">{{ tag.usages | number }}</span>
+                    @if (canRemove) {
+                    <button type="button" class="absolute inset-y-0 -right-1 w-6 cursor-pointer rounded text-center text-fg-muted opacity-0 hover:text-danger focus-visible:bg-raised focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                        [attr.aria-label]="'Remove ' + tag.name" (click)="removeTag(tag)">×</button>
+                    }
+                </div>
+            </div>
             }
         </div>
         }
@@ -152,38 +147,36 @@
 </ng-template>
 
 <ng-template #sourcesSection>
-    <button type="button" class="flex w-full items-center gap-2 text-left enabled:cursor-pointer" [disabled]="!canCollapseSources()"
+    <button type="button" class="flex w-full items-center gap-2 text-left enabled:cursor-pointer" [disabled]="!twoColumns()"
         [attr.aria-expanded]="showSources()" (click)="sourcesExpanded.set(!sourcesExpanded())">
         <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Sources', count: sourceLinks().length }" />
-        @if (canCollapseSources()) {
+        @if (twoColumns()) {
         <ng-container [ngTemplateOutlet]="sectionChevron" [ngTemplateOutletContext]="{ $implicit: sourcesExpanded() }" />
         }
     </button>
 
     @if (showSources()) {
-    <div class="mt-2">
-        @if (editService.isEditing()) {
-        <textarea [value]="sourcesValue()" (input)="onSourcesChange($event)"
-            placeholder="Sources (one per line)..."
-            appInput class="!h-40 shrink-0 py-2 resize-y"></textarea>
-        } @else if (sourceLinks().length > 0) {
-        <div class="flex flex-col">
-            @for (link of sourceLinks(); track link.key) {
+    <div class="-mx-2 mt-2">
+        @for (link of sourceLinks(); track link.key) {
+        <div class="group flex items-center rounded-md pr-1 text-compact transition-colors hover:bg-raised">
             <a [href]="link.urls[0]" target="_blank" rel="noopener noreferrer" [title]="link.urls.join('\n')"
-                class="-mx-2 flex items-center gap-2 rounded-md px-2 py-0.5 text-compact no-underline transition-colors hover:bg-raised">
-                <span class="min-w-0 flex-1 truncate text-fg">{{ link.label }}</span>
+                class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 pl-2 no-underline">
+                <span class="truncate text-fg">{{ link.label }}</span>
+                <svg class="h-3 w-3 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                </svg>
                 @if (link.urls.length > 1) {
                 <span class="shrink-0 text-fg-subtle">{{ link.urls.length }} links</span>
                 }
-                <svg class="h-3.5 w-3.5 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-                </svg>
             </a>
-            }
+            <button type="button" class="w-6 shrink-0 cursor-pointer rounded text-center text-fg-muted opacity-0 hover:text-danger focus-visible:bg-raised focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                [attr.aria-label]="'Remove ' + link.label" (click)="removeSource(link)">×</button>
         </div>
-        } @else {
-        <span class="text-compact text-fg-muted">No sources</span>
         }
+        <textarea #sourceInput appInput quiet rows="1" placeholder="Add source..." aria-label="Add source"
+            class="mt-1 block !h-auto max-h-40 resize-none py-1.5 field-sizing-content"
+            [value]="sourceDraft()" (input)="sourceDraft.set(sourceInput.value)"
+            (keydown.enter)="addSources($event)" (keydown.escape)="sourceInput.blur()"></textarea>
     </div>
     }
 </ng-template>
@@ -288,7 +281,7 @@
                     <button appButton type="button" size="sm" class="!h-6 !px-2 !text-compact" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
                         appTooltip="Take it out of the variants and decide again">Back to review</button>
                     } @else {
-                    <button appButton type="button" size="sm" class="!h-6 !px-2 !text-compact" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
+                    <button appButton type="button" size="sm" class="!h-6 !px-2 !text-compact" [disabled]="isRelationSaving()" (click)="compareWith(item)">Compare</button>
                     }
                 </div>
             </div>
@@ -305,16 +298,6 @@
         [class.overflow-hidden]="sidebarCollapsed()" [class.opacity-0]="sidebarCollapsed()">
 
         <section class="card p-3 shrink-0">
-            @if (editService.isEditing()) {
-            <div class="flex gap-2">
-                <button appButton type="button" variant="secondary" size="sm" (click)="cancelEditing()" [disabled]="editService.isSaving()"
-                    class="flex-1">Cancel</button>
-                <button appButton type="button" variant="primary" size="sm" (click)="saveChanges()"
-                    [disabled]="editService.isSaving() || !editService.isDirty()" class="flex-1">
-                    {{ editService.isSaving() ? 'Saving...' : 'Save changes' }}
-                </button>
-            </div>
-            } @else {
             <div class="flex items-center gap-1">
                 <button appButton type="button" variant="ghost" size="icon" (click)="toggleFavorite()"
                     [class.!text-danger]="pd.isFavorite"
@@ -359,9 +342,7 @@
                         </button>
                     </div>
                 </ng-template>
-                <button appButton type="button" size="sm" (click)="startEditing()">Edit</button>
             </div>
-            }
         </section>
 
         @if (twoColumns()) {
@@ -449,7 +430,6 @@
         }
 
         <div class="absolute top-3 right-3 z-10 flex gap-2 max-[1100px]:hidden">
-            @if (!editService.isEditing()) {
             <button type="button"
                 class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-black/40 text-white/80 transition-colors hover:bg-black/60 hover:text-white"
                 [attr.aria-label]="isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
@@ -463,7 +443,6 @@
                     }
                 </svg>
             </button>
-            }
 
             @if (twoColumns() && !isFullscreen()) {
             <button type="button"

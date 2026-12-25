@@ -111,16 +111,10 @@ public class PostsAroundDto
     public int? TotalCount { get; set; }
 }
 
-public class UpdatePostMetadataDto
-{
-    public List<UpdatePostTagDto>? TagsWithSources { get; set; }
-    public List<string>? Sources { get; set; }
-}
-
-public class UpdatePostTagDto
+public sealed class AddPostTagDto
 {
     public string Name { get; set; } = string.Empty;
-    public PostTagSource Source { get; set; }
+    public List<PostTagSource> Sources { get; set; } = [PostTagSource.Manual];
 }
 
 public class AutoTagPostResultDto
@@ -185,6 +179,7 @@ public sealed class AiTagPreviewDto
 public sealed class SetPostRatingDto
 {
     public PostRating? Rating { get; set; }
+    public PostRatingSource Source { get; set; } = PostRatingSource.Manual;
 }
 
 public sealed class AiTagPostResultDto
