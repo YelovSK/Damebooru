@@ -58,7 +58,7 @@ internal static class SauceNaoPrivacyImagePreparer
             Sharpen = false,
         };
         settings.TrySetEncoderFormat("image/png");
-        MagicImageProcessor.ProcessImage(new Gray8PixelSource(pixels), output, settings);
+        MagicImageProcessor.ProcessImage(new MemoryPixelSource(pixels, PixelFormats.Grey8bpp, DownscaleSize, DownscaleSize, bytesPerPixel: 1), output, settings);
     }
 
     private static byte[] DownscaleToGrayscale(Stream input)
@@ -96,11 +96,5 @@ internal static class SauceNaoPrivacyImagePreparer
         }
 
         return gray;
-    }
-
-    private sealed class Gray8PixelSource(byte[] pixels)
-        : BitmapPixelSource(PixelFormats.Grey8bpp, DownscaleSize, DownscaleSize, DownscaleSize)
-    {
-        protected override ReadOnlySpan<byte> Span => pixels;
     }
 }

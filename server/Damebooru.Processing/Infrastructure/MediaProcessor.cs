@@ -1,8 +1,10 @@
+using System.Drawing;
 using Damebooru.Core;
 using Damebooru.Core.Interfaces;
 using Damebooru.Core.Paths;
 using FFMpegCore;
 using PhotoSauce.MagicScaler;
+using PhotoSauce.MagicScaler.Transforms;
 using PhotoSauce.NativeCodecs.Libjxl;
 using PhotoSauce.NativeCodecs.Libpng;
 using PhotoSauce.NativeCodecs.Libwebp;
@@ -33,9 +35,10 @@ public class MediaProcessor : IMediaFileProcessor
             {
                 await Task.Run(() =>
                 {
-                    ResizeImage(sourcePath, preview, MediaPaths.PreviewSize, CropScaleMode.Max);
+                    var image = DecodeDownscaled(sourcePath);
                     cancellationToken.ThrowIfCancellationRequested();
-                    ResizeImage(sourcePath, thumbnail, MediaPaths.ThumbnailSize, CropScaleMode.Crop);
+                    SaveResized(image, preview, MediaPaths.PreviewSize, CropScaleMode.Max);
+                    SaveResized(image, thumbnail, MediaPaths.ThumbnailSize, CropScaleMode.Crop);
                 }, cancellationToken);
             }
             else
@@ -57,18 +60,57 @@ public class MediaProcessor : IMediaFileProcessor
         }
     }
 
-    private static void ResizeImage(string sourcePath, string destinationPath, int size, CropScaleMode resizeMode)
+    /// <summary>
+    /// Decodes the image at the smallest size that still covers both the preview and the thumbnail.
+    /// </summary>
+    private static MemoryPixelSource DecodeDownscaled(string sourcePath)
     {
-        var settings = new ProcessImageSettings
+        // Given a path, MagicScaler keeps corrupt files locked after failing to open them.
+        using var stream = File.OpenRead(sourcePath);
+        var decoderOptions = GetSingleFrameDecoderOptions(Path.GetExtension(sourcePath));
+        using var pipeline = BuildDownscalePipeline(stream, decoderOptions, MediaPaths.PreviewSize);
+        var original = pipeline.Settings.Crop;
+        double longSide = Math.Max(original.Width, original.Height);
+        double shortSide = Math.Min(original.Width, original.Height);
+
+        // The thumbnail crops to the short side, so long narrow images have to stay larger than the preview.
+        var coveringSize = (int)Math.Ceiling(MediaPaths.ThumbnailSize * longSide / shortSide);
+        if (coveringSize <= MediaPaths.PreviewSize)
+        {
+            return ReadPixels(pipeline);
+        }
+
+        stream.Seek(0, SeekOrigin.Begin);
+        using var largerPipeline = BuildDownscalePipeline(stream, decoderOptions, coveringSize);
+        return ReadPixels(largerPipeline);
+    }
+
+    private static ProcessingPipeline BuildDownscalePipeline(Stream stream, IDecoderOptions? decoderOptions, int size)
+        => MagicImageProcessor.BuildPipeline(stream, new ProcessImageSettings
         {
             Width = size,
             Height = size,
-            ResizeMode = resizeMode,
-            DecoderOptions = GetSingleFrameDecoderOptions(Path.GetExtension(sourcePath)),
-        };
+            ResizeMode = CropScaleMode.Max,
+            DecoderOptions = decoderOptions,
+        });
 
+    private static MemoryPixelSource ReadPixels(ProcessingPipeline pipeline)
+    {
+        const int bytesPerPixel = 4;
+        pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Bgra32bpp));
+        var source = pipeline.PixelSource;
+        var stride = source.Width * bytesPerPixel;
+        var pixels = new byte[stride * source.Height];
+        source.CopyPixels(new Rectangle(0, 0, source.Width, source.Height), stride, pixels);
+
+        return new MemoryPixelSource(pixels, source.Format, source.Width, source.Height, bytesPerPixel);
+    }
+
+    private static void SaveResized(IPixelSource image, string destinationPath, int size, CropScaleMode resizeMode)
+    {
+        var settings = new ProcessImageSettings { Width = size, Height = size, ResizeMode = resizeMode };
         settings.TrySetEncoderFormat(MediaPaths.GeneratedImageContentType);
-        MagicImageProcessor.ProcessImage(sourcePath, destinationPath, settings);
+        MagicImageProcessor.ProcessImage(image, destinationPath, settings);
     }
 
     private static IDecoderOptions? GetSingleFrameDecoderOptions(string extension)

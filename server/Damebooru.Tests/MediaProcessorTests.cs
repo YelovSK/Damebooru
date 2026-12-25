@@ -4,6 +4,7 @@ using Damebooru.Processing.Infrastructure;
 using FFMpegCore;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoSauce.MagicScaler;
+using PhotoSauce.MagicScaler.Transforms;
 
 namespace Damebooru.Tests;
 
@@ -73,6 +74,58 @@ public sealed class MediaProcessorTests : IDisposable
         Assert.Equal(originalPreview, await File.ReadAllBytesAsync(preview));
         Assert.Equal(originalThumbnail, await File.ReadAllBytesAsync(thumbnail));
         Assert.Equal(3, _root.GetFiles().Length);
+    }
+
+    [Fact]
+    public async Task TransparencyIsKept()
+    {
+        var source = Path.Combine(_root.FullName, "transparent.png");
+        var preview = Path.Combine(_root.FullName, "preview.webp");
+        var thumbnail = Path.Combine(_root.FullName, "thumbnail.webp");
+        await FFMpegArguments
+            .FromFileInput("color=red@0.5:size=800x600,format=rgba", false, options => options.ForceFormat("lavfi"))
+            .OutputToFile(source, true, options => options.WithCustomArgument("-frames:v 1"))
+            .ProcessAsynchronously();
+
+        await _processor.GenerateImagesAsync(source, preview, thumbnail);
+
+        foreach (var path in new[] { preview, thumbnail })
+        {
+            var (pixels, _, _) = ReadBgra(path);
+            Assert.InRange(pixels[2], 240, 255);
+            Assert.InRange(pixels[3], 120, 135);
+        }
+    }
+
+    [Fact]
+    public async Task NarrowImageKeepsThumbnailDetail()
+    {
+        var source = Path.Combine(_root.FullName, "narrow.png");
+        var preview = Path.Combine(_root.FullName, "preview.webp");
+        var thumbnail = Path.Combine(_root.FullName, "thumbnail.webp");
+        await FFMpegArguments
+            .FromFileInput("color=black:size=400x4000,format=gray,geq=lum='255*mod(floor(X/8),2)'", false, options => options.ForceFormat("lavfi"))
+            .OutputToFile(source, true, options => options.WithCustomArgument("-frames:v 1"))
+            .ProcessAsynchronously();
+
+        await _processor.GenerateImagesAsync(source, preview, thumbnail);
+
+        var fitted = Assert.Single(ImageFileInfo.Load(preview).Frames);
+        Assert.Equal((40, 400), (fitted.Width, fitted.Height));
+        var (pixels, width, height) = ReadBgra(thumbnail);
+        Assert.Equal((200, 200), (width, height));
+        var row = Enumerable.Range(0, width).Select(x => pixels[x * 4]).ToArray();
+        Assert.True(row.Max() - row.Min() > 200);
+    }
+
+    private static (byte[] Pixels, int Width, int Height) ReadBgra(string path)
+    {
+        using var pipeline = MagicImageProcessor.BuildPipeline(path, new ProcessImageSettings());
+        pipeline.AddTransform(new FormatConversionTransform(PixelFormats.Bgra32bpp));
+        var source = pipeline.PixelSource;
+        var pixels = new byte[source.Width * source.Height * 4];
+        source.CopyPixels(new System.Drawing.Rectangle(0, 0, source.Width, source.Height), source.Width * 4, pixels);
+        return (pixels, source.Width, source.Height);
     }
 
     public void Dispose() => _root.Delete(recursive: true);
