@@ -116,7 +116,8 @@
     </app-autocomplete>
 
     @if (pd.tags.length > 0) {
-    <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto">
+    <!-- The scrollbar goes into the card's padding, so the rows keep their full width. -->
+    <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] [@media(hover:hover)]:-mr-4 [@media(hover:hover)]:pr-1.25">
         @for (group of viewTagGroups(); track group.category) {
         <div>
             <ng-container [ngTemplateOutlet]="tagGroupHeading" [ngTemplateOutletContext]="{ $implicit: group }" />

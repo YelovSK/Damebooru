@@ -189,8 +189,7 @@
 
 /* Global Scrollbar Styles */
 :root {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-raised) var(--color-canvas);
+  scrollbar-color: var(--color-raised) transparent;
 }
 
 /* Chrome, Edge, and Safari */
