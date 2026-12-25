@@ -22,9 +22,6 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
     private readonly IHardLinkService _hardLinkService;
     private readonly IFileIdentityResolver _fileIdentityResolver;
 
-    public static readonly JobKey JobKey = JobKeys.HardlinkExactDuplicateFiles;
-    public const string JobName = "Hardlink Exact Duplicate Files";
-
     public HardlinkExactDuplicateFilesJob(
         IServiceScopeFactory scopeFactory,
         ILogger<HardlinkExactDuplicateFilesJob> logger,
@@ -38,8 +35,8 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
     }
 
     public int DisplayOrder => 46;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("hardlink-exact-duplicate-files");
+    public string Name => "Hardlink Exact Duplicate Files";
     public string Description => "Replaces exact duplicate files with hardlinks to one canonical file when the filesystem allows it.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "30 3 * * 0";

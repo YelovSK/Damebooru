@@ -15,12 +15,9 @@ public class ExtractMetadataJob(
     ILogger<ExtractMetadataJob> logger,
     IOptions<DamebooruConfig> config) : IJob
 {
-    public static readonly JobKey JobKey = JobKeys.ExtractMetadata;
-    public const string JobName = "Extract Metadata";
-
     public int DisplayOrder => 20;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("extract-metadata");
+    public string Name => "Extract Metadata";
     public string Description => "Extracts post dimensions.";
     public bool SupportsAllMode => true;
 

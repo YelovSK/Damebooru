@@ -8,9 +8,6 @@ namespace Damebooru.Processing.Jobs;
 
 public class ScanAllLibrariesJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.ScanAllLibraries;
-    public const string JobName = "Scan All Libraries";
-
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly PostEnrichmentPasses _enrichmentPasses;
 
@@ -21,8 +18,8 @@ public class ScanAllLibrariesJob : IScheduledJob
     }
 
     public int DisplayOrder => 10;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKeys.ScanAllLibraries;
+    public string Name => "Scan All Libraries";
     public string Description => "Scans all libraries, then extracts metadata, similarity hashes and thumbnails for posts missing them.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "0 */6 * * *";

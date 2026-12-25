@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import cronstrue from 'cronstrue';
 
 import { DamebooruService } from '../../services/api/damebooru/damebooru.service';
-import { type CronPreview, type JobExecution, type JobKey, type JobMode, type JobState, JobStatus, type JobViewModel, type ScheduledJob } from '../../services/api/damebooru/models';
+import { type CronPreview, type JobExecution, type JobMode, type JobState, JobStatus, type JobViewModel, type ScheduledJob } from '../../services/api/damebooru/models';
 import { ButtonDirective, InputDirective } from '@shared/directives';
 import { FormCheckboxComponent } from '../../shared/components/form-checkbox/form-checkbox.component';
 import { CollapsibleComponent } from '../../shared/components/collapsible/collapsible.component';
@@ -167,7 +167,7 @@ export class JobsPageComponent {
     this.loadHistory();
   }
 
-  runJob(key: JobKey, mode: JobMode) {
+  runJob(key: string, mode: JobMode) {
     this.damebooru.startJob(key, mode).subscribe({
       next: () => this.refreshLiveJobs(),
       error: (err) => this.toast.error(errorMessage('Failed to start job', err))

@@ -10,12 +10,9 @@ public class CleanupUnusedTagsJob(
     IServiceScopeFactory scopeFactory,
     ILogger<CleanupUnusedTagsJob> logger) : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.CleanupUnusedTags;
-    public const string JobName = "Cleanup Unused Tags";
-
     public int DisplayOrder => 67;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("cleanup-unused-tags");
+    public string Name => "Cleanup Unused Tags";
     public string Description => "Removes tags without posts, except those with aliases or implications.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "55 */6 * * *";

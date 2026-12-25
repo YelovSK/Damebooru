@@ -13,12 +13,9 @@ public class CleanupOrphanedThumbnailsJob(
     ILogger<CleanupOrphanedThumbnailsJob> logger,
     GeneratedImagePaths paths) : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.CleanupOrphanedThumbnails;
-    public const string JobName = "Cleanup Orphaned Thumbnails";
-
     public int DisplayOrder => 60;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("cleanup-orphaned-thumbnails");
+    public string Name => "Cleanup Orphaned Thumbnails";
     public string Description => "Removes thumbnail and preview files that are not referenced by any post.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "45 */6 * * *";

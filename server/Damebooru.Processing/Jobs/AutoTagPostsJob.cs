@@ -11,8 +11,6 @@ namespace Damebooru.Processing.Jobs;
 
 public sealed class AutoTagPostsJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.AutoTagPosts;
-
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AutoTagPostsJob> _logger;
 
@@ -23,7 +21,7 @@ public sealed class AutoTagPostsJob : IScheduledJob
     }
 
     public int DisplayOrder => 80;
-    public JobKey Key => JobKey;
+    public JobKey Key => JobKey.Parse("auto-tag-posts");
     public string Name => "Auto-Tag Posts";
     public string Description => "Runs external auto-tag scans for posts and applies provider-owned tags and source URLs.";
     public bool SupportsAllMode => true;

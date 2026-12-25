@@ -345,7 +345,7 @@ export interface StatsDuplicateHealthDto {
 
 export interface StatsRecentFailedJobDto {
   id: number;
-  jobKey: JobKey;
+  jobKey: string;
   jobName: string;
   status: JobStatus;
   startTime: string;
@@ -367,28 +367,6 @@ export enum JobStatus {
   Cancelled = 4,
 }
 
-export const KNOWN_JOB_KEYS = [
-  "scan-all-libraries",
-  "extract-metadata",
-  "compute-similarity",
-  "find-duplicates",
-  "hardlink-exact-duplicate-files",
-  "generate-thumbnails",
-  "cleanup-orphaned-thumbnails",
-  "cleanup-invalid-exclusions",
-  "cleanup-unused-tags",
-  "auto-tag-posts",
-  "ai-tag-posts",
-  "export-library-metadata",
-] as const;
-
-export type KnownJobKey = (typeof KNOWN_JOB_KEYS)[number];
-export type JobKey = KnownJobKey | (string & {});
-
-export function isKnownJobKey(key: string): key is KnownJobKey {
-  return (KNOWN_JOB_KEYS as readonly string[]).includes(key);
-}
-
 export type JobMode = "missing" | "all";
 
 export interface JobState {
@@ -401,7 +379,7 @@ export interface JobState {
 export interface JobInfo {
   id: string;
   executionId?: number;
-  key: JobKey;
+  key: string;
   name: string;
   status: JobStatus;
   state: JobState;
@@ -410,7 +388,7 @@ export interface JobInfo {
 }
 
 export interface JobViewModel {
-  key: JobKey;
+  key: string;
   name: string;
   description: string;
   supportsAllMode: boolean;
@@ -421,7 +399,7 @@ export interface JobViewModel {
 
 export interface JobExecution {
   id: number;
-  jobKey: JobKey;
+  jobKey: string;
   jobName: string;
   status: JobStatus;
   startTime: string;
@@ -490,7 +468,7 @@ export interface DuplicateHashLookupRequest {
 
 export interface ScheduledJob {
   id: number;
-  jobKey: JobKey;
+  jobKey: string;
   jobName: string;
   cronExpression: string;
   isEnabled: boolean;

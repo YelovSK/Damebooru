@@ -17,8 +17,6 @@ namespace Damebooru.Processing.Jobs;
 /// </summary>
 public sealed class ExportLibraryMetadataJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.ExportLibraryMetadata;
-    public const string JobName = "Export Library Metadata";
     public const string ExportFileName = "damebooru-metadata.jsonl";
 
     private const int BatchSize = 1000;
@@ -41,8 +39,8 @@ public sealed class ExportLibraryMetadataJob : IScheduledJob
     }
 
     public int DisplayOrder => 70;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("export-library-metadata");
+    public string Name => "Export Library Metadata";
     public string Description => $"Writes tags and sources of each library's files to {ExportFileName} in the library root.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "15 4 * * *";

@@ -10,9 +10,6 @@ namespace Damebooru.Processing.Jobs;
 
 public class FindDuplicatesJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.FindDuplicates;
-    public const string JobName = "Find Duplicates";
-
     internal sealed record DuplicatePostCandidate(int Id, byte[] PdqHash256);
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -25,8 +22,8 @@ public class FindDuplicatesJob : IScheduledJob
     }
 
     public int DisplayOrder => 40;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("find-duplicates");
+    public string Name => "Find Duplicates";
     public string Description => "Scans for visually similar posts using PDQ hashes.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "0 3 * * 0";

@@ -13,8 +13,6 @@ namespace Damebooru.Processing.Jobs;
 
 public sealed class AiTagPostsJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.AiTagPosts;
-
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AiTagPostsJob> _logger;
 
@@ -25,7 +23,7 @@ public sealed class AiTagPostsJob : IScheduledJob
     }
 
     public int DisplayOrder => 81;
-    public JobKey Key => JobKey;
+    public JobKey Key => JobKey.Parse("ai-tag-posts");
     public string Name => "AI Auto-Tag Posts";
     public string Description => "Runs the local AI tagging service for image posts and applies AI-owned tags.";
     public bool SupportsAllMode => true;

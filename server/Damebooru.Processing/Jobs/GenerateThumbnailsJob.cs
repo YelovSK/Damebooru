@@ -11,8 +11,6 @@ namespace Damebooru.Processing.Jobs;
 
 public class GenerateThumbnailsJob : IJob
 {
-    public static readonly JobKey JobKey = JobKeys.GenerateThumbnails;
-    public const string JobName = "Generate Thumbnails";
     private const int BatchSize = 20;
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -33,8 +31,8 @@ public class GenerateThumbnailsJob : IJob
     }
 
     public int DisplayOrder => 25;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("generate-thumbnails");
+    public string Name => "Generate Thumbnails";
     public string Description => "Generates missing (or all) thumbnails and previews for posts.";
     public bool SupportsAllMode => true;
 

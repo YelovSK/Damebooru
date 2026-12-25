@@ -15,12 +15,9 @@ public class ComputeSimilarityJob(
     ILogger<ComputeSimilarityJob> logger,
     IOptions<DamebooruConfig> config) : IJob
 {
-    public static readonly JobKey JobKey = JobKeys.ComputeSimilarity;
-    public const string JobName = "Compute Similarity";
-
     public int DisplayOrder => 30;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("compute-similarity");
+    public string Name => "Compute Similarity";
     public string Description => "Computes 256-bit PDQ hashes for image posts.";
     public bool SupportsAllMode => true;
 

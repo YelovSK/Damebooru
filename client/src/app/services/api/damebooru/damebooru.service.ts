@@ -39,7 +39,6 @@ import {
   type ScheduledJob,
   type CronPreview,
   type JobMode,
-  type JobKey,
   type DuplicateGroup,
   type ExactDuplicateCluster,
   type ExcludedFile,
@@ -330,7 +329,7 @@ export class DamebooruService {
     });
   }
 
-  startJob(key: JobKey, mode: JobMode = "missing"): Observable<{ jobId: string }> {
+  startJob(key: string, mode: JobMode = "missing"): Observable<{ jobId: string }> {
     return this.http.post<{ jobId: string }>(
       `${this.baseUrl}/jobs/${key}/start?mode=${mode}`,
       {},

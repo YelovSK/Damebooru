@@ -10,9 +10,6 @@ namespace Damebooru.Processing.Jobs;
 
 public class CleanupInvalidExclusionsJob : IScheduledJob
 {
-    public static readonly JobKey JobKey = JobKeys.CleanupInvalidExclusions;
-    public const string JobName = "Cleanup Invalid Exclusions";
-
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<CleanupInvalidExclusionsJob> _logger;
     private readonly IHasherService _hasher;
@@ -33,8 +30,8 @@ public class CleanupInvalidExclusionsJob : IScheduledJob
     }
 
     public int DisplayOrder => 65;
-    public JobKey Key => JobKey;
-    public string Name => JobName;
+    public JobKey Key => JobKey.Parse("cleanup-invalid-exclusions");
+    public string Name => "Cleanup Invalid Exclusions";
     public string Description => "Removes exclusions for missing files or hash mismatches.";
     public bool SupportsAllMode => false;
     public string DefaultCron => "50 */6 * * *";
