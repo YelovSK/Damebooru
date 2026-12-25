@@ -40,11 +40,23 @@ public class ScanAllLibrariesJob : IScheduledJob
         }
 
         var result = ScanResult.Empty;
+        var failures = new List<string>();
         foreach (var library in libraries)
         {
-            result += await syncService.ProcessDirectoryAsync(library, library.Path, context.Reporter, context.CancellationToken);
+            var scan = await syncService.ProcessDirectoryAsync(library, library.Path, context.Reporter, context.CancellationToken);
+            if (scan.IsSuccess(out var libraryResult, out var error))
+            {
+                result += libraryResult;
+            }
+            else
+            {
+                failures.Add(error.Message);
+            }
         }
 
-        return $"{result.Summary} {await _enrichmentPasses.RunMissingAsync(context)}";
+        var summary = $"{result.Summary} {await _enrichmentPasses.RunMissingAsync(context)}";
+        return failures.Count == 0
+            ? summary
+            : throw new InvalidOperationException($"{string.Join(" ", failures)} {summary}");
     }
 }

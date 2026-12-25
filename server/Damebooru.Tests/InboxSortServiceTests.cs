@@ -235,8 +235,8 @@ public sealed class InboxSortServiceTests
             return new SortHarness(root, connection, provider, library, inbox);
         }
 
-        public Task<ScanResult> ScanAsync(Library library)
-            => Sync.ProcessDirectoryAsync(library, library.Path);
+        public async Task<ScanResult> ScanAsync(Library library)
+            => ResultAssert.Success(await Sync.ProcessDirectoryAsync(library, library.Path));
 
         public async Task<List<SortInboxPostResultDto>> SortAsync(int postId, params (Library Library, string Folder)[] destinations)
         {

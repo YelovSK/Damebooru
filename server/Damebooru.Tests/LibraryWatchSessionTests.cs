@@ -112,8 +112,8 @@ public sealed class LibraryWatchSessionTests : IDisposable
         public Task ProcessDeletedDirectoryAsync(Library library, string relativePathPrefix, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task ProcessMovedFileAsync(Library library, string oldRelativePath, MediaSourceItem item, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task ProcessMovedDirectoryAsync(Library library, string oldRelativePathPrefix, string newRelativePathPrefix, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<ScanResult> ProcessDirectoryAsync(Library library, string directoryPath, IJobReporter? reporter = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(ScanResult.Empty);
+        public Task<Result<ScanResult>> ProcessDirectoryAsync(Library library, string directoryPath, IJobReporter? reporter = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<Result<ScanResult>>(ScanResult.Empty);
         public Task ReconcileLibraryFolderTagsAsync(int libraryId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

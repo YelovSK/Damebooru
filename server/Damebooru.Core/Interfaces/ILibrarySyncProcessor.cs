@@ -31,9 +31,9 @@ public interface ILibrarySyncProcessor
     Task ProcessMovedDirectoryAsync(Library library, string oldRelativePathPrefix, string newRelativePathPrefix, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Processes all files in a directory.
+    /// Processes all files in a directory. Fails without changing anything when the directory looks unavailable.
     /// </summary>
-    Task<ScanResult> ProcessDirectoryAsync(Library library, string directoryPath, IJobReporter? reporter = null, CancellationToken cancellationToken = default);
+    Task<Result<ScanResult>> ProcessDirectoryAsync(Library library, string directoryPath, IJobReporter? reporter = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Reconciles folder tags of every post with a file in the library, without touching the file system.

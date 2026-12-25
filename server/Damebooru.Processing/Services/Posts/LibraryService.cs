@@ -230,7 +230,12 @@ public class LibraryService
                     return "Library no longer exists.";
                 }
 
-                var result = await syncService.ProcessDirectoryAsync(library, library.Path, ctx.Reporter, ctx.CancellationToken);
+                var scan = await syncService.ProcessDirectoryAsync(library, library.Path, ctx.Reporter, ctx.CancellationToken);
+                if (!scan.IsSuccess(out var result, out var error))
+                {
+                    throw new InvalidOperationException(error.Message);
+                }
+
                 var enrichmentPasses = scope.ServiceProvider.GetRequiredService<Jobs.PostEnrichmentPasses>();
                 return $"{result.Summary} {await enrichmentPasses.RunMissingAsync(ctx)}";
             });

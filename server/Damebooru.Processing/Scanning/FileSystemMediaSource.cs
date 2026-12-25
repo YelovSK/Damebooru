@@ -16,12 +16,6 @@ public class FileSystemMediaSource : IMediaSource
 
     public async IAsyncEnumerable<MediaSourceItem> GetItemsAsync(string sourcePath, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(sourcePath))
-        {
-            _logger.LogWarning("Source directory not found: {Path}", sourcePath);
-            yield break;
-        }
-        
         // We use Task.Run to offload the synchronous enumeration to a thread pool thread
         // to avoid blocking the caller if the directory is large or on a network share.
         // However, EnumerateFiles itself is lazy.

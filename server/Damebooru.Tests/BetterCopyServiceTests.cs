@@ -148,7 +148,7 @@ public sealed class BetterCopyServiceTests
         /// </summary>
         public async Task<Post> IndexAsync(string? relativePath = null)
         {
-            await Sync.ProcessDirectoryAsync(Library, Library.Path);
+            ResultAssert.Success(await Sync.ProcessDirectoryAsync(Library, Library.Path));
             await using var scope = _provider.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();
             var post = await db.Posts

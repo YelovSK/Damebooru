@@ -46,12 +46,17 @@ public class LibrarySyncService : ILibrarySyncProcessor
         _scanParallelism = Math.Max(1, options.Value.Scanner.Parallelism);
     }
 
-    public async Task<ScanResult> ProcessDirectoryAsync(
+    public async Task<Result<ScanResult>> ProcessDirectoryAsync(
         Library library,
         string directoryPath,
         IJobReporter? reporter = null,
         CancellationToken cancellationToken = default)
     {
+        if (!Directory.Exists(directoryPath))
+        {
+            return Error.ServiceUnavailable($"{library.Name}: folder '{directoryPath}' is missing or unreachable. Nothing was changed.");
+        }
+
         var report = reporter ?? NullJobReporter.Instance;
         report.Report($"{library.Name}: Loading tracked files...");
         LibraryScanDiff diff;
@@ -90,6 +95,13 @@ public class LibrarySyncService : ILibrarySyncProcessor
         });
 
         var changes = diff.Build();
+        // An unmounted drive often leaves an empty folder behind. Inboxes are meant to be emptied.
+        if (changes.Scanned == 0 && diff.TrackedCount > 0 && library.Kind != LibraryKind.Inbox)
+        {
+            return Error.ServiceUnavailable(
+                $"{library.Name}: no media found in '{directoryPath}', but {diff.TrackedCount} files are tracked. Nothing was changed.");
+        }
+
         _logger.LogInformation(
             "Applying changes to library {Library}: {ChangedCount} changed, {MovedCount} moved, {NewCount} new, {OrphanCount} removed",
             library.Name,

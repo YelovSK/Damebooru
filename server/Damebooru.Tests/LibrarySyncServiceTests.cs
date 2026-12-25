@@ -90,6 +90,7 @@ public sealed class LibrarySyncServiceTests
         await h.ScanAsync();
         var postId = Assert.Single(await h.GetFilesAsync()).PostId;
         await h.AddCopyAsync(postId, "other/b.png", otherKind);
+        h.WriteFile("unrelated.png", "unrelated");
 
         if (edit)
         {
@@ -103,6 +104,46 @@ public sealed class LibrarySyncServiceTests
 
         Assert.Contains(await h.GetFilesAsync(), f => f.PostId == postId && f.RelativePath == "other/b.png");
         Assert.Equal(otherKind == LibraryKind.Inbox ? [] : h.FolderTagsFor("other/b.png"), await h.GetFolderTagsAsync(postId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Scan_FailsWithoutChanges_WhenLibraryIsMissingOrUnexpectedlyEmpty(bool folderExists)
+    {
+        await using var h = await SyncHarness.CreateAsync();
+        h.WriteFile("a.png", "a");
+        await h.ScanAsync();
+
+        h.ClearLibrary(folderExists);
+        var result = await h.TryScanAsync();
+
+        Assert.False(result.IsSuccess(out _, out var error));
+        Assert.Equal(OperationError.ServiceUnavailable, error.Kind);
+        Assert.Single(await h.GetFilesAsync());
+        Assert.Equal(1, await h.CountPostsAsync());
+    }
+
+    [Fact]
+    public async Task Scan_AllowsEmptyLibraryWithNothingTracked()
+    {
+        await using var h = await SyncHarness.CreateAsync();
+
+        Assert.Equal(ScanResult.Empty, await h.ScanAsync());
+    }
+
+    [Fact]
+    public async Task Scan_AllowsEmptiedInbox()
+    {
+        await using var h = await SyncHarness.CreateAsync(LibraryKind.Inbox);
+        h.WriteFile("a.png", "a");
+        await h.ScanAsync();
+
+        h.DeleteFile("a.png");
+        var result = await h.ScanAsync();
+
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(0, await h.CountPostsAsync());
     }
 
     [Fact]
@@ -461,8 +502,20 @@ public sealed class LibrarySyncServiceTests
             await ActivatorUtilities.CreateInstance<ComputeSimilarityJob>(_provider).ExecuteAsync(context);
         }
 
-        public Task<ScanResult> ScanAsync()
+        public async Task<ScanResult> ScanAsync()
+            => ResultAssert.Success(await TryScanAsync());
+
+        public Task<Result<ScanResult>> TryScanAsync()
             => Sync.ProcessDirectoryAsync(Library, LibraryPath);
+
+        public void ClearLibrary(bool keepFolder)
+        {
+            Directory.Delete(LibraryPath, recursive: true);
+            if (keepFolder)
+            {
+                Directory.CreateDirectory(LibraryPath);
+            }
+        }
 
         public void WriteFile(string relativePath, string content)
         {
