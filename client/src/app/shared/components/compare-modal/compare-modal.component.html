@@ -72,7 +72,7 @@
             } @else {
               <app-zoom-pan-container [sync]="zoomSync" [touchEnabled]="true">
                 @if (item.isVideo) {
-                  <video [src]="item.contentUrl" class="h-full w-full object-contain" muted loop controls playsinline (error)="onMediaError(item)"></video>
+                  <video [src]="item.contentUrl" class="h-full w-full object-contain" muted [volume]="0.25" loop controls playsinline (error)="onMediaError(item)"></video>
                 } @else {
                   <img [src]="item.contentUrl" [alt]="item.name" class="h-full w-full object-contain" draggable="false" (error)="onMediaError(item)">
                 }
