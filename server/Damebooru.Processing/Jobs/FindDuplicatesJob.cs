@@ -1,5 +1,6 @@
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Services.Duplicates;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public class FindDuplicatesJob : IScheduledJob
     public bool SupportsAllMode => false;
     public string DefaultCron => "0 3 * * 0";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();

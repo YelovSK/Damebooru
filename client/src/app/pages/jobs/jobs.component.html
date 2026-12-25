@@ -54,16 +54,16 @@
     <div class="grid items-center gap-x-5 gap-y-1.5 px-4 py-3 xl:grid-cols-[15rem_minmax(0,1fr)_23rem_12.5rem_13rem] xl:py-1.5">
       <h3 class="text-sm font-semibold text-fg">{{ job.name }}</h3>
 
-      @if (job.isRunning && job.activeJobInfo) {
+      @if (job.runningJob; as run) {
         <div class="flex min-w-0 items-center gap-3">
           <app-progress-bar
             class="w-40 shrink-0"
-            [progress]="getProgressPercent(job.activeJobInfo.state)"
-            [indeterminate]="!isDeterminateProgress(job.activeJobInfo.state)"
+            [progress]="getProgressPercent(run.progress)"
+            [indeterminate]="!isDeterminateProgress(run.progress)"
             [trackClass]="'bg-raised'"
             [fillClass]="'bg-accent'">
           </app-progress-bar>
-          @let activity = formatActivity(job.activeJobInfo.state);
+          @let activity = formatActivity(run.progress);
           <span class="truncate text-sm text-accent" [title]="activity">{{ activity }}</span>
         </div>
       } @else {
@@ -121,8 +121,8 @@
       }
 
       <div class="flex gap-2 xl:col-start-5 xl:justify-end">
-        @if (job.isRunning && job.activeJobInfo) {
-          <button appButton type="button" variant="danger" size="sm" (click)="cancelJob(job.activeJobInfo.id)">Cancel</button>
+        @if (job.runningJob; as run) {
+          <button appButton type="button" variant="danger" size="sm" (click)="cancelJob(run.id)">Cancel</button>
         } @else if (job.supportsAllMode) {
           <button appButton type="button" size="sm" (click)="runJob(job.key, 'missing')" appTooltip="Only items that haven't been processed yet">Run missing</button>
           <button appButton type="button" size="sm" (click)="runJob(job.key, 'all')" appTooltip="Reprocess everything">Run all</button>

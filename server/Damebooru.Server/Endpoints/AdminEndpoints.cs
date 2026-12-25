@@ -9,13 +9,13 @@ public static class AdminEndpoints
     {
         var group = api.MapGroup("/admin");
 
-        group.MapGet("/jobs", (IJobService jobService) => Results.Ok(jobService.GetActiveJobs()));
+        group.MapGet("/jobs", (IJobService jobService) => Results.Ok(jobService.GetRunningJobs()));
 
         group.MapPost("/jobs/scan-all", (IJobService jobService) =>
             jobService.StartJobAsync(JobKeys.ScanAllLibraries)
                 .ToHttpResult(jobId => Results.Accepted(value: new { JobId = jobId })));
 
-        group.MapDelete("/jobs/{jobId}", (string jobId, IJobService jobService) =>
+        group.MapDelete("/jobs/{jobId:int}", (int jobId, IJobService jobService) =>
         {
             jobService.CancelJob(jobId);
             return Results.NoContent();

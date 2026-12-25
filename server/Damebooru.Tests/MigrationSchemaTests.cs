@@ -83,6 +83,23 @@ public sealed class MigrationSchemaTests : IAsyncLifetime
         Assert.Equal(hash, await _db.Posts.AsNoTracking().Select(p => p.PdqHash256).SingleAsync());
     }
 
+    [Fact]
+    public async Task SimplifyJobExecutionResult_KeepsSummariesAndErrors()
+    {
+        var migrator = _db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261225152325_DropPostTagPostIdSourceIndex");
+        await _db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO JobExecutions (JobKey, JobName, Status, StartTime, FinalText, ErrorMessage, ActivityText) VALUES
+                ('done', 'Done', 2, '2026-05-01', 'Summary.', NULL, NULL),
+                ('interrupted', 'Interrupted', 4, '2026-05-02', NULL, 'Restarted.', 'Working...');
+            """);
+
+        await migrator.MigrateAsync();
+
+        Assert.Equal(["Summary.", "Restarted."], await _db.JobExecutions.OrderBy(e => e.Id).Select(e => e.Result).ToListAsync());
+    }
+
     private async Task<Post> AddPostAsync(DateTime fileModifiedDate)
     {
         var library = new Library { Name = "Library", Path = "/library" };

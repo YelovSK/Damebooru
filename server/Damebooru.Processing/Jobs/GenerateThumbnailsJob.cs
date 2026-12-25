@@ -1,5 +1,6 @@
 using Damebooru.Core.Config;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +37,7 @@ public class GenerateThumbnailsJob : IJob
     public string Description => "Generates missing (or all) thumbnails and previews for posts.";
     public bool SupportsAllMode => true;
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();

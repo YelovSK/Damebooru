@@ -14,14 +14,7 @@ public static class JobsEndpoints
         group.MapGet("/", (IJobService jobService) =>
         {
             var available = jobService.GetAvailableJobs();
-            var active = jobService.GetActiveJobs()
-                .GroupBy(j => j.Key)
-                .ToDictionary(
-                    g => g.Key,
-                    g => g
-                        .OrderByDescending(j => j.Status == JobStatus.Running)
-                        .ThenByDescending(j => j.StartTime)
-                        .First());
+            var running = jobService.GetRunningJobs().ToDictionary(job => job.Key);
 
             var result = available.Select(job => new JobViewDto
             {
@@ -30,8 +23,7 @@ public static class JobsEndpoints
                 Description = job.Description,
                 SupportsAllMode = job.SupportsAllMode,
                 Schedulable = job.Schedulable,
-                IsRunning = active.TryGetValue(job.Key, out var info) && info.Status == JobStatus.Running,
-                ActiveJobInfo = active.TryGetValue(job.Key, out var activeInfo) ? activeInfo : null
+                RunningJob = running.GetValueOrDefault(job.Key)
             });
 
             return Results.Ok(result);
@@ -62,7 +54,7 @@ public static class JobsEndpoints
                 .ToHttpResult(jobId => Results.Ok(new StartJobResponseDto { JobId = jobId }));
         });
 
-        group.MapPost("/{id}/cancel", (string id, IJobService jobService) =>
+        group.MapPost("/{id:int}/cancel", (int id, IJobService jobService) =>
         {
             jobService.CancelJob(id);
             return Results.NoContent();
@@ -81,9 +73,7 @@ public static class JobsEndpoints
             }
 
             var (items, total) = await jobService.GetJobHistoryAsync(pageSize, page, ct);
-            var activeByExecutionId = jobService.GetActiveJobs()
-                .Where(j => j.ExecutionId > 0)
-                .ToDictionary(j => j.ExecutionId, j => j.State);
+            var progressById = jobService.GetRunningJobs().ToDictionary(job => job.Id, job => job.Progress);
 
             return Results.Ok(new JobHistoryResponseDto
             {
@@ -95,16 +85,8 @@ public static class JobsEndpoints
                     Status = i.Status,
                     StartTime = i.StartTime,
                     EndTime = i.EndTime,
-                    ErrorMessage = i.ErrorMessage,
-                    State = activeByExecutionId.TryGetValue(i.Id, out var activeState)
-                        ? activeState
-                        : new JobState
-                        {
-                            ActivityText = i.ActivityText,
-                            FinalText = i.FinalText,
-                            ProgressCurrent = i.ProgressCurrent,
-                            ProgressTotal = i.ProgressTotal,
-                        }
+                    Result = i.Result,
+                    Progress = progressById.GetValueOrDefault(i.Id)
                 }).ToList(),
                 Total = total
             });

@@ -1,4 +1,5 @@
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Core.Paths;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
@@ -20,7 +21,7 @@ public class CleanupOrphanedThumbnailsJob(
     public bool SupportsAllMode => false;
     public string DefaultCron => "45 */6 * * *";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();

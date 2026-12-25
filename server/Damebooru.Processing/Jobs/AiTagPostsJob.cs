@@ -1,6 +1,7 @@
 using Damebooru.Core.Config;
 using Damebooru.Core.Entities;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Extensions;
 using Damebooru.Processing.Services.AiTagging;
@@ -29,7 +30,7 @@ public sealed class AiTagPostsJob : IScheduledJob
     public bool SupportsAllMode => true;
     public string DefaultCron => "15 */6 * * *";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<DamebooruConfig>();

@@ -1,4 +1,5 @@
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Core.Paths;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,7 @@ public sealed class HardlinkExactDuplicateFilesJob : IScheduledJob
     public bool SupportsAllMode => false;
     public string DefaultCron => "30 3 * * 0";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();

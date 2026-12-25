@@ -329,14 +329,14 @@ export class DamebooruService {
     });
   }
 
-  startJob(key: string, mode: JobMode = "missing"): Observable<{ jobId: string }> {
-    return this.http.post<{ jobId: string }>(
+  startJob(key: string, mode: JobMode = "missing"): Observable<{ jobId: number }> {
+    return this.http.post<{ jobId: number }>(
       `${this.baseUrl}/jobs/${key}/start?mode=${mode}`,
       {},
     );
   }
 
-  cancelJob(jobId: string): Observable<void> {
+  cancelJob(jobId: number): Observable<void> {
     return this.http.post<void>(`${this.baseUrl}/jobs/${jobId}/cancel`, {});
   }
 

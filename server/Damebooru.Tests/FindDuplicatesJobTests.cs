@@ -36,10 +36,10 @@ public sealed class FindDuplicatesJobTests
         var db = services.GetRequiredService<DamebooruDbContext>();
         var job = services.GetRequiredService<FindDuplicatesJob>();
 
-        await job.ExecuteAsync(new JobContext
+        ResultAssert.Success(await job.ExecuteAsync(new JobContext
         {
             Reporter = new ComparisonReporter(() => db.PostPairs.ExecuteUpdate(s => s.SetProperty(p => p.Status, PostPairStatus.NotRelated)))
-        });
+        }));
 
         Assert.Equal(PostPairStatus.NotRelated, (await db.PostPairs.AsNoTracking().SingleAsync()).Status);
     }
@@ -53,7 +53,7 @@ public sealed class FindDuplicatesJobTests
         var postIds = await db.Posts.Select(p => p.Id).ToListAsync();
         ResultAssert.Success(await new PostRelationService(db).MarkVariantsAsync(postIds));
 
-        await services.GetRequiredService<FindDuplicatesJob>().ExecuteAsync(new JobContext());
+        ResultAssert.Success(await services.GetRequiredService<FindDuplicatesJob>().ExecuteAsync(new JobContext()));
 
         Assert.False(await db.PostPairs.AnyAsync());
     }

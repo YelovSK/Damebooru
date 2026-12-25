@@ -10,11 +10,8 @@ namespace Damebooru.Processing.Services;
 
 public class JobService : IJobService
 {
-    private static readonly TimeSpan StatePersistenceInterval = TimeSpan.FromSeconds(2);
-
-    private readonly ConcurrentDictionary<string, JobInfo> _activeJobs = new();
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellationSources = new();
-    private readonly ConcurrentDictionary<JobKey, byte> _runningJobKeys = new();
+    private readonly ConcurrentDictionary<JobKey, RunningJob> _runningJobs = new();
+    private readonly SemaphoreSlim _startLock = new(1, 1);
     private readonly ILogger<JobService> _logger;
     private readonly IDbContextFactory<DamebooruDbContext> _dbContextFactory;
     private readonly Dictionary<JobKey, IJob> _registeredJobsByKey;
@@ -31,7 +28,10 @@ public class JobService : IJobService
             .ToDictionary(g => g.Key, g => g.First());
     }
 
-    public IEnumerable<JobInfo> GetActiveJobs() => _activeJobs.Values.ToList();
+    public IReadOnlyList<RunningJobInfo> GetRunningJobs()
+        => _runningJobs.Values
+            .Select(job => new RunningJobInfo(job.Id, job.Key, job.Name, job.StartTime, job.Progress))
+            .ToList();
 
     public IEnumerable<JobDefinition> GetAvailableJobs()
     {
@@ -61,9 +61,9 @@ public class JobService : IJobService
         return (items, total);
     }
 
-    public bool IsRunning(JobKey jobKey) => _runningJobKeys.ContainsKey(jobKey);
+    public bool IsRunning(JobKey jobKey) => _runningJobs.ContainsKey(jobKey);
 
-    public async Task<Result<string>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing)
+    public async Task<Result<int>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing)
     {
         if (!_registeredJobsByKey.TryGetValue(jobKey, out var job))
         {
@@ -75,223 +75,107 @@ public class JobService : IJobService
             return Error.InvalidInput($"Job '{job.Name}' does not support mode 'all'.");
         }
 
-        return await StartJobInternalAsync(job.Key, job.Name, ctx =>
-        {
-            ctx.Mode = mode;
-            return job.ExecuteAsync(ctx);
-        });
+        return await StartJobInternalAsync(job.Key, job.Name, context => job.ExecuteAsync(context with { Mode = mode }));
     }
 
-    public Task<Result<string>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute)
+    public Task<Result<int>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<Result<string>>> execute)
         => StartJobInternalAsync(jobKey, jobKey.Value, execute);
 
-    private async Task<Result<string>> StartJobInternalAsync(JobKey jobKey, string jobName, Func<JobContext, Task<string>> execute)
+    public void CancelJob(int id)
+        => _runningJobs.Values.FirstOrDefault(job => job.Id == id)?.Cancellation.Cancel();
+
+    private async Task<Result<int>> StartJobInternalAsync(JobKey jobKey, string jobName, Func<JobContext, Task<Result<string>>> execute)
     {
-        if (!_runningJobKeys.TryAdd(jobKey, 0))
-        {
-            return Error.Conflict($"Job '{jobName}' is already running.");
-        }
-
-        var jobId = Guid.NewGuid().ToString();
-        var cts = new CancellationTokenSource();
-
+        RunningJob job;
+        await _startLock.WaitAsync();
         try
         {
-            // Create DB entry
-            JobExecution execution;
-            await using (var dbContext = await _dbContextFactory.CreateDbContextAsync(CancellationToken.None))
+            if (_runningJobs.ContainsKey(jobKey))
             {
-                execution = new JobExecution
-                {
-                    JobKey = jobKey.Value,
-                    JobName = jobName,
-                    Status = JobStatus.Running,
-                    StartTime = DateTime.UtcNow,
-                    ActivityText = "Starting..."
-                };
-                dbContext.JobExecutions.Add(execution);
-                await dbContext.SaveChangesAsync(CancellationToken.None);
+                return Error.Conflict($"Job '{jobName}' is already running.");
             }
 
-            var jobInfo = new JobInfo
+            var execution = new JobExecution
             {
-                Id = jobId,
-                ExecutionId = execution.Id,
-                Key = jobKey,
-                Name = jobName,
+                JobKey = jobKey.Value,
+                JobName = jobName,
                 Status = JobStatus.Running,
-                StartTime = execution.StartTime,
-                State = new JobState
-                {
-                    ActivityText = "Starting..."
-                }
+                StartTime = DateTime.UtcNow,
             };
+            await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+            dbContext.JobExecutions.Add(execution);
+            await dbContext.SaveChangesAsync();
 
-            _activeJobs[jobId] = jobInfo;
-            _cancellationSources[jobId] = cts;
-
-            _logger.LogInformation("Job started: {Name} ({Id}) - DB ID: {DbId}", jobName, jobId, execution.Id);
-
-            _ = Task.Run(async () =>
-            {
-                using var statePersistenceCts = new CancellationTokenSource();
-                var statePersistenceTask = PersistStateLoopAsync(execution.Id, jobInfo, statePersistenceCts.Token);
-
-                JobStatus status;
-                string finalText;
-                string? error = null;
-                try
-                {
-                    finalText = await execute(new JobContext
-                    {
-                        JobId = jobId,
-                        CancellationToken = cts.Token,
-                        Reporter = new JobReporter(jobInfo),
-                    });
-                    status = JobStatus.Completed;
-                }
-                catch (OperationCanceledException) when (cts.IsCancellationRequested)
-                {
-                    finalText = "Cancelled by user.";
-                    status = JobStatus.Cancelled;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Job failed: {Id}", jobId);
-                    finalText = error = ex.Message;
-                    status = JobStatus.Failed;
-                }
-
-                statePersistenceCts.Cancel();
-                try
-                {
-                    await statePersistenceTask;
-                }
-                catch (OperationCanceledException)
-                {
-                }
-
-                jobInfo.State = jobInfo.State with { ActivityText = null, FinalText = finalText };
-                jobInfo.Status = status;
-                jobInfo.EndTime = DateTime.UtcNow;
-                await UpdateJobStatusAsync(execution.Id, status, error, jobInfo.State);
-
-                if (_cancellationSources.TryRemove(jobId, out var removedCts))
-                {
-                    removedCts.Dispose();
-                }
-
-                _runningJobKeys.TryRemove(jobKey, out _);
-                _ = RemoveJobWithDelay(jobId);
-            });
-
-            return jobId;
+            job = new RunningJob(execution.Id, jobKey, jobName, execution.StartTime);
+            _runningJobs[jobKey] = job;
         }
-        catch
+        finally
         {
-            _runningJobKeys.TryRemove(jobKey, out _);
-            cts.Dispose();
-            throw;
+            _startLock.Release();
         }
+
+        _logger.LogInformation("Job started: {Name} ({Id})", job.Name, job.Id);
+        _ = Task.Run(() => RunAsync(job, execute));
+        return job.Id;
     }
 
-    private async Task RemoveJobWithDelay(string jobId)
+    private async Task RunAsync(RunningJob job, Func<JobContext, Task<Result<string>>> execute)
     {
-        await Task.Delay(TimeSpan.FromSeconds(30)); 
-        _activeJobs.TryRemove(jobId, out _);
-    }
+        var (status, result) = await ExecuteAsync(job, execute);
 
-    private async Task PersistStateLoopAsync(int executionId, JobInfo jobInfo, CancellationToken cancellationToken)
-    {
-        JobState? lastPersistedState = null;
-
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            await Task.Delay(StatePersistenceInterval, cancellationToken);
-
-            var state = jobInfo.State;
-            if (state == lastPersistedState)
-            {
-                continue;
-            }
-
-            await UpdateJobStateDataAsync(executionId, state, cancellationToken);
-            lastPersistedState = state;
-        }
-    }
-
-    private async Task UpdateJobStateDataAsync(int executionId, JobState state, CancellationToken cancellationToken = default)
-    {
         try
-        {
-            await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-            var execution = await dbContext.JobExecutions.FindAsync(new object[] { executionId }, cancellationToken);
-            if (execution == null)
-            {
-                return;
-            }
-
-            ApplyStateToExecution(execution, state);
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Ignore cancellation in periodic persistence loop.
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Failed to persist live job state for DB ID {Id}", executionId);
-        }
-    }
-
-    private async Task UpdateJobStatusAsync(int executionId, JobStatus status, string? error, JobState state)
-    {
-        try 
         {
             await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-            
-            var execution = await dbContext.JobExecutions.FindAsync(executionId);
-            if (execution != null)
-            {
-                execution.Status = status;
-                execution.EndTime = DateTime.UtcNow;
-                if (error != null) execution.ErrorMessage = error;
-                ApplyStateToExecution(execution, state);
-                
-                await dbContext.SaveChangesAsync();
-            }
+            await dbContext.JobExecutions
+                .Where(execution => execution.Id == job.Id)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(execution => execution.Status, status)
+                    .SetProperty(execution => execution.EndTime, DateTime.UtcNow)
+                    .SetProperty(execution => execution.Result, result));
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to update job status for DB ID {Id}", executionId);
+            _logger.LogError(ex, "Failed to save the result of job {Name} ({Id})", job.Name, job.Id);
         }
+
+        // Only after saving, so whoever sees that the job is gone can already read its result.
+        _runningJobs.TryRemove(job.Key, out _);
     }
 
-    public void CancelJob(string jobId)
+    private async Task<(JobStatus Status, string Result)> ExecuteAsync(RunningJob job, Func<JobContext, Task<Result<string>>> execute)
     {
-        if (_cancellationSources.TryGetValue(jobId, out var cts))
+        try
         {
-            cts.Cancel();
+            var result = await execute(new JobContext { CancellationToken = job.Cancellation.Token, Reporter = job });
+            if (result.IsSuccess(out var summary, out var error))
+            {
+                return (JobStatus.Completed, summary);
+            }
+
+            _logger.LogWarning("Job failed: {Name} ({Id}): {Message}", job.Name, job.Id, error.Message);
+            return (JobStatus.Failed, error.Message);
         }
-    }
-
-    private static void ApplyStateToExecution(JobExecution execution, JobState state)
-    {
-        execution.ActivityText = NormalizeText(state.ActivityText);
-        execution.FinalText = NormalizeText(state.FinalText);
-        execution.ProgressCurrent = state.ProgressCurrent;
-        execution.ProgressTotal = state.ProgressTotal;
-    }
-
-    private static string? NormalizeText(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
+        catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {
-            return null;
+            return (JobStatus.Cancelled, "Cancelled by user.");
         }
-
-        return value.Trim();
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Job failed: {Name} ({Id})", job.Name, job.Id);
+            return (JobStatus.Failed, ex.Message);
+        }
     }
 
+    private sealed class RunningJob(int id, JobKey key, string name, DateTime startTime) : IJobReporter
+    {
+        public int Id => id;
+        public JobKey Key => key;
+        public string Name => name;
+        public DateTime StartTime => startTime;
+        public CancellationTokenSource Cancellation { get; } = new();
+        public JobProgress Progress { get; private set; } = new("Starting...");
+
+        public void Report(string activity, int? current = null, int? total = null)
+            => Progress = new JobProgress(activity, current, total);
+    }
 }

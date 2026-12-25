@@ -205,7 +205,7 @@ public class LibraryService
         return deleted == 0 ? Error.NotFound(notFoundMessage) : new Ok();
     }
 
-    public async Task<Result<string>> ScanLibraryAsync(int libraryId)
+    public async Task<Result<int>> ScanLibraryAsync(int libraryId)
     {
         var libraryExists = await _context.Libraries.AnyAsync(l => l.Id == libraryId);
         if (!libraryExists)
@@ -230,11 +230,14 @@ public class LibraryService
                 var scan = await syncService.ProcessDirectoryAsync(library, library.Path, ctx.Reporter, ctx.CancellationToken);
                 if (!scan.IsSuccess(out var result, out var error))
                 {
-                    throw new InvalidOperationException(error.Message);
+                    return error;
                 }
 
                 var enrichmentPasses = scope.ServiceProvider.GetRequiredService<Jobs.PostEnrichmentPasses>();
-                return $"{result.Summary} {await enrichmentPasses.RunMissingAsync(ctx)}";
+                var enrichment = await enrichmentPasses.RunMissingAsync(ctx);
+                return enrichment.IsSuccess(out var enrichmentSummary, out var enrichmentError)
+                    ? $"{result.Summary} {enrichmentSummary}"
+                    : enrichmentError;
             });
     }
 

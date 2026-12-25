@@ -10,13 +10,12 @@ public class JobViewDto
     public string Description { get; set; } = string.Empty;
     public bool SupportsAllMode { get; set; }
     public bool Schedulable { get; set; }
-    public bool IsRunning { get; set; }
-    public JobInfo? ActiveJobInfo { get; set; }
+    public RunningJobInfo? RunningJob { get; set; }
 }
 
 public class StartJobResponseDto
 {
-    public string JobId { get; set; } = string.Empty;
+    public int JobId { get; set; }
 }
 
 public class JobExecutionDto
@@ -27,8 +26,10 @@ public class JobExecutionDto
     public JobStatus Status { get; set; }
     public DateTime StartTime { get; set; }
     public DateTime? EndTime { get; set; }
-    public string? ErrorMessage { get; set; }
-    public JobState? State { get; set; }
+    public string? Result { get; set; }
+
+    /// <summary>Set only while the job runs.</summary>
+    public JobProgress? Progress { get; set; }
 }
 
 public class JobHistoryResponseDto

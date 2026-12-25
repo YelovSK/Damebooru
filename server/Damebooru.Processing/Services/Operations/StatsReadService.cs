@@ -226,7 +226,7 @@ public class StatsReadService
                 Status = job.Status,
                 StartTime = job.StartTime,
                 EndTime = job.EndTime,
-                ErrorMessage = job.ErrorMessage
+                ErrorMessage = job.Result
             })
             .ToListAsync(cancellationToken);
 

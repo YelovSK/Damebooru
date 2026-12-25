@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, interval, of } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, forkJoin, interval, startWith, Subject, switchMap, timer } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import cronstrue from 'cronstrue';
 
 import { DamebooruService } from '../../services/api/damebooru/damebooru.service';
-import { type CronPreview, type JobExecution, type JobMode, type JobState, JobStatus, type JobViewModel, type ScheduledJob } from '../../services/api/damebooru/models';
+import { type CronPreview, type JobExecution, type JobMode, type JobProgress, JobStatus, type JobViewModel, type ScheduledJob } from '../../services/api/damebooru/models';
 import { ButtonDirective, InputDirective } from '@shared/directives';
 import { FormCheckboxComponent } from '../../shared/components/form-checkbox/form-checkbox.component';
 import { CollapsibleComponent } from '../../shared/components/collapsible/collapsible.component';
@@ -125,7 +125,7 @@ export class JobsPageComponent {
     {
       key: 'result',
       label: 'Result',
-      value: run => run.status === JobStatus.Failed && run.errorMessage?.trim() ? run.errorMessage.trim() : this.formatHistoryState(run),
+      value: run => run.progress ? this.formatActivity(run.progress) : run.result || '-',
       cellClass: run => run.status === JobStatus.Failed ? 'text-danger' : 'text-fg',
     },
   ];
@@ -137,44 +137,43 @@ export class JobsPageComponent {
     'Every 15 minutes: */15 * * * *'
   ];
 
+  private readonly refresh$ = new Subject<void>();
   private cronPreviewTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.cronPreviewTimer));
     effect(() => this.cronEditor()?.nativeElement.focus());
 
-    interval(LIVE_JOBS_POLL_MS)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshLiveJobs());
+    this.refresh$
+      .pipe(
+        startWith(undefined),
+        switchMap(() => timer(0, LIVE_JOBS_POLL_MS).pipe(exhaustMap(() => this.loadJobsAndHistory()))),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ jobs, history }) => {
+        this.jobs.set(jobs);
+        this.history.set(history.items);
+        this.historyTotal.set(history.total);
+      });
 
     interval(CLOCK_TICK_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.now.set(Date.now()));
   }
 
-  loadHistory() {
-    this.damebooru.getJobHistory(JOB_HISTORY_PAGE_SIZE, this.historyPage()).subscribe({
-      next: data => {
-        this.history.set(data.items);
-        this.historyTotal.set(data.total);
-      },
-      error: err => this.toast.error(errorMessage('Failed to load job history', err)),
-    });
-  }
-
   onHistoryPageChange(page: number) {
     this.historyPage.set(page);
-    this.loadHistory();
+    this.refresh$.next();
   }
 
   runJob(key: string, mode: JobMode) {
     this.damebooru.startJob(key, mode).subscribe({
-      next: () => this.refreshLiveJobs(),
+      next: () => this.refresh$.next(),
       error: (err) => this.toast.error(errorMessage('Failed to start job', err))
     });
   }
 
-  cancelJob(id: string) {
+  cancelJob(id: number) {
     this.confirmService.confirm({
       title: 'Cancel Job',
       message: 'Are you sure you want to cancel this job?',
@@ -183,7 +182,7 @@ export class JobsPageComponent {
     }).subscribe(confirmed => {
       if (!confirmed) return;
       this.damebooru.cancelJob(id).subscribe({
-        next: () => this.refreshLiveJobs(),
+        next: () => this.refresh$.next(),
         error: err => this.toast.error(errorMessage('Failed to cancel job', err)),
       });
     });
@@ -231,35 +230,16 @@ export class JobsPageComponent {
     return JOB_STATUS_LABELS[status] ?? 'Unknown';
   }
 
-  getProgressPercent(state?: JobState): number {
-    if (!state || typeof state.progressCurrent !== 'number' || typeof state.progressTotal !== 'number' || state.progressTotal <= 0) {
-      return 0;
-    }
-
-    return Math.max(0, Math.min(100, (state.progressCurrent / state.progressTotal) * 100));
+  getProgressPercent({ current, total }: JobProgress): number {
+    return current != null && total ? Math.max(0, Math.min(100, (current / total) * 100)) : 0;
   }
 
-  isDeterminateProgress(state?: JobState): boolean {
-    return !!state
-      && typeof state.progressCurrent === 'number'
-      && typeof state.progressTotal === 'number'
-      && state.progressTotal > 0;
+  isDeterminateProgress({ current, total }: JobProgress): boolean {
+    return current != null && !!total;
   }
 
-  formatActivity(state: JobState): string {
-    const activity = state.activityText || 'Running...';
-    return this.isDeterminateProgress(state) ? `${activity} (${state.progressCurrent}/${state.progressTotal})` : activity;
-  }
-
-  formatHistoryState(run: JobExecution): string {
-    const state = run.state;
-    if (!state) return '-';
-
-    if (run.status === JobStatus.Running) {
-      return this.formatActivity(state);
-    }
-
-    return state.finalText || state.activityText || '-';
+  formatActivity(progress: JobProgress): string {
+    return this.isDeterminateProgress(progress) ? `${progress.activity} (${progress.current}/${progress.total})` : progress.activity;
   }
 
   trackHistoryRow = (row: JobExecution): number => row.id;
@@ -297,96 +277,11 @@ export class JobsPageComponent {
     return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
   }
 
-  private refreshLiveJobs(): void {
-    this.damebooru.getJobs().pipe(
-      takeUntilDestroyed(this.destroyRef),
-      catchError(() => of([]))
-    ).subscribe(data => {
-      const previousRunningIds = this.getRunningExecutionIds(this.jobs());
-      this.jobs.set(data);
-      this.patchHistoryWithRunningJobs(data);
-
-      const currentRunningIds = this.getRunningExecutionIds(data);
-      if ([...previousRunningIds].some(id => !currentRunningIds.has(id))) {
-        this.loadHistory();
-      }
-    });
-  }
-
-  private patchHistoryWithRunningJobs(jobs: JobViewModel[]): void {
-    const running = jobs
-      .map(j => j.activeJobInfo)
-      .filter((info): info is NonNullable<JobViewModel['activeJobInfo']> =>
-        !!info && info.status === JobStatus.Running && typeof info.executionId === 'number' && !!info.state);
-
-    if (running.length === 0) {
-      return;
-    }
-
-    const runningByExecutionId = new Map<number, typeof running[number]>();
-    for (const run of running) {
-      runningByExecutionId.set(run.executionId!, run);
-    }
-
-    this.history.update(items => {
-      const patched: JobExecution[] = items.map(item => {
-        const live = runningByExecutionId.get(item.id);
-        if (!live) {
-          return item;
-        }
-
-        return {
-          ...item,
-          status: JobStatus.Running,
-          endTime: undefined,
-          state: live.state
-        };
-      });
-
-      if (this.historyPage() !== 1) {
-        return patched;
-      }
-
-      const existingIds = new Set(patched.map(item => item.id));
-      const missingRunningRows: JobExecution[] = [];
-      for (const live of running) {
-        const executionId = live.executionId!;
-        if (existingIds.has(executionId)) {
-          continue;
-        }
-
-        missingRunningRows.push({
-          id: executionId,
-          jobKey: live.key,
-          jobName: live.name,
-          status: JobStatus.Running,
-          startTime: live.startTime ?? new Date().toISOString(),
-          endTime: undefined,
-          errorMessage: undefined,
-          state: live.state
-        });
-      }
-
-      if (missingRunningRows.length === 0) {
-        return patched;
-      }
-
-      missingRunningRows.sort((a, b) => {
-        return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
-      });
-
-      return [...missingRunningRows, ...patched].slice(0, JOB_HISTORY_PAGE_SIZE);
-    });
-  }
-
-  private getRunningExecutionIds(jobs: JobViewModel[]): Set<number> {
-    const ids = new Set<number>();
-    for (const info of jobs.map(j => j.activeJobInfo)) {
-      if (info?.status === JobStatus.Running && typeof info.executionId === 'number') {
-        ids.add(info.executionId);
-      }
-    }
-    return ids;
+  private loadJobsAndHistory() {
+    return forkJoin({
+      jobs: this.damebooru.getJobs(),
+      history: this.damebooru.getJobHistory(JOB_HISTORY_PAGE_SIZE, this.historyPage()),
+    }).pipe(catchError(() => EMPTY));
   }
 
   private queueCronPreview(expression: string): void {

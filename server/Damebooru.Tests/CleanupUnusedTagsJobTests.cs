@@ -42,7 +42,7 @@ public class CleanupUnusedTagsJobTests
         var job = new CleanupUnusedTagsJob(
             provider.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<CleanupUnusedTagsJob>.Instance);
-        await job.ExecuteAsync(new JobContext { CancellationToken = CancellationToken.None });
+        ResultAssert.Success(await job.ExecuteAsync(new JobContext()));
 
         var remaining = await db.Tags.AsNoTracking().Select(tag => tag.Name).Order().ToListAsync();
         Assert.Equal(["aliased", "implied", "implying", "used"], remaining);

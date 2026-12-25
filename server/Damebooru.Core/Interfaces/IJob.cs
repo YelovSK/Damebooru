@@ -1,3 +1,5 @@
+using Damebooru.Core.Results;
+
 namespace Damebooru.Core.Interfaces;
 
 public enum JobMode
@@ -9,7 +11,7 @@ public enum JobMode
 public interface IJobReporter
 {
     /// <summary>
-    /// Replaces the job's whole live state; progress left out means indeterminate.
+    /// Replaces the job's whole progress; numbers left out mean indeterminate.
     /// </summary>
     void Report(string activity, int? current = null, int? total = null);
 }
@@ -23,12 +25,11 @@ public sealed class NullJobReporter : IJobReporter
     public void Report(string activity, int? current = null, int? total = null) { }
 }
 
-public class JobContext
+public sealed record JobContext
 {
-    public string JobId { get; set; } = string.Empty;
-    public CancellationToken CancellationToken { get; set; }
-    public IJobReporter Reporter { get; set; } = NullJobReporter.Instance;
-    public JobMode Mode { get; set; } = JobMode.Missing;
+    public CancellationToken CancellationToken { get; init; }
+    public IJobReporter Reporter { get; init; } = NullJobReporter.Instance;
+    public JobMode Mode { get; init; } = JobMode.Missing;
 }
 
 public interface IJob
@@ -38,8 +39,8 @@ public interface IJob
     string Name { get; }
     string Description { get; }
     bool SupportsAllMode { get; }
-    /// <returns>The summary shown once the job completes.</returns>
-    Task<string> ExecuteAsync(JobContext context);
+    /// <returns>The summary shown once the job completes, or why it failed.</returns>
+    Task<Result<string>> ExecuteAsync(JobContext context);
 }
 
 /// <summary>

@@ -24,7 +24,7 @@ public class ScanAllLibrariesJob : IScheduledJob
     public bool SupportsAllMode => false;
     public string DefaultCron => "0 */6 * * *";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();
@@ -51,9 +51,18 @@ public class ScanAllLibrariesJob : IScheduledJob
             }
         }
 
-        var summary = $"{result.Summary} {await _enrichmentPasses.RunMissingAsync(context)}";
+        var summary = result.Summary;
+        if ((await _enrichmentPasses.RunMissingAsync(context)).IsSuccess(out var enrichmentSummary, out var enrichmentError))
+        {
+            summary += $" {enrichmentSummary}";
+        }
+        else
+        {
+            failures.Add(enrichmentError.Message);
+        }
+
         return failures.Count == 0
             ? summary
-            : throw new InvalidOperationException($"{string.Join(" ", failures)} {summary}");
+            : Error.ServiceUnavailable($"{string.Join(" ", failures)} {summary}");
     }
 }

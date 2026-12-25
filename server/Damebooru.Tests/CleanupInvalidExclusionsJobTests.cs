@@ -57,7 +57,7 @@ public class CleanupInvalidExclusionsJobTests
                 NullLogger<CleanupInvalidExclusionsJob>.Instance,
                 hasher,
                 new TestHostEnvironment(root));
-            await job.ExecuteAsync(new JobContext { CancellationToken = CancellationToken.None });
+            ResultAssert.Success(await job.ExecuteAsync(new JobContext()));
 
             var remaining = await db.ExcludedFiles.AsNoTracking().Select(e => e.RelativePath).Order().ToListAsync();
             Assert.Equal(["in-empty.png", "in-missing.png", "kept.png"], remaining);

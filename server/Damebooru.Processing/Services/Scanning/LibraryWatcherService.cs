@@ -331,7 +331,7 @@ public sealed class LibraryWatcherService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var libraryService = scope.ServiceProvider.GetRequiredService<LibraryService>();
-            if (await libraryService.ScanLibraryAsync(library.Id) is string jobId)
+            if (await libraryService.ScanLibraryAsync(library.Id) is int jobId)
             {
                 _logger.LogInformation(
                     "Triggered rescan for library {Library} after watcher error (job {JobId}).",

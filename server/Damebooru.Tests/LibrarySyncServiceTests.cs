@@ -498,8 +498,8 @@ public sealed class LibrarySyncServiceTests
         public async Task RunEnrichmentAsync(JobMode mode)
         {
             var context = new JobContext { Mode = mode };
-            await ActivatorUtilities.CreateInstance<ExtractMetadataJob>(_provider).ExecuteAsync(context);
-            await ActivatorUtilities.CreateInstance<ComputeSimilarityJob>(_provider).ExecuteAsync(context);
+            ResultAssert.Success(await ActivatorUtilities.CreateInstance<ExtractMetadataJob>(_provider).ExecuteAsync(context));
+            ResultAssert.Success(await ActivatorUtilities.CreateInstance<ComputeSimilarityJob>(_provider).ExecuteAsync(context));
         }
 
         public async Task<ScanResult> ScanAsync()

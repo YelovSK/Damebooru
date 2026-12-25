@@ -1,5 +1,6 @@
 using Damebooru.Core.Config;
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public class ComputeSimilarityJob(
     public string Description => "Computes 256-bit PDQ hashes for image posts.";
     public bool SupportsAllMode => true;
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();

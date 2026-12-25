@@ -72,7 +72,7 @@ public class ExportLibraryMetadataJobTests
             var job = new ExportLibraryMetadataJob(
                 provider.GetRequiredService<IServiceScopeFactory>(),
                 NullLogger<ExportLibraryMetadataJob>.Instance);
-            await job.ExecuteAsync(new JobContext { CancellationToken = CancellationToken.None });
+            ResultAssert.Success(await job.ExecuteAsync(new JobContext()));
 
             var lines = await File.ReadAllLinesAsync(Path.Combine(root, ExportLibraryMetadataJob.ExportFileName));
             var line = Assert.Single(lines);

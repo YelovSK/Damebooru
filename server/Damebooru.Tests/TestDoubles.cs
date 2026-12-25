@@ -8,13 +8,13 @@ namespace Damebooru.Tests;
 
 internal sealed class IdleJobService : IJobService
 {
-    public IEnumerable<JobInfo> GetActiveJobs() => [];
+    public IReadOnlyList<RunningJobInfo> GetRunningJobs() => [];
     public Task<(List<JobExecution> Items, int Total)> GetJobHistoryAsync(int pageSize = 20, int page = 1, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public IEnumerable<JobDefinition> GetAvailableJobs() => [];
     public bool IsRunning(JobKey jobKey) => false;
-    public Task<Result<string>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing) => throw new NotSupportedException();
-    public Task<Result<string>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute) => throw new NotSupportedException();
-    public void CancelJob(string jobId) => throw new NotSupportedException();
+    public Task<Result<int>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing) => throw new NotSupportedException();
+    public Task<Result<int>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<Result<string>>> execute) => throw new NotSupportedException();
+    public void CancelJob(int id) => throw new NotSupportedException();
 }
 
 internal sealed class TestHostEnvironment(string contentRoot) : IHostEnvironment

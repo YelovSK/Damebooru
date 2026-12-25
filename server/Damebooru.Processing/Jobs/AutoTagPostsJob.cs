@@ -27,7 +27,7 @@ public sealed class AutoTagPostsJob : IScheduledJob
     public bool SupportsAllMode => true;
     public string DefaultCron => "10 */6 * * *";
 
-    public async Task<string> ExecuteAsync(JobContext context)
+    public async Task<Result<string>> ExecuteAsync(JobContext context)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DamebooruDbContext>();
@@ -35,7 +35,7 @@ public sealed class AutoTagPostsJob : IScheduledJob
 
         if (await configValidator.ValidateAsync(context.CancellationToken) is Error configError)
         {
-            throw new InvalidOperationException(configError.Message);
+            return configError;
         }
 
         var discoverySettingsService = scope.ServiceProvider.GetRequiredService<AutoTagDiscoverySettingsService>();

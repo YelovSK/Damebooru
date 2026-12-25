@@ -84,12 +84,7 @@ public class HardlinkExactDuplicateFilesJobTests
                     runProvider.GetRequiredService<IHardLinkService>(),
                     runProvider.GetRequiredService<IFileIdentityResolver>());
 
-                await job.ExecuteAsync(new JobContext
-                {
-                    JobId = Guid.NewGuid().ToString(),
-                    CancellationToken = CancellationToken.None,
-                    Reporter = NullJobReporter.Instance,
-                });
+                ResultAssert.Success(await job.ExecuteAsync(new JobContext()));
             }
 
             await using (var assertScope = services.BuildServiceProvider().CreateAsyncScope())

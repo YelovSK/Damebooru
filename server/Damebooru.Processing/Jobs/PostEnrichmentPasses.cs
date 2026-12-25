@@ -1,4 +1,5 @@
 using Damebooru.Core.Interfaces;
+using Damebooru.Core.Results;
 
 namespace Damebooru.Processing.Jobs;
 
@@ -11,21 +12,21 @@ public sealed class PostEnrichmentPasses(
     ComputeSimilarityJob similarity,
     GenerateThumbnailsJob thumbnails)
 {
-    public async Task<string> RunMissingAsync(JobContext context)
+    public async Task<Result<string>> RunMissingAsync(JobContext context)
     {
-        var passContext = new JobContext
-        {
-            JobId = context.JobId,
-            CancellationToken = context.CancellationToken,
-            Reporter = context.Reporter,
-            Mode = JobMode.Missing,
-        };
+        var passContext = context with { Mode = JobMode.Missing };
 
         IJob[] passes = [metadata, similarity, thumbnails];
         var summaries = new List<string>();
         foreach (var pass in passes)
         {
-            summaries.Add(await pass.ExecuteAsync(passContext));
+            var result = await pass.ExecuteAsync(passContext);
+            if (!result.IsSuccess(out var summary, out var error))
+            {
+                return error;
+            }
+
+            summaries.Add(summary);
         }
 
         return string.Join(" ", summaries);

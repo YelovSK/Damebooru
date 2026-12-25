@@ -369,22 +369,18 @@ export enum JobStatus {
 
 export type JobMode = "missing" | "all";
 
-export interface JobState {
-  activityText?: string;
-  finalText?: string;
-  progressCurrent?: number;
-  progressTotal?: number;
+export interface JobProgress {
+  activity: string;
+  current?: number;
+  total?: number;
 }
 
-export interface JobInfo {
-  id: string;
-  executionId?: number;
+export interface RunningJob {
+  id: number;
   key: string;
   name: string;
-  status: JobStatus;
-  state: JobState;
-  startTime?: string;
-  endTime?: string;
+  startTime: string;
+  progress: JobProgress;
 }
 
 export interface JobViewModel {
@@ -393,8 +389,7 @@ export interface JobViewModel {
   description: string;
   supportsAllMode: boolean;
   schedulable: boolean;
-  isRunning: boolean;
-  activeJobInfo?: JobInfo;
+  runningJob?: RunningJob;
 }
 
 export interface JobExecution {
@@ -404,8 +399,8 @@ export interface JobExecution {
   status: JobStatus;
   startTime: string;
   endTime?: string;
-  errorMessage?: string;
-  state?: JobState;
+  result?: string;
+  progress?: JobProgress;
 }
 
 export interface JobHistoryResponse {

@@ -51,7 +51,7 @@ public sealed class AiTagPostsJobTests
             await db.SaveChangesAsync();
 
             var job = new AiTagPostsJob(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<AiTagPostsJob>.Instance);
-            var summary = await job.ExecuteAsync(new JobContext());
+            var summary = ResultAssert.Success(await job.ExecuteAsync(new JobContext()));
 
             Assert.StartsWith("Completed 4, failed 0, added 4 tags", summary);
             Assert.Equal(2, client.MaxInFlight);

@@ -11,17 +11,8 @@ public enum JobStatus
     Cancelled,
 }
 
-public class JobInfo
-{
-    public string Id { get; set; } = string.Empty;
-    public int ExecutionId { get; set; }
-    public JobKey Key { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public JobStatus Status { get; set; }
-    public JobState State { get; set; } = new();
-    public DateTime? StartTime { get; set; }
-    public DateTime? EndTime { get; set; }
-}
+/// <param name="Id">The id of the run's <see cref="Entities.JobExecution"/>.</param>
+public sealed record RunningJobInfo(int Id, JobKey Key, string Name, DateTime StartTime, JobProgress Progress);
 
 public class JobDefinition
 {
@@ -34,15 +25,15 @@ public class JobDefinition
 
 public interface IJobService
 {
-    IEnumerable<JobInfo> GetActiveJobs();
+    IReadOnlyList<RunningJobInfo> GetRunningJobs();
     Task<(List<Entities.JobExecution> Items, int Total)> GetJobHistoryAsync(int pageSize = 20, int page = 1, CancellationToken cancellationToken = default);
     IEnumerable<JobDefinition> GetAvailableJobs();
     bool IsRunning(JobKey jobKey);
-    Task<Result<string>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing);
+    Task<Result<int>> StartJobAsync(JobKey jobKey, JobMode mode = JobMode.Missing);
 
     /// <summary>
     /// Runs an ad-hoc job that isn't registered as an <see cref="IJob"/>.
     /// </summary>
-    Task<Result<string>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<string>> execute);
-    void CancelJob(string jobId);
+    Task<Result<int>> StartJobAsync(JobKey jobKey, Func<JobContext, Task<Result<string>>> execute);
+    void CancelJob(int id);
 }

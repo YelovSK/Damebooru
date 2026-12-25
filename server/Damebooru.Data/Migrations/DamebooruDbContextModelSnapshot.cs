@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225152325_DropPostTagPostIdSourceIndex";
+    public override string LastMigrationId => "20261225154747_SimplifyJobExecutionResult";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -184,16 +184,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("ActivityText")
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime?>("EndTime")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("ErrorMessage")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("FinalText")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("JobKey")
@@ -204,11 +195,8 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<int?>("ProgressCurrent")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int?>("ProgressTotal")
-                    .HasColumnType("INTEGER");
+                b.Property<string>("Result")
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("StartTime")
                     .HasColumnType("TEXT");

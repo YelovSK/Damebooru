@@ -169,7 +169,7 @@ using (var scope = app.Services.CreateScope())
         {
             execution.Status = JobStatus.Cancelled;
             execution.EndTime = now;
-            execution.ErrorMessage ??= "Marked as cancelled after server restart.";
+            execution.Result = "Interrupted by a server restart.";
         }
 
         db.SaveChanges();
