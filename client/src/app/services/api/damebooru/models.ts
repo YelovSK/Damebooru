@@ -28,7 +28,6 @@ export interface Library {
   name: string;
   path: string;
   kind: LibraryKind;
-  scanIntervalHours: number;
   postCount: number;
   totalSizeBytes: number;
   lastImportDate: string | null;

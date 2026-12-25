@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225151516_RemovePostAuditEntries";
+    public override string LastMigrationId => "20261225151909_RemoveLibraryScanInterval";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -242,9 +242,6 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Path")
                     .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<TimeSpan>("ScanInterval")
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");

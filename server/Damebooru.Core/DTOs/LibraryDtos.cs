@@ -57,7 +57,6 @@ public class LibraryDto
     public string Name { get; set; } = string.Empty;
     public string Path { get; set; } = string.Empty;
     public LibraryKind Kind { get; set; }
-    public double ScanIntervalHours { get; set; }
     public int PostCount { get; set; }
     public long TotalSizeBytes { get; set; }
     public DateTime? LastImportDate { get; set; }
