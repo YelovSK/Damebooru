@@ -58,6 +58,19 @@ public class CleanupInvalidExclusionsJob : IScheduledJob
             return "No exclusions found.";
         }
 
+        // Files on an unmounted drive look deleted, and the drive often leaves an empty folder behind.
+        var unavailableLibraryPaths = candidates
+            .Select(e => e.LibraryPath)
+            .Distinct()
+            .Where(path => !HasContent(ResolveLibraryPath(path)))
+            .ToHashSet();
+        foreach (var path in unavailableLibraryPaths)
+        {
+            _logger.LogWarning("Keeping exclusions of library path {Path}: the folder is missing or empty", path);
+        }
+
+        var skipped = candidates.RemoveAll(e => unavailableLibraryPaths.Contains(e.LibraryPath));
+
         var idsToRemove = new List<int>(capacity: Math.Min(candidates.Count, 1024));
         var removedMissing = 0;
         var removedHashMismatch = 0;
@@ -115,24 +128,37 @@ public class CleanupInvalidExclusionsJob : IScheduledJob
         var removedTotal = removedMissing + removedHashMismatch;
 
         _logger.LogInformation(
-            "Invalid exclusion cleanup complete: {Scanned} scanned, {RemovedTotal} removed ({RemovedMissing} missing, {RemovedHashMismatch} hash mismatch), {Failed} failed",
+            "Invalid exclusion cleanup complete: {Scanned} scanned, {RemovedTotal} removed ({RemovedMissing} missing, {RemovedHashMismatch} hash mismatch), {Failed} failed, {Skipped} skipped",
             candidates.Count,
             removedTotal,
             removedMissing,
             removedHashMismatch,
-            failed);
-        return $"Removed {removedTotal} invalid exclusions ({failed} failed validations).";
+            failed,
+            skipped);
+        var summary = $"Removed {removedTotal} invalid exclusions ({failed} failed validations).";
+        return skipped == 0 ? summary : $"{summary} Skipped {skipped} in unavailable libraries.";
+    }
+
+    private string ResolveLibraryPath(string libraryPath)
+        => Path.IsPathRooted(libraryPath) ? libraryPath : Path.Combine(_contentRootPath, libraryPath);
+
+    private static bool HasContent(string directoryPath)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(directoryPath).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private bool TryResolveSafeFullPath(string libraryPath, string relativePath, out string fullPath)
     {
         fullPath = string.Empty;
 
-        var absoluteLibraryPath = Path.IsPathRooted(libraryPath)
-            ? libraryPath
-            : Path.Combine(_contentRootPath, libraryPath);
-
-        if (!SafeSubpathResolver.TryResolve(absoluteLibraryPath, relativePath, out var candidatePath))
+        if (!SafeSubpathResolver.TryResolve(ResolveLibraryPath(libraryPath), relativePath, out var candidatePath))
         {
             return false;
         }
