@@ -19,7 +19,7 @@ public class DuplicateLookupServiceTests
         var service = new DuplicateLookupService(
             db,
             new StubHasher("exact-hash"),
-            new StubSimilarityService(new SimilarityHashes(new string('f', 64))),
+            new StubSimilarityService(new SimilarityHashes(Convert.FromHexString(new string('f', 64)))),
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
@@ -43,7 +43,7 @@ public class DuplicateLookupServiceTests
         var service = new DuplicateLookupService(
             db,
             new StubHasher("exact-hash"),
-            new StubSimilarityService(new SimilarityHashes(new string('f', 64))),
+            new StubSimilarityService(new SimilarityHashes(Convert.FromHexString(new string('f', 64)))),
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
@@ -66,7 +66,7 @@ public class DuplicateLookupServiceTests
         var service = new DuplicateLookupService(
             db,
             new StubHasher("exact-hash"),
-            new StubSimilarityService(new SimilarityHashes(new string('f', 64))),
+            new StubSimilarityService(new SimilarityHashes(Convert.FromHexString(new string('f', 64)))),
             new DuplicateDetectionSettingsService(db),
             NullLogger<DuplicateLookupService>.Instance);
 
@@ -106,7 +106,7 @@ public class DuplicateLookupServiceTests
             {
                 ImportDate = now,
                 ContentHash = "exact-hash",
-                PdqHash256 = includePdqCandidates ? new string('0', 64) : null,
+                PdqHash256 = includePdqCandidates ? new byte[32] : null,
                 SizeBytes = 100,
                 Width = 100,
                 Height = 100,
@@ -121,7 +121,7 @@ public class DuplicateLookupServiceTests
             {
                 ImportDate = now.AddMinutes(2),
                 ContentHash = "different-hash",
-                PdqHash256 = includePdqCandidates ? new string('f', 64) : null,
+                PdqHash256 = includePdqCandidates ? Convert.FromHexString(new string('f', 64)) : null,
                 SizeBytes = 140,
                 Width = 120,
                 Height = 120,

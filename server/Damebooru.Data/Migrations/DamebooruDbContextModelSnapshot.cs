@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221200313_ReplaceDuplicateGroupsWithRelations";
+    public override string LastMigrationId => "20261225143506_StorePdqHashAsBlob";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -331,9 +331,9 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsFavorite")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("PdqHash256")
-                    .HasMaxLength(64)
-                    .HasColumnType("TEXT");
+                b.Property<byte[]>("PdqHash256")
+                    .HasMaxLength(32)
+                    .HasColumnType("BLOB");
 
                 b.Property<int?>("Rating")
                     .HasColumnType("INTEGER");
@@ -356,6 +356,8 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("IsFavorite");
+
+                b.HasIndex("PdqHash256");
 
                 b.HasIndex("VariantGroupId");
 

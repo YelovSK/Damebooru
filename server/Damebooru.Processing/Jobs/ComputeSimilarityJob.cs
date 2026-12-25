@@ -32,7 +32,7 @@ public class ComputeSimilarityJob(
         var query = db.Posts.AsNoTracking().Where(p => p.ContentType.StartsWith("image/"));
         if (context.Mode == JobMode.Missing)
         {
-            query = query.Where(p => string.IsNullOrEmpty(p.PdqHash256));
+            query = query.Where(p => p.PdqHash256 == null);
         }
 
         var (total, processed, failed) = await PostEnrichmentBatches.RunAsync(

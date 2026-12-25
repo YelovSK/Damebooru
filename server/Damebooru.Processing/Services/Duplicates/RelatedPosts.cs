@@ -71,20 +71,21 @@ internal static class RelatedPosts
                 .Where(s => postsById.ContainsKey(s.Id))
                 .Select(s => postsById[s.Id] with { SimilarityPercent = s.SimilarityPercent })
                 .ToList(),
-            PdqHash = m.PdqHash256,
+            PdqHash = m.PdqHash256 == null ? null : Convert.ToHexStringLower(m.PdqHash256),
         });
     }
 
     private static List<(int Id, int SimilarityPercent)> FindSimilar(
-        string? pdqHash,
+        byte[]? pdqHash,
         List<(int Id, PdqHashWords Hash)> candidates,
         HashSet<int> excludedIds)
     {
-        if (pdqHash == null || !PdqHashMatchHelper.TryParseHex256(pdqHash, out var targetHash))
+        if (pdqHash == null)
         {
             return [];
         }
 
+        var targetHash = PdqHashWords.FromBytes(pdqHash);
         var similar = new List<(int Id, int SimilarityPercent)>();
         foreach (var (id, hash) in candidates)
         {
@@ -106,20 +107,11 @@ internal static class RelatedPosts
     {
         var rows = await context.Posts
             .AsNoTracking()
-            .Where(p => p.ContentType.StartsWith("image/") && !string.IsNullOrEmpty(p.PdqHash256))
+            .Where(p => p.PdqHash256 != null)
             .Select(p => new { p.Id, p.PdqHash256 })
             .ToListAsync(cancellationToken);
 
-        var hashes = new List<(int Id, PdqHashWords Hash)>(rows.Count);
-        foreach (var row in rows)
-        {
-            if (PdqHashMatchHelper.TryParseHex256(row.PdqHash256!, out var hash))
-            {
-                hashes.Add((row.Id, hash));
-            }
-        }
-
-        return hashes;
+        return rows.Select(row => (row.Id, PdqHashWords.FromBytes(row.PdqHash256!))).ToList();
     }
 
     private static Task<Dictionary<int, RelatedPostDto>> LoadPostsAsync(DamebooruDbContext context, List<int> ids, CancellationToken cancellationToken)

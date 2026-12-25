@@ -65,12 +65,7 @@ public class DuplicateLookupService
         {
             await using var similarityStream = openReadStream();
             var hashes = await _similarityService.ComputeHashesAsync(similarityStream, cancellationToken);
-            if (!PdqHashMatchHelper.TryParseHex256(hashes.PdqHash256, out uploadHashWords))
-            {
-                response.PerceptualUnavailableReason = "Could not parse the uploaded image hash.";
-                return response;
-            }
-
+            uploadHashWords = PdqHashWords.FromBytes(hashes.PdqHash256);
             response.PerceptualHashComputed = true;
         }
         catch (Exception ex)
@@ -84,8 +79,7 @@ public class DuplicateLookupService
 
         var candidates = await _context.Posts
             .AsNoTracking()
-            .Where(p => p.ContentType.StartsWith("image/") && !string.IsNullOrEmpty(p.PdqHash256))
-            .Where(p => p.ContentHash != contentHash)
+            .Where(p => p.PdqHash256 != null && p.ContentHash != contentHash)
             .Select(p => new { p.Id, PdqHash256 = p.PdqHash256! })
             .ToListAsync(cancellationToken);
 
@@ -98,12 +92,11 @@ public class DuplicateLookupService
         var similarityById = new Dictionary<int, int>();
         foreach (var candidate in candidates)
         {
-            if (PdqHashMatchHelper.TryParseHex256(candidate.PdqHash256, out var candidateHash)
-                && PdqHashMatchHelper.TryComputeSimilarity(
-                    uploadHashWords,
-                    candidateHash,
-                    duplicateSettings.PerceptualSimilarityThresholdPercent,
-                    out var similarityPercent))
+            if (PdqHashMatchHelper.TryComputeSimilarity(
+                uploadHashWords,
+                PdqHashWords.FromBytes(candidate.PdqHash256),
+                duplicateSettings.PerceptualSimilarityThresholdPercent,
+                out var similarityPercent))
             {
                 similarityById[candidate.Id] = similarityPercent;
             }

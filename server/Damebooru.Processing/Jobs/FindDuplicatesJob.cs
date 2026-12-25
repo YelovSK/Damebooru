@@ -13,7 +13,7 @@ public class FindDuplicatesJob : IScheduledJob
     public static readonly JobKey JobKey = JobKeys.FindDuplicates;
     public const string JobName = "Find Duplicates";
 
-    internal sealed record DuplicatePostCandidate(int Id, string? PdqHash256, string ContentType);
+    internal sealed record DuplicatePostCandidate(int Id, byte[] PdqHash256);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<FindDuplicatesJob> _logger;
@@ -41,7 +41,8 @@ public class FindDuplicatesJob : IScheduledJob
         context.Reporter.Report("Loading posts...");
         var posts = await db.Posts
             .AsNoTracking()
-            .Select(p => new DuplicatePostCandidate(p.Id, p.PdqHash256, p.ContentType))
+            .Where(p => p.PdqHash256 != null)
+            .Select(p => new DuplicatePostCandidate(p.Id, p.PdqHash256!))
             .ToListAsync(context.CancellationToken);
 
         _logger.LogInformation("Loaded {Count} posts for duplicate analysis", posts.Count);
@@ -91,20 +92,8 @@ public class FindDuplicatesJob : IScheduledJob
         Action<int> reportPercent,
         CancellationToken cancellationToken)
     {
-        var postIds = new List<int>();
-        var hashList = new List<PdqHashWords>();
-        foreach (var p in posts)
-        {
-            if (p.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(p.PdqHash256)
-                && PdqHashMatchHelper.TryParseHex256(p.PdqHash256, out var words))
-            {
-                postIds.Add(p.Id);
-                hashList.Add(words);
-            }
-        }
-
-        var hashes = hashList.ToArray();
+        var postIds = posts.Select(p => p.Id).ToArray();
+        var hashes = posts.Select(p => PdqHashWords.FromBytes(p.PdqHash256)).ToArray();
         var maxDistance = PdqHashMatchHelper.MaxDistance(similarityThresholdPercent);
         long totalComparisons = (long)hashes.Length * (hashes.Length - 1) / 2;
         long comparedSoFar = 0;

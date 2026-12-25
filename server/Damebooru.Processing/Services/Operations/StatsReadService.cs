@@ -36,7 +36,7 @@ public class StatsReadService
             .CountAsync(p => p.Width == null, cancellationToken);
         var missingPerceptualHashFileCount = await _dbContext.Posts
             .AsNoTracking()
-            .CountAsync(p => p.ContentType.StartsWith("image/") && string.IsNullOrEmpty(p.PdqHash256), cancellationToken);
+            .CountAsync(p => p.ContentType.StartsWith("image/") && p.PdqHash256 == null, cancellationToken);
 
         return new StatsOverviewDto
         {
@@ -200,7 +200,7 @@ public class StatsReadService
             .CountAsync(p => p.Width == null, cancellationToken);
         var missingPerceptualHashFileCount = await _dbContext.Posts
             .AsNoTracking()
-            .CountAsync(p => p.ContentType.StartsWith("image/") && string.IsNullOrEmpty(p.PdqHash256), cancellationToken);
+            .CountAsync(p => p.ContentType.StartsWith("image/") && p.PdqHash256 == null, cancellationToken);
         var unknownContentTypeFileCount = await _dbContext.Posts
             .AsNoTracking()
             .CountAsync(p => string.IsNullOrEmpty(p.ContentType) || p.ContentType == "application/octet-stream", cancellationToken);

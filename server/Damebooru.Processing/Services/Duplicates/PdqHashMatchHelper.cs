@@ -1,38 +1,24 @@
-using System.Globalization;
+using System.Buffers.Binary;
 using System.Numerics;
 
 namespace Damebooru.Processing.Services.Duplicates;
 
-internal readonly record struct PdqHashWords(ulong W0, ulong W1, ulong W2, ulong W3);
+internal readonly record struct PdqHashWords(ulong W0, ulong W1, ulong W2, ulong W3)
+{
+    internal static PdqHashWords FromBytes(ReadOnlySpan<byte> hash)
+        => new(
+            BinaryPrimitives.ReadUInt64BigEndian(hash),
+            BinaryPrimitives.ReadUInt64BigEndian(hash[8..]),
+            BinaryPrimitives.ReadUInt64BigEndian(hash[16..]),
+            BinaryPrimitives.ReadUInt64BigEndian(hash[24..]));
+}
 
 internal static class PdqHashMatchHelper
 {
-    internal static bool TryParseHex256(string hex, out PdqHashWords words)
-    {
-        words = default;
-
-        var trimmed = hex.Trim();
-        if (trimmed.Length != 64)
-        {
-            return false;
-        }
-
-        if (!ulong.TryParse(trimmed.AsSpan(0, 16), NumberStyles.HexNumber, null, out var w0)
-            || !ulong.TryParse(trimmed.AsSpan(16, 16), NumberStyles.HexNumber, null, out var w1)
-            || !ulong.TryParse(trimmed.AsSpan(32, 16), NumberStyles.HexNumber, null, out var w2)
-            || !ulong.TryParse(trimmed.AsSpan(48, 16), NumberStyles.HexNumber, null, out var w3))
-        {
-            return false;
-        }
-
-        words = new PdqHashWords(w0, w1, w2, w3);
-        return true;
-    }
-
     /// <summary>Null if either post has no hash, like a video.</summary>
-    internal static int? GetSimilarityPercent(string? left, string? right)
-        => left != null && right != null && TryParseHex256(left, out var leftWords) && TryParseHex256(right, out var rightWords)
-            ? ToSimilarityPercent(Distance(leftWords, rightWords))
+    internal static int? GetSimilarityPercent(byte[]? left, byte[]? right)
+        => left != null && right != null
+            ? ToSimilarityPercent(Distance(PdqHashWords.FromBytes(left), PdqHashWords.FromBytes(right)))
             : null;
 
     internal static bool TryComputeSimilarity(
@@ -67,9 +53,9 @@ internal static class PdqHashMatchHelper
 
     /// <summary>
     /// Orders items so the most similar pair comes first, followed by the rest by their closest match among the
-    /// already placed items. Items without a valid hash go last. Ties keep the input order.
+    /// already placed items. Items without a hash go last. Ties keep the input order.
     /// </summary>
-    internal static List<T> OrderBySimilarity<T>(IReadOnlyList<T> items, Func<T, string?> getHash)
+    internal static List<T> OrderBySimilarity<T>(IReadOnlyList<T> items, Func<T, byte[]?> getHash)
     {
         if (items.Count < 3)
         {
@@ -77,7 +63,7 @@ internal static class PdqHashMatchHelper
         }
 
         var hashes = items
-            .Select(item => getHash(item) is { } hex && TryParseHex256(hex, out var words) ? words : (PdqHashWords?)null)
+            .Select(item => getHash(item) is { } hash ? PdqHashWords.FromBytes(hash) : (PdqHashWords?)null)
             .ToArray();
 
         int GetDistance(int a, int b)

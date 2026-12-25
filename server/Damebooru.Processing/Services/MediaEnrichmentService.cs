@@ -38,7 +38,7 @@ public class MediaEnrichmentService(
             });
         }
 
-        if (string.IsNullOrEmpty(post.PdqHash256))
+        if (post.PdqHash256 == null)
         {
             await TryAsync("similarity", async () => post.PdqHash256 = await ComputeSimilarityAsync(target, cancellationToken));
         }
@@ -86,7 +86,7 @@ public class MediaEnrichmentService(
         return metadata;
     }
 
-    public async Task<string?> ComputeSimilarityAsync(PostEnrichmentTarget target, CancellationToken cancellationToken)
+    public async Task<byte[]?> ComputeSimilarityAsync(PostEnrichmentTarget target, CancellationToken cancellationToken)
     {
         if (!SupportedMedia.IsImage(Path.GetExtension(target.FullPath)))
         {

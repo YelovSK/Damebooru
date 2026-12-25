@@ -20,8 +20,9 @@ public class Post
     [MaxLength(100)]
     public string ContentType { get; set; } = string.Empty;
 
-    [MaxLength(64)]
-    public string? PdqHash256 { get; set; }
+    /// <summary>The 32 bytes of the hash. Null until computed, and always null for anything but images.</summary>
+    [MaxLength(32)]
+    public byte[]? PdqHash256 { get; set; }
 
     /// <summary>When this post was first imported into Damebooru.</summary>
     public DateTime ImportDate { get; set; }

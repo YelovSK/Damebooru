@@ -40,8 +40,8 @@ internal sealed class StubMediaFileProcessor : IMediaFileProcessor
 internal sealed class StubSimilarityService : ISimilarityService
 {
     public Task<SimilarityHashes> ComputeHashesAsync(Stream stream, CancellationToken cancellationToken = default)
-        => Task.FromResult(new SimilarityHashes(new string('0', 64)));
+        => Task.FromResult(new SimilarityHashes(new byte[32]));
 
     public Task<SimilarityHashes> ComputeHashesAsync(string filePath, CancellationToken cancellationToken = default)
-        => Task.FromResult(new SimilarityHashes(new string('0', 64)));
+        => Task.FromResult(new SimilarityHashes(new byte[32]));
 }

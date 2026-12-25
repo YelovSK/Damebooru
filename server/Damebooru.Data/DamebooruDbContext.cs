@@ -151,6 +151,10 @@ public partial class DamebooruDbContext : DbContext
         modelBuilder.Entity<Post>()
             .HasIndex(p => p.IsFavorite);
 
+        // Finding similar posts reads every hash, which is faster from this index than from the much wider rows.
+        modelBuilder.Entity<Post>()
+            .HasIndex(p => p.PdqHash256);
+
         modelBuilder.Entity<PostFile>()
             .HasIndex(pf => new { pf.LibraryId, pf.RelativePath })
             .IsUnique();

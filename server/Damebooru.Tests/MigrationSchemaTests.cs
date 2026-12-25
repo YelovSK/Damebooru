@@ -2,6 +2,8 @@ using Damebooru.Core.Entities;
 using Damebooru.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Damebooru.Tests;
 
@@ -80,6 +82,23 @@ public sealed class MigrationSchemaTests : IAsyncLifetime
         await _db.SaveChangesAsync();
 
         Assert.Equal(1, await _db.PostAuditEntries.CountAsync(e => e.PostId == post.Id && e.Field == "IsFavorite"));
+    }
+
+    [Fact]
+    public async Task StorePdqHashAsBlob_KeepsHashesBothWays()
+    {
+        var hash = Enumerable.Range(0, 32).Select(i => (byte)(i * 8)).ToArray();
+        var post = await AddPostAsync(DateTime.UtcNow);
+        post.PdqHash256 = hash;
+        await _db.SaveChangesAsync();
+        var migrator = _db.GetService<IMigrator>();
+
+        await migrator.MigrateAsync("20261221200313_ReplaceDuplicateGroupsWithRelations");
+        var hex = await _db.Database.SqlQueryRaw<string>("SELECT PdqHash256 AS Value FROM Posts").SingleAsync();
+        await migrator.MigrateAsync();
+
+        Assert.Equal(Convert.ToHexStringLower(hash), hex);
+        Assert.Equal(hash, await _db.Posts.AsNoTracking().Select(p => p.PdqHash256).SingleAsync());
     }
 
     private async Task<Post> AddPostAsync(DateTime fileModifiedDate)

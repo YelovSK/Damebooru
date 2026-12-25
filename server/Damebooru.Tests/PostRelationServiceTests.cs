@@ -83,7 +83,7 @@ public class PostRelationServiceTests
     public async Task ReturnVariantsToReviewAsync_SuggestsThePostAgainAndKeepsTheRest()
     {
         await using var db = await CreateContextAsync(postCount: 3);
-        await db.Posts.Where(p => p.Id != 2).ExecuteUpdateAsync(s => s.SetProperty(p => p.PdqHash256, new string('0', 64)));
+        await db.Posts.Where(p => p.Id != 2).ExecuteUpdateAsync(s => s.SetProperty(p => p.PdqHash256, new byte[32]));
         var service = new PostRelationService(db);
         ResultAssert.Success(await service.MarkVariantsAsync([1, 2, 3]));
 
@@ -142,7 +142,7 @@ public class PostRelationServiceTests
     public async Task GetPostsAroundAsync_GivesEachPostItsOwnVariantsAndUndecidedSimilarPosts()
     {
         await using var db = await CreateContextAsync(postCount: 4);
-        await db.Posts.ExecuteUpdateAsync(s => s.SetProperty(p => p.PdqHash256, new string('0', 64)));
+        await db.Posts.ExecuteUpdateAsync(s => s.SetProperty(p => p.PdqHash256, new byte[32]));
         var relationService = new PostRelationService(db);
         ResultAssert.Success(await relationService.MarkVariantsAsync([1, 2]));
         ResultAssert.Success(await relationService.MarkNotRelatedAsync([3], [1]));

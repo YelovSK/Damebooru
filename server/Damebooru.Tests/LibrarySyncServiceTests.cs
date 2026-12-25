@@ -36,7 +36,7 @@ public sealed class LibrarySyncServiceTests
         Assert.All(files, file =>
         {
             Assert.Equal(file.RelativePath == "0.png" ? 50 : 10, file.Post.Width);
-            Assert.Equal(new string('0', 64), file.Post.PdqHash256);
+            Assert.Equal(new byte[32], file.Post.PdqHash256);
         });
 
         await h.RunEnrichmentAsync(JobMode.All);

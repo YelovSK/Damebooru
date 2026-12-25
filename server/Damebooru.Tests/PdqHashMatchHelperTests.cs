@@ -5,25 +5,11 @@ namespace Damebooru.Tests;
 public class PdqHashMatchHelperTests
 {
     [Fact]
-    public void TryParseHex256_ValidHash_ReturnsWords()
+    public void FromBytes_ReadsWordsInTheOrderOfTheHexForm()
     {
-        var success = PdqHashMatchHelper.TryParseHex256(
-            "0123456789abcdef111111111111111122222222222222223333333333333333",
-            out var words);
+        var words = PdqHashWords.FromBytes(Convert.FromHexString("0123456789abcdef111111111111111122222222222222223333333333333333"));
 
-        Assert.True(success);
-        Assert.Equal(0x0123456789abcdefUL, words.W0);
-        Assert.Equal(0x1111111111111111UL, words.W1);
-        Assert.Equal(0x2222222222222222UL, words.W2);
-        Assert.Equal(0x3333333333333333UL, words.W3);
-    }
-
-    [Fact]
-    public void TryParseHex256_InvalidHash_ReturnsFalse()
-    {
-        var success = PdqHashMatchHelper.TryParseHex256("not-a-valid-hash", out _);
-
-        Assert.False(success);
+        Assert.Equal(new PdqHashWords(0x0123456789abcdef, 0x1111111111111111, 0x2222222222222222, 0x3333333333333333), words);
     }
 
     [Fact]
@@ -69,7 +55,7 @@ public class PdqHashMatchHelperTests
             ("b", zero),
         };
 
-        var ordered = PdqHashMatchHelper.OrderBySimilarity(items, item => item.Hash);
+        var ordered = PdqHashMatchHelper.OrderBySimilarity(items, item => item.Hash is { } hex ? Convert.FromHexString(hex) : null);
 
         Assert.Equal(["a", "b", "near", "far", "noHash"], ordered.Select(item => item.Name));
     }

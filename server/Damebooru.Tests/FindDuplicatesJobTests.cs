@@ -116,7 +116,7 @@ public sealed class FindDuplicatesJobTests
         var db = services.GetRequiredService<DamebooruDbContext>();
         await db.Database.EnsureCreatedAsync();
         var posts = new[] { "a", "b" }
-            .Select(hash => new Post { ContentHash = hash, ContentType = "image/png", PdqHash256 = new string('0', 64) })
+            .Select(hash => new Post { ContentHash = hash, ContentType = "image/png", PdqHash256 = new byte[32] })
             .ToList();
         db.Posts.AddRange(posts);
         await db.SaveChangesAsync();
@@ -126,5 +126,5 @@ public sealed class FindDuplicatesJobTests
     }
 
     private static FindDuplicatesJob.DuplicatePostCandidate Candidate(int id, string pdqHash) =>
-        new(id, pdqHash, "image/png");
+        new(id, Convert.FromHexString(pdqHash));
 }

@@ -5,8 +5,8 @@
 using Damebooru.Core.Interfaces;
 using PhotoSauce.MagicScaler;
 using PhotoSauce.MagicScaler.Transforms;
+using System.Buffers.Binary;
 using System.Drawing;
-using System.Text;
 
 namespace Damebooru.Processing.Infrastructure;
 
@@ -48,7 +48,7 @@ public class ImageHashService : ISimilarityService
             throw new InvalidOperationException($"Unexpected pixel count ({pixels.Length}), expected {expectedPixelCount}.");
         }
 
-        var pdqHash = ComputePdqHash256Hex(pixels, scaledHeight, scaledWidth);
+        var pdqHash = ComputePdqHash256(pixels, scaledHeight, scaledWidth);
         return new SimilarityHashes(pdqHash);
     }
 
@@ -108,7 +108,7 @@ public class ImageHashService : ISimilarityService
         }, cancellationToken);
     }
 
-    private static string ComputePdqHash256Hex(byte[] pixels, int numRows, int numCols)
+    private static byte[] ComputePdqHash256(byte[] pixels, int numRows, int numCols)
     {
         var pool = System.Buffers.ArrayPool<float>.Shared;
         var pixelCount = numRows * numCols;
@@ -134,13 +134,13 @@ public class ImageHashService : ISimilarityService
                 SetBit(words, i);
             }
 
-            var builder = new StringBuilder(64);
+            var hash = new byte[words.Length * sizeof(ulong)];
             for (int i = 0; i < words.Length; i++)
             {
-                builder.Append(words[i].ToString("x16"));
+                BinaryPrimitives.WriteUInt64BigEndian(hash.AsSpan(i * sizeof(ulong)), words[i]);
             }
 
-            return builder.ToString();
+            return hash;
         }
         finally
         {
