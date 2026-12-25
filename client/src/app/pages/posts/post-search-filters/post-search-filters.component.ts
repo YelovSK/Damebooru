@@ -181,7 +181,9 @@ export class PostSearchFiltersComponent {
 
   @HostListener('document:pointerdown', ['$event'])
   onDocumentPointerDown(event: PointerEvent): void {
-    if (this.layout() === 'popover' && !this.elementRef.nativeElement.contains(event.target as Node)) {
+    if (this.open() && this.layout() === 'popover' && !this.elementRef.nativeElement.contains(event.target as Node)) {
+      // Closing removes the focused field before it can commit, and the click may be on the search button.
+      this.rangeDirectives.forEach(directive => this.commitRange(directive));
       this.open.set(false);
     }
   }
