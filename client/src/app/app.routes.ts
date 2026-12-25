@@ -1,15 +1,17 @@
 import { type Routes } from '@angular/router';
 import { LoginComponent } from '@pages/login/login.component';
+import { ServerUnreachableComponent } from '@pages/server-unreachable/server-unreachable.component';
 import { PostsComponent } from '@pages/posts/posts.component';
 import { MainLayoutComponent } from '@shared/components/main-layout/main-layout.component';
-import { authGuard } from '@services/auth.guard';
+import { authGuard, loginGuard } from '@services/auth.guard';
 import { librariesResolver } from '@pages/libraries/libraries.resolver';
 import { jobsResolver } from '@pages/jobs/jobs.resolver';
 
 import { AppPaths } from './app.paths';
 
 export const routes: Routes = [
-    { path: AppPaths.login, component: LoginComponent },
+    { path: AppPaths.login, component: LoginComponent, canActivate: [loginGuard] },
+    { path: AppPaths.serverUnreachable, component: ServerUnreachableComponent },
     {
         path: '',
         component: MainLayoutComponent,

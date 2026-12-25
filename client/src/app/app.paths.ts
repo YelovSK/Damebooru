@@ -1,5 +1,6 @@
 export const AppPaths = {
     login: 'login',
+    serverUnreachable: 'server-unreachable',
     posts: 'posts',
     post: 'post',
     libraries: 'libraries',

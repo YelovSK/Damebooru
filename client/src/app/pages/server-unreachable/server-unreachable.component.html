@@ -1,0 +1,10 @@
+<div class="flex min-h-screen items-center justify-center bg-canvas p-4">
+    <div class="card w-full max-w-md p-8 text-center">
+        <img src="logo.png" alt="" class="mx-auto mb-4 h-24 w-24" />
+        <h1 class="mb-2 text-xl font-bold text-fg">Can't reach the server</h1>
+        <p class="mb-6 text-sm text-fg-muted">Damebooru isn't responding. It may be down or still starting.</p>
+        <button appButton type="button" variant="primary" [disabled]="retrying()" (click)="retry()">
+            {{ retrying() ? 'Retrying...' : 'Retry' }}
+        </button>
+    </div>
+</div>

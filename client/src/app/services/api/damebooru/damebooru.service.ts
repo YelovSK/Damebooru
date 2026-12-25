@@ -1,6 +1,6 @@
 import { Injectable, signal, computed, inject } from "@angular/core";
-import { HttpClient, HttpParams } from "@angular/common/http";
-import { type Observable, of } from "rxjs";
+import { HttpClient, HttpErrorResponse, HttpParams } from "@angular/common/http";
+import { type Observable, of, throwError } from "rxjs";
 import { catchError, finalize, map, shareReplay } from "rxjs/operators";
 import { environment } from "@env/environment";
 import {
@@ -113,6 +113,7 @@ export class DamebooruService {
     );
   }
 
+  /** Whether the user is signed in. Errors when the server gave no answer, so the next call asks again. */
   ensureAuthState(): Observable<boolean> {
     if (this.authChecked()) {
       return of(this.isLoggedIn());
@@ -131,7 +132,11 @@ export class DamebooruService {
           this.authChecked.set(true);
           return true;
         }),
-        catchError(() => {
+        catchError((error: unknown) => {
+          if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+            return throwError(() => error);
+          }
+
           this.currentUser.set(null);
           this.authEnabled.set(true);
           this.authChecked.set(true);

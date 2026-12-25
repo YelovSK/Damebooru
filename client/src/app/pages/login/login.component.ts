@@ -1,4 +1,5 @@
-import { Component, ChangeDetectionStrategy, type OnInit, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,7 +14,7 @@ import { AppLinks } from '@app/app.paths';
   styleUrl: './login.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
   private readonly damebooru = inject(DamebooruService);
   private readonly router = inject(Router);
 
@@ -21,14 +22,6 @@ export class LoginComponent implements OnInit {
   password = '';
   loading = signal(false);
   error = signal('');
-
-  ngOnInit() {
-    this.damebooru.ensureAuthState().subscribe(isLoggedIn => {
-      if (isLoggedIn) {
-        this.router.navigate(AppLinks.posts());
-      }
-    });
-  }
 
   onLogin() {
     if (!this.username || !this.password) return;
@@ -42,9 +35,20 @@ export class LoginComponent implements OnInit {
       },
       error: (err) => {
         console.error(err);
-        this.error.set('Invalid username or password. Please try again.');
+        this.error.set(loginErrorMessage(err));
         this.loading.set(false);
       }
     });
+  }
+}
+
+function loginErrorMessage(error: unknown): string {
+  switch (error instanceof HttpErrorResponse ? error.status : null) {
+    case 401:
+      return 'Invalid username or password. Please try again.';
+    case 429:
+      return 'Too many attempts. Wait a minute and try again.';
+    default:
+      return "Can't reach the server. Please try again.";
   }
 }
