@@ -5,6 +5,7 @@ import { CdkMenuTrigger } from '@angular/cdk/menu';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 
 export interface NavbarLink {
@@ -15,7 +16,7 @@ export interface NavbarLink {
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, CdkMenuTrigger, MenuDirective, MenuItemDirective, ButtonDirective, TooltipDirective],
+  imports: [IconComponent, NgTemplateOutlet, RouterLink, RouterLinkActive, CdkMenuTrigger, MenuDirective, MenuItemDirective, ButtonDirective, TooltipDirective],
   templateUrl: './navbar.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

@@ -14,6 +14,7 @@ import {
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { Router } from "@angular/router";
+import { IconComponent } from "@shared/components/icon/icon.component";
 import { ImageLookupComponent } from "@shared/components/image-lookup/image-lookup.component";
 import { ModalComponent } from "@shared/components/modal/modal.component";
 import { CdkMenuTrigger } from "@angular/cdk/menu";
@@ -68,6 +69,7 @@ import {
 @Component({
   selector: "app-posts",
   imports: [
+    IconComponent,
     CommonModule,
     ImageLookupComponent,
     ModalComponent,

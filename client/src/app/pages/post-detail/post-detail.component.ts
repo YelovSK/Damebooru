@@ -34,6 +34,7 @@ import { ImagePreloadService } from "@services/image-preload.service";
 import { SettingsService } from "@services/settings.service";
 import { StorageService, STORAGE_KEYS } from "@services/storage.service";
 import { ToastService } from "@services/toast.service";
+import { IconComponent } from "@shared/components/icon/icon.component";
 import { TagPipe } from "@shared/pipes/escape-tag.pipe";
 import { escapeTagName, getFileFormat, getMediaType } from "@shared/utils/utils";
 import { describeSourceUrl } from "@shared/utils/source-url";
@@ -102,6 +103,7 @@ const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
 @Component({
   selector: "app-post-detail",
   imports: [
+    IconComponent,
     DuplicateCompareOverlayComponent,
     DimensionsPipe,
     CdkMenuTrigger,

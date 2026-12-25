@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounce, distinctUntilChanged, filter, fromEvent, switchMap, timer } from 'rxjs';
 import { HotkeysService } from '@services/hotkeys.service';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { InputDirective } from '@shared/directives';
 
 export interface FocusShortcut {
@@ -13,7 +14,7 @@ export interface FocusShortcut {
 @Component({
   selector: 'app-autocomplete',
   standalone: true,
-  imports: [NgTemplateOutlet, InputDirective],
+  imports: [IconComponent, NgTemplateOutlet, InputDirective],
   templateUrl: './autocomplete.component.html',
   styleUrl: './autocomplete.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

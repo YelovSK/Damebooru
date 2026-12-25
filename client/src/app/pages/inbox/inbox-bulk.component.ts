@@ -7,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { AppLinks } from '@app/app.paths';
 import { type DamebooruPostDto, type FolderLocation, type FolderSuggestion } from '@models';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { ButtonDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { MiddleEllipsisComponent } from '@shared/components/middle-ellipsis/middle-ellipsis.component';
 import { PostHoverPreview } from '@shared/components/post-preview-overlay/post-hover-preview';
@@ -30,7 +31,7 @@ interface Group {
 @Component({
   selector: 'app-inbox-bulk',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, CdkMenuTrigger, ButtonDirective, MenuDirective, MenuItemDirective, MiddleEllipsisComponent, PostPreviewOverlayComponent, DestinationPickerComponent, InboxMediaComponent],
+  imports: [IconComponent, DecimalPipe, RouterLink, CdkMenuTrigger, ButtonDirective, MenuDirective, MenuItemDirective, MiddleEllipsisComponent, PostPreviewOverlayComponent, DestinationPickerComponent, InboxMediaComponent],
   providers: [PostHoverPreview],
   host: {
     class: 'block flex-1 min-h-0 overflow-y-auto',

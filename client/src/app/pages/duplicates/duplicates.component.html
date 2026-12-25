@@ -68,15 +68,13 @@
                                                 [class.bg-accent]="selected" [class.bg-black/50]="!selected"
                                                 (click)="togglePostSelection(post)">
                                                 @if (selected) {
-                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+                                                    <app-icon name="check" [strokeWidth]="3" class="h-4 w-4" />
                                                 }
                                             </button>
                                         }
                                         <button type="button" aria-label="More actions" [cdkMenuTriggerFor]="removeMenu" [disabled]="isDeciding()"
                                             class="absolute right-2 top-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-black/50 text-white hover:bg-black/70">
-                                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-                                            </svg>
+                                            <app-icon name="more" class="h-4 w-4" />
                                         </button>
                                         <ng-template #removeMenu>
                                             <div class="min-w-44" appMenu>
@@ -111,9 +109,7 @@
                                                 <div class="text-xs" [title]="getPostFilePlacementLabel(file)">
                                                     @if (parts.folder) {
                                                         <div class="flex items-center gap-1 text-fg-subtle">
-                                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                                                                <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                                                            </svg>
+                                                            <app-icon name="folder" class="h-3 w-3" />
                                                             <span class="truncate">{{ parts.folder }}</span>
                                                         </div>
                                                     }
@@ -143,9 +139,7 @@
 
         <app-tab id="variants" label="Variants" (init)="onVariantsTabInit()">
             <ng-template #returnIcon>
-                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-                </svg>
+                <app-icon name="undo" class="h-3.5 w-3.5" />
             </ng-template>
 
             <div class="mb-3 flex min-h-8 items-center text-sm text-fg-muted">

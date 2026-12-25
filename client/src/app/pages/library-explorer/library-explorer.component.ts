@@ -14,13 +14,14 @@ import { DamebooruService } from "@services/api/damebooru/damebooru.service";
 import { type LibraryBrowseResponse } from "@services/api/damebooru/models";
 import { AppPaths } from "@app/app.paths";
 import { ToastService } from "@services/toast.service";
+import { IconComponent } from "@shared/components/icon/icon.component";
 import { PaginatorComponent } from "@shared/components/paginator/paginator.component";
 import { PostTileComponent } from "@shared/components/post-tile/post-tile.component";
 
 @Component({
   selector: "app-library-explorer",
   standalone: true,
-  imports: [CommonModule, RouterLink, PaginatorComponent, PostTileComponent],
+  imports: [IconComponent, CommonModule, RouterLink, PaginatorComponent, PostTileComponent],
   templateUrl: "./library-explorer.component.html",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

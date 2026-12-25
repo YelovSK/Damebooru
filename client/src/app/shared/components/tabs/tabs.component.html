@@ -16,9 +16,6 @@
         routerLinkActive="!text-fg !font-semibold"
         class="relative z-10 flex h-11 flex-none cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-0 bg-transparent px-3 text-center text-sm font-medium text-fg-muted no-underline transition-colors hover:text-fg"
         [attr.aria-selected]="tab === activeTab()">
-        @if (tab.icon()) {
-          <i [class]="tab.icon()"></i>
-        }
         {{ tab.label() }}
       </a>
     } @else {
@@ -31,9 +28,6 @@
         [class.!font-semibold]="tab === activeTab()"
         [attr.aria-selected]="tab === activeTab()"
         (click)="selectTab(tab.id())">
-        @if (tab.icon()) {
-          <i [class]="tab.icon()"></i>
-        }
         {{ tab.label() }}
       </button>
     }

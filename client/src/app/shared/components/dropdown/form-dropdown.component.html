@@ -13,20 +13,7 @@
       {{ selectedOption()?.label || placeholder() }}
     </span>
 
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="shrink-0 text-fg-muted transition-transform duration-200 group-hover:text-fg"
-      [class.rotate-180]="isOpen()">
-      <polyline points="6 9 12 15 18 9"></polyline>
-    </svg>
+    <app-icon name="chevron-down" class="h-[18px] w-[18px] text-fg-muted transition-transform duration-200 group-hover:text-fg" [class.rotate-180]="isOpen()" />
   </button>
 
   @if (isOpen()) {

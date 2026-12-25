@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { ButtonDirective, type ButtonVariant } from '@shared/directives/button.directive';
 import { TooltipDirective } from '@shared/directives/tooltip.directive';
 import { FormDropdownComponent, type FormDropdownOption } from '@shared/components/dropdown/form-dropdown.component';
@@ -24,6 +25,7 @@ import {
 @Component({
   selector: 'app-post-search-filters',
   imports: [
+    IconComponent,
     NgTemplateOutlet,
     FormsModule,
     ButtonDirective,

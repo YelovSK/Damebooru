@@ -1,0 +1,5 @@
+<svg class="h-full w-full" [attr.viewBox]="icon().viewBox ?? '0 0 24 24'" stroke-linecap="round" stroke-linejoin="round"
+  [attr.fill]="icon().solid || filled() ? 'currentColor' : 'none'" [attr.stroke]="icon().solid ? 'none' : 'currentColor'"
+  [attr.stroke-width]="strokeWidth() ?? icon().strokeWidth ?? 2">
+  <path [attr.d]="icon().path" />
+</svg>

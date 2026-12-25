@@ -14,6 +14,7 @@ import {
   type ExcludedFile,
   type SuggestedPair,
 } from '@models';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { FileNamePipe } from '@shared/pipes/file-name.pipe';
 import { FileSizePipe } from '@shared/pipes/file-size.pipe';
 import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
@@ -95,7 +96,7 @@ interface VisibleDuplicateGroup {
 @Component({
   selector: 'app-duplicates-page',
   standalone: true,
-  imports: [PageComponent, CommonModule, FormsModule, RouterLink, DisplayPathPipe, FileNamePipe, FileSizePipe, DateTimePipe, DimensionsPipe, TabsComponent, TabComponent, ButtonDirective, TooltipDirective, CdkMenuTrigger, MenuDirective, MenuItemDirective, PaginatorComponent, PostPreviewOverlayComponent, DuplicateCompareOverlayComponent],
+  imports: [IconComponent, PageComponent, CommonModule, FormsModule, RouterLink, DisplayPathPipe, FileNamePipe, FileSizePipe, DateTimePipe, DimensionsPipe, TabsComponent, TabComponent, ButtonDirective, TooltipDirective, CdkMenuTrigger, MenuDirective, MenuItemDirective, PaginatorComponent, PostPreviewOverlayComponent, DuplicateCompareOverlayComponent],
   providers: [PostHoverPreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './duplicates.component.html',

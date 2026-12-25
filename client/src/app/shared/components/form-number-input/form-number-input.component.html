@@ -32,9 +32,7 @@
         class="appearance-none m-0 p-0 w-full h-full flex items-center justify-center border-b border-line text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 leading-none"
         [attr.aria-label]="'Increase ' + (label() || 'value')"
       >
-        <svg viewBox="0 0 24 24" class="h-3 w-3" aria-hidden="true">
-          <path d="M7 14l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+        <app-icon name="chevron-up" class="h-3 w-3" />
       </button>
       <button
         type="button"
@@ -43,9 +41,7 @@
         class="appearance-none m-0 p-0 w-full h-full flex items-center justify-center text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 leading-none"
         [attr.aria-label]="'Decrease ' + (label() || 'value')"
       >
-        <svg viewBox="0 0 24 24" class="h-3 w-3" aria-hidden="true">
-          <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+        <app-icon name="chevron-down" class="h-3 w-3" />
       </button>
     </div>
   </div>

@@ -18,10 +18,7 @@
 
         <button appButton type="button" variant="ghost" size="icon" class="!h-10 !w-10 shrink-0"
             appTooltip="Grid density" aria-label="Grid density" [cdkMenuTriggerFor]="densityMenu">
-            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
-            </svg>
+            <app-icon name="grid" class="h-[18px] w-[18px]" />
         </button>
         <ng-template #densityMenu>
             <div class="min-w-40" appMenu>
@@ -109,11 +106,7 @@
         [style.bottom]="'max(env(safe-area-inset-bottom),1rem)'"
         (click)="openMobileControls()"
         (keydown)="onMobileControlsButtonKeydown($event)">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"></circle>
-            <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
-        </svg>
+        <app-icon name="search" class="h-5 w-5" />
     </button>
 
     <app-mobile-bottom-sheet [open]="mobileControlsOpen()" (openChange)="mobileControlsOpen.set($event)">
@@ -132,12 +125,7 @@
                 <button type="button"
                     class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line text-fg-muted transition-colors hover:bg-raised hover:text-fg"
                     aria-label="Close post controls" (click)="closeMobileControls()">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-4 w-4" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                        aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
+                    <app-icon name="x" class="h-4 w-4" />
                 </button>
             </div>
 
@@ -189,10 +177,7 @@
         </app-autocomplete>
         <button appButton type="button" variant="ghost" size="icon" class="!h-10 !w-10 shrink-0" (click)="openImageLookup()"
             appTooltip="Search by image" aria-label="Search by image">
-            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" /><path d="m3 16 5-5 4 4" /><circle cx="15" cy="8" r="1.5" />
-                <circle cx="17" cy="17" r="3" /><path d="m22 22-2.8-2.8" />
-            </svg>
+            <app-icon name="image-search" class="h-[18px] w-[18px]" />
         </button>
     </div>
 </ng-template>

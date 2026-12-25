@@ -9,7 +9,6 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Output, TemplateRef, 
 export class TabComponent {
   readonly id = input.required<string>();
   readonly label = input.required<string>();
-  readonly icon = input<string>();
   readonly hidden = input(false);
   readonly content = viewChild(TemplateRef);
 

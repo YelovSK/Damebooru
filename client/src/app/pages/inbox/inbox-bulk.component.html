@@ -14,16 +14,12 @@
                 @if (store.unpredictedCount() > 0) {
                 <button appButton type="button" variant="secondary" size="sm" (click)="predictNew()"
                     title="Run the AI tagger on posts it hasn't seen, for better folder suggestions. No tags are applied.">
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z" /><path d="M19 15v4" /><path d="M17 17h4" />
-                    </svg>
+                    <app-icon name="sparkles" class="h-4 w-4" />
                     Run AI on {{ store.unpredictedCount() | number }} new
                 </button>
                 }
                 <button appButton type="button" variant="ghost" size="icon" class="!h-8 !w-8" [cdkMenuTriggerFor]="aiMenu" aria-label="More AI options">
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" />
-                    </svg>
+                    <app-icon name="more" class="h-4 w-4" />
                 </button>
                 <ng-template #aiMenu>
                     <div appMenu>

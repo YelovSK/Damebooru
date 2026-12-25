@@ -1,12 +1,13 @@
 import { Component, input, output, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { IconComponent } from '@shared/components/icon/icon.component';
 
 export type PageItem = number | '...';
 
 @Component({
   selector: 'app-paginator',
   standalone: true,
-  imports: [CommonModule],
+  imports: [IconComponent, CommonModule],
   templateUrl: './paginator.component.html',
   styleUrl: './paginator.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

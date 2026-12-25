@@ -8,6 +8,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { type Library, LibraryKind } from '@services/api/damebooru/models';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { ButtonDirective, FieldLabelDirective, InputDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { ToastService } from '@services/toast.service';
 import { ConfirmService } from '@services/confirm.service';
@@ -24,7 +25,7 @@ import { errorMessage } from '@shared/utils/http-error';
 @Component({
     selector: 'app-libraries',
     standalone: true,
-    imports: [PageComponent, CommonModule, FormsModule, RouterLink, CdkMenuTrigger, MenuDirective, MenuItemDirective, ButtonDirective, FieldLabelDirective, InputDirective, TooltipDirective, FileSizePipe, DateTimePipe, FormCheckboxComponent, AutocompleteComponent, ModalComponent, LibraryPathListComponent],
+    imports: [IconComponent, PageComponent, CommonModule, FormsModule, RouterLink, CdkMenuTrigger, MenuDirective, MenuItemDirective, ButtonDirective, FieldLabelDirective, InputDirective, TooltipDirective, FileSizePipe, DateTimePipe, FormCheckboxComponent, AutocompleteComponent, ModalComponent, LibraryPathListComponent],
     templateUrl: './libraries.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })

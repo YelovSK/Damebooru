@@ -53,7 +53,7 @@
   <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
     [cdkMenuTriggerFor]="postMenu" [title]="item.name">
     <app-middle-ellipsis [text]="item.name" />
-    <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    <app-icon name="chevron-down" class="h-3.5 w-3.5" />
   </button>
   <ng-template #postMenu>
     <div class="max-h-80 min-w-64 overflow-y-auto" appMenu>
@@ -83,14 +83,10 @@
 
 <ng-template #panelActions let-side="side">
   <a appButton variant="ghost" size="icon" [routerLink]="['/post', getPost(side).id]" appTooltip="Open post" aria-label="Open post">
-    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-    </svg>
+    <app-icon name="external-link" class="h-4 w-4" />
   </a>
   <button appButton type="button" variant="ghost" size="icon" aria-label="More actions" [disabled]="busy()" [cdkMenuTriggerFor]="removeMenu">
-    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-    </svg>
+    <app-icon name="more" class="h-4 w-4" />
   </button>
   <ng-template #removeMenu>
     <div class="min-w-44" appMenu>

@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, type ElementRef, afterRenderEffect, computed, inject, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ToastService } from '@services/toast.service';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { CountdownBarComponent } from '@shared/components/countdown-bar/countdown-bar.component';
 
 @Component({
   selector: 'app-toasts',
   standalone: true,
-  imports: [CommonModule, CountdownBarComponent],
+  imports: [IconComponent, CommonModule, CountdownBarComponent],
   templateUrl: './toasts.component.html',
   styleUrl: './toasts.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

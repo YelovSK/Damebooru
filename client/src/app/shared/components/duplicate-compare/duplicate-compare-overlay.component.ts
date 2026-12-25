@@ -5,6 +5,7 @@ import { CdkMenuTrigger } from '@angular/cdk/menu';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { HotkeysService } from '@services/hotkeys.service';
 import { type DuplicatePostFile, type SuggestedPair } from '@models';
+import { IconComponent } from '@shared/components/icon/icon.component';
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { type CompareItem, CompareModalComponent, type CompareSide } from '@shared/components/compare-modal/compare-modal.component';
 import { CountdownBarComponent } from '@shared/components/countdown-bar/countdown-bar.component';
@@ -52,6 +53,7 @@ export interface PreviousDecision {
   selector: 'app-duplicate-compare-overlay',
   standalone: true,
   imports: [
+    IconComponent,
     CompareModalComponent,
     CountdownBarComponent,
     MiddleEllipsisComponent,

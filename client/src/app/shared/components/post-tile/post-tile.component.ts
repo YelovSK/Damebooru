@@ -12,12 +12,13 @@ import { AppPaths } from "@app/app.paths";
 import { type DamebooruPostDto } from "@models";
 import { DamebooruService } from "@services/api/damebooru/damebooru.service";
 import { getMediaType } from "@shared/utils/utils";
+import { IconComponent } from "@shared/components/icon/icon.component";
 import { ScheduledSrcDirective } from "@shared/directives/scheduled-src.directive";
 
 @Component({
   selector: "app-post-tile",
   standalone: true,
-  imports: [RouterLink, ScheduledSrcDirective],
+  imports: [IconComponent, RouterLink, ScheduledSrcDirective],
   templateUrl: "./post-tile.component.html",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
