@@ -24,7 +24,6 @@ public partial class DamebooruDbContext : DbContext
     public DbSet<PostAutoTagScanCandidate> PostAutoTagScanCandidates { get; set; } = null!;
     public DbSet<PostAutoTagScanSource> PostAutoTagScanSources { get; set; } = null!;
     public DbSet<PostAutoTagScanTag> PostAutoTagScanTags { get; set; } = null!;
-    public DbSet<PostAuditEntry> PostAuditEntries { get; set; } = null!;
 
     public DbSet<JobExecution> JobExecutions { get; set; } = null!;
     public DbSet<ScheduledJob> ScheduledJobs { get; set; } = null!;
@@ -108,12 +107,6 @@ public partial class DamebooruDbContext : DbContext
             .HasOne(tag => tag.Scan)
             .WithMany(scan => scan.Tags)
             .HasForeignKey(tag => tag.ScanId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PostAuditEntry>()
-            .HasOne(e => e.Post)
-            .WithMany()
-            .HasForeignKey(e => e.PostId)
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<PostFile>()
@@ -200,12 +193,6 @@ public partial class DamebooruDbContext : DbContext
         modelBuilder.Entity<PostAutoTagScanTag>()
             .HasIndex(tag => new { tag.ScanId, tag.Provider, tag.ExternalPostId, tag.Name })
             .IsUnique();
-
-        modelBuilder.Entity<PostAuditEntry>()
-            .HasIndex(e => new { e.PostId, e.Id });
-
-        modelBuilder.Entity<PostAuditEntry>()
-            .HasIndex(e => e.OccurredAtUtc);
 
         modelBuilder.Entity<Tag>()
             .HasIndex(t => t.Name)

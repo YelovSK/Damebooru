@@ -18,14 +18,7 @@ public sealed class MigrationSchemaTests : IAsyncLifetime
         "trg_postfiles_ad_post_file_modified_date",
         "trg_postfiles_ai_post_file_modified_date",
         "trg_postfiles_au_post_file_modified_date",
-        "trg_posts_au_audit_is_favorite",
-        "trg_posts_au_audit_rating",
-        "trg_postsources_ad_audit",
-        "trg_postsources_ai_audit",
-        "trg_postsources_au_audit_url",
-        "trg_posttags_ad_audit",
         "trg_posttags_ad_update_tag_postcount",
-        "trg_posttags_ai_audit",
         "trg_posttags_ai_update_tag_postcount",
         "trg_posttags_au_update_tag_postcount",
     ];
@@ -71,17 +64,6 @@ public sealed class MigrationSchemaTests : IAsyncLifetime
         _db.PostFiles.Remove(earlierFile);
         await _db.SaveChangesAsync();
         Assert.Equal(later, await GetFileModifiedDateAsync(post.Id));
-    }
-
-    [Fact]
-    public async Task FavoriteTrigger_WritesAuditEntry()
-    {
-        var post = await AddPostAsync(DateTime.UtcNow);
-
-        post.IsFavorite = true;
-        await _db.SaveChangesAsync();
-
-        Assert.Equal(1, await _db.PostAuditEntries.CountAsync(e => e.PostId == post.Id && e.Field == "IsFavorite"));
     }
 
     [Fact]

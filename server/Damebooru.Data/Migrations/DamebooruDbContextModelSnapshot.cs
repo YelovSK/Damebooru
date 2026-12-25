@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225143506_StorePdqHashAsBlob";
+    public override string LastMigrationId => "20261225151516_RemovePostAuditEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -386,48 +386,6 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("PostId", "TagName");
 
                 b.ToTable("PostAiPredictions");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAuditEntry", b =>
-            {
-                b.Property<long>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Entity")
-                    .IsRequired()
-                    .HasMaxLength(32)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Field")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("NewValue")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("OccurredAtUtc")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("OldValue")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Operation")
-                    .IsRequired()
-                    .HasMaxLength(16)
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("PostId")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("OccurredAtUtc");
-
-                b.HasIndex("PostId", "Id");
-
-                b.ToTable("PostAuditEntries");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScan", b =>
@@ -878,17 +836,6 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.PostAiPrediction", b =>
-            {
-                b.HasOne("Damebooru.Core.Entities.Post", "Post")
-                    .WithMany()
-                    .HasForeignKey("PostId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Post");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAuditEntry", b =>
             {
                 b.HasOne("Damebooru.Core.Entities.Post", "Post")
                     .WithMany()
