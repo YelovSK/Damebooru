@@ -52,7 +52,7 @@
   @let otherPost = getPost(getOtherSide(side));
   <button type="button" class="flex min-w-0 cursor-pointer items-center gap-1 text-sm font-medium text-fg hover:text-accent"
     [cdkMenuTriggerFor]="postMenu" [title]="item.name">
-    <span class="truncate">{{ item.name }}</span>
+    <app-middle-ellipsis [text]="item.name" />
     <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
   </button>
   <ng-template #postMenu>
@@ -63,7 +63,7 @@
           appMenuItem
           [cdkMenuItemDisabled]="option.id === otherPost.id"
           (cdkMenuItemTriggered)="selectPost(side, option)">
-          <span class="truncate">{{ option.relativePath | fileName }}</span>
+          <app-middle-ellipsis [text]="option.relativePath | fileName" />
           <span class="shrink-0 text-xs text-fg-muted">
             @if (option.id === otherPost.id) {
               @if (flipping) {

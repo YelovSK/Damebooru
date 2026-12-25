@@ -8,6 +8,7 @@ import { type DuplicatePostFile, type SuggestedPair } from '@models';
 import { ButtonDirective, TooltipDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
 import { type CompareItem, CompareModalComponent, type CompareSide } from '@shared/components/compare-modal/compare-modal.component';
 import { CountdownBarComponent } from '@shared/components/countdown-bar/countdown-bar.component';
+import { MiddleEllipsisComponent } from '@shared/components/middle-ellipsis/middle-ellipsis.component';
 import { FileNamePipe } from '@shared/pipes/file-name.pipe';
 import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
 import { formatPathForDisplay, getFileFormat, getFileNameFromPath } from '@shared/utils/utils';
@@ -53,6 +54,7 @@ export interface PreviousDecision {
   imports: [
     CompareModalComponent,
     CountdownBarComponent,
+    MiddleEllipsisComponent,
     DimensionsPipe,
     RouterLink,
     CdkMenuTrigger,

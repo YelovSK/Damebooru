@@ -95,7 +95,7 @@
                         }
                     </div>
                     <div class="min-w-0 flex-1 space-y-1">
-                        <p class="truncate text-sm text-fg" [title]="fileName(post)">{{ fileName(post) }}</p>
+                        <app-middle-ellipsis class="text-sm text-fg" [text]="fileName(post)" [title]="fileName(post)" />
                         @for (location of existingOf(post); track location.libraryId + location.folder) {
                         @let label = store.label(location);
                         @if (group.key === alreadyInLibraryGroup) {

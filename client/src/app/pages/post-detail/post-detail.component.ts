@@ -59,6 +59,7 @@ import {
 } from "@models";
 import { AutocompleteComponent } from "@shared/components/autocomplete/autocomplete.component";
 import { ProgressiveImageComponent } from "@shared/components/progressive-image/progressive-image.component";
+import { MiddleEllipsisComponent } from '@shared/components/middle-ellipsis/middle-ellipsis.component';
 import { PostTagSourcesComponent } from '@shared/components/post-tag-sources/post-tag-sources.component';
 import { ZoomPanContainerComponent } from "@shared/components/zoom-pan-container/zoom-pan-container.component";
 import { TabComponent } from "@shared/components/tabs/tab.component";
@@ -113,6 +114,7 @@ const RATING_SOURCE_TAG_SOURCES: Record<PostRatingSource, PostTagSource> = {
     TagPipe,
     AutocompleteComponent,
     ProgressiveImageComponent,
+    MiddleEllipsisComponent,
     PostTagSourcesComponent,
     ZoomPanContainerComponent,
     TabsComponent,

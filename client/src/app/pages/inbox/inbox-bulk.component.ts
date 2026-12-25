@@ -8,6 +8,7 @@ import { AppLinks } from '@app/app.paths';
 import { type DamebooruPostDto, type FolderLocation, type FolderSuggestion } from '@models';
 import { DamebooruService } from '@services/api/damebooru/damebooru.service';
 import { ButtonDirective, MenuDirective, MenuItemDirective } from '@shared/directives';
+import { MiddleEllipsisComponent } from '@shared/components/middle-ellipsis/middle-ellipsis.component';
 import { PostHoverPreview } from '@shared/components/post-preview-overlay/post-hover-preview';
 import { PostPreviewOverlayComponent } from '@shared/components/post-preview-overlay/post-preview-overlay.component';
 import { getFileNameFromPath } from '@shared/utils/utils';
@@ -29,7 +30,7 @@ interface Group {
 @Component({
   selector: 'app-inbox-bulk',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, CdkMenuTrigger, ButtonDirective, MenuDirective, MenuItemDirective, PostPreviewOverlayComponent, DestinationPickerComponent, InboxMediaComponent],
+  imports: [DecimalPipe, RouterLink, CdkMenuTrigger, ButtonDirective, MenuDirective, MenuItemDirective, MiddleEllipsisComponent, PostPreviewOverlayComponent, DestinationPickerComponent, InboxMediaComponent],
   providers: [PostHoverPreview],
   host: {
     class: 'block flex-1 min-h-0 overflow-y-auto',

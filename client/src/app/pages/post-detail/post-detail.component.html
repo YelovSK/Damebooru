@@ -17,10 +17,8 @@
         <span class="text-fg">{{ pd.libraryName || '#' + pd.libraryId }}</span>
 
         <span class="text-fg-muted">File</span>
-        <span class="text-fg break-all" [appTooltip]="pd.relativePath"
-            [tooltipPosition]="twoColumns() ? 'left' : 'right'">
-            {{ pd.relativePath | fileName }}
-        </span>
+        <app-middle-ellipsis class="text-fg" [text]="pd.relativePath | fileName" [appTooltip]="pd.relativePath"
+            [tooltipPosition]="twoColumns() ? 'left' : 'right'" />
 
         @if (pd.postFiles.length > 1) {
         <span class="text-fg-muted">Files</span>
@@ -244,10 +242,7 @@
         </div>
 
         @if (status.lastCompletedAtUtc ?? status.lastStartedAtUtc; as date) {
-        <div class="flex justify-between gap-3 py-0.5">
-            <span>{{ status.lastCompletedAtUtc ? 'Last ran' : 'Started' }}</span>
-            <span>{{ date | dateTime }}</span>
-        </div>
+        <div class="text-xs text-fg-subtle">{{ status.lastCompletedAtUtc ? 'Last ran' : 'Started' }} {{ date | dateTime }}</div>
         }
     </div>
     }
@@ -280,8 +275,8 @@
                     class="h-16 w-16 rounded object-cover border border-line" />
             </a>
             <div class="min-w-0 flex-1">
-                <a class="block truncate text-compact text-fg no-underline hover:underline" [title]="item.relativePath"
-                    [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()">{{ item.relativePath | fileName }}</a>
+                <a class="block text-compact text-fg no-underline hover:underline" [title]="item.relativePath"
+                    [routerLink]="appLinks.post(item.id)" [queryParams]="detailQueryParams()"><app-middle-ellipsis [text]="item.relativePath | fileName" /></a>
                 <div class="mt-0.5 truncate text-xs text-fg-muted">
                     @if (item.similarityPercent !== null) {
                     ~{{ item.similarityPercent }}% ·
@@ -290,10 +285,10 @@
                 </div>
                 <div class="mt-1 flex gap-1">
                     @if (isVariant) {
-                    <button appButton type="button" size="sm" variant="ghost" class="-ml-2 !h-6 !px-2 !text-compact" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
+                    <button appButton type="button" size="sm" class="!h-6 !px-2 !text-compact" [disabled]="isRelationSaving()" (click)="returnVariantToReview(item)"
                         appTooltip="Take it out of the variants and decide again">Back to review</button>
                     } @else {
-                    <button appButton type="button" size="sm" variant="ghost" class="-ml-2 !h-6 !px-2 !text-compact" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
+                    <button appButton type="button" size="sm" class="!h-6 !px-2 !text-compact" [disabled]="isRelationSaving() || editService.isEditing()" (click)="compareWith(item)">Compare</button>
                     }
                 </div>
             </div>

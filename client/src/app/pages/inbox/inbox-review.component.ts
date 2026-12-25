@@ -6,6 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppLinks } from '@app/app.paths';
 import { type FolderLocation } from '@models';
 import { ButtonDirective } from '@shared/directives';
+import { MiddleEllipsisComponent } from '@shared/components/middle-ellipsis/middle-ellipsis.component';
 import { FileSizePipe } from '@shared/pipes/file-size.pipe';
 import { DimensionsPipe } from '@shared/pipes/dimensions.pipe';
 import { getFileNameFromPath } from '@shared/utils/utils';
@@ -17,7 +18,7 @@ import { InboxStore, folderKey } from './inbox.store';
 @Component({
   selector: 'app-inbox-review',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, ButtonDirective, FileSizePipe, DimensionsPipe, DestinationPickerComponent, InboxMediaComponent],
+  imports: [DecimalPipe, RouterLink, ButtonDirective, MiddleEllipsisComponent, FileSizePipe, DimensionsPipe, DestinationPickerComponent, InboxMediaComponent],
   host: {
     class: 'block flex-1 min-h-0 overflow-y-auto',
     '(keydown)': 'onKeydown($event)',
