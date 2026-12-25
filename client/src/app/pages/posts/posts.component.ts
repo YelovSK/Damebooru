@@ -58,6 +58,7 @@ import { POSTS_CACHE_SEGMENT_SIZE, POSTS_FETCH_SIZE } from "./posts.constants";
 import { VirtualRowIndexDataSource } from "./posts-row-index.data-source";
 import { PostsRangeCacheStore } from "./posts-range-cache.store";
 import { PostsFastScrollerController } from "./posts-fast-scroller.controller";
+import { FastScrollerBubbleComponent } from "./fast-scroller-bubble.component";
 import { PostSearchFiltersComponent } from "./post-search-filters/post-search-filters.component";
 import {
   type GridCell,
@@ -79,6 +80,7 @@ import {
     PostTileComponent,
     MobileBottomSheetComponent,
     PostSearchFiltersComponent,
+    FastScrollerBubbleComponent,
     ButtonDirective,
     TooltipDirective,
     CdkMenuTrigger,
@@ -211,7 +213,6 @@ export class PostsComponent implements AfterViewInit {
   readonly fastScrollerVisible = this.fastScroller.visible;
   readonly scrollControlsVisible = this.fastScroller.scrollControlsVisible;
   readonly fastScrollerDragging = this.fastScroller.dragging;
-  readonly fastScrollerBubblePost = computed(() => this.currentOffset() + 1);
 
   private readonly contentHeightPx = computed(
     () => this.virtualRowCount() * this.rowItemHeightPx(),
