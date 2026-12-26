@@ -99,8 +99,8 @@ The response reports `elapsed_ms` for the whole tagging call, split into
 
 The normal Docker image installs CPU `onnxruntime`. The GHCR workflow also publishes
 an `openvino` image tag with OpenVINO (without ONNX Runtime) and Intel OpenCL packages.
-The Docker base is pinned to Debian Bookworm because the Intel OpenCL package used
-by the OpenVINO image is available there.
+The Intel GPU driver in that image comes from Intel's GitHub releases, pinned in the
+Dockerfile. It doesn't support Intel GPUs older than 11th gen; use `CPU` there.
 
 For Intel GPU experiments, use the `openvino` image tag, set
 `AI_TAGGING_PROVIDER=openvino`, and set `AI_TAGGING_OPENVINO_DEVICE=GPU`.
