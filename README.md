@@ -103,7 +103,7 @@ Before applying pending migrations, the server creates a SQLite online backup in
 
 ## Deploy with Docker
 
-### Option A: Use Published Images from GHCR
+### Option A: Use the Published Image from GHCR
 1. Copy the example compose file:
 
 ```bash
@@ -128,7 +128,7 @@ printf '%s' '' > secrets/gelbooru_api_key.txt
 docker compose up -d
 ```
 
-### Option B: Build Images Locally
+### Option B: Build the Image Locally
 1. Copy the dev compose example:
 
 ```bash
@@ -149,6 +149,5 @@ Uncomment the `ai-tagging` service and `Damebooru__AiTagging__Enabled` in `docke
 See [ai-tagging/README.md](ai-tagging/README.md) for the available models, and [docs/configuration.md](docs/configuration.md#ai-tagging-sidecar-container) for the service's settings and Intel GPU support.
 
 ## Notes
-- Client uses `BACKEND_HOST` and `BACKEND_PORT` to point Nginx to the API container.
-- In `docker-compose.example.yml`, server is intentionally not published to host by default; the client talks to it over the compose network.
+- The Docker image contains both the server and the built client; the server serves the client's files.
 - Set `Damebooru__Proxy__TrustForwardedHeaders` to `true` only when the app is behind a trusted reverse proxy that sends `X-Forwarded-For` / `X-Forwarded-Proto`.

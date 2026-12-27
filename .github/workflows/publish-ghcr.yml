@@ -11,6 +11,8 @@ on:
       - "ai-tagging/**"
       - "client/**"
       - "server/**"
+      - "Dockerfile"
+      - ".dockerignore"
       - ".github/workflows/publish-ghcr.yml"
 
 permissions:
@@ -22,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ai_tagging: ${{ steps.result.outputs.ai_tagging }}
-      client: ${{ steps.result.outputs.client }}
       server: ${{ steps.result.outputs.server }}
 
     steps:
@@ -40,11 +41,11 @@ jobs:
             ai_tagging:
               - 'ai-tagging/**'
               - '.github/workflows/publish-ghcr.yml'
-            client:
-              - 'client/**'
-              - '.github/workflows/publish-ghcr.yml'
             server:
+              - 'client/**'
               - 'server/**'
+              - 'Dockerfile'
+              - '.dockerignore'
               - '.github/workflows/publish-ghcr.yml'
 
       - name: Resolve publish targets
@@ -52,11 +53,9 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" || "${{ startsWith(github.ref, 'refs/tags/') }}" == "true" ]]; then
             echo "ai_tagging=true" >> "$GITHUB_OUTPUT"
-            echo "client=true" >> "$GITHUB_OUTPUT"
             echo "server=true" >> "$GITHUB_OUTPUT"
           else
             echo "ai_tagging=${{ steps.filter.outputs.ai_tagging }}" >> "$GITHUB_OUTPUT"
-            echo "client=${{ steps.filter.outputs.client }}" >> "$GITHUB_OUTPUT"
             echo "server=${{ steps.filter.outputs.server }}" >> "$GITHUB_OUTPUT"
           fi
 
@@ -155,56 +154,10 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
-          context: ./server
-          file: ./server/Dockerfile
+          context: .
           push: true
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=damebooru-server
-          cache-to: type=gha,mode=min,scope=damebooru-server
-
-  publish_client:
-    needs: detect_changes
-    if: needs.detect_changes.outputs.client == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Normalize owner
-        id: vars
-        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ steps.vars.outputs.owner }}/damebooru-client
-          tags: |
-            type=ref,event=branch
-            type=ref,event=tag
-            type=sha
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push
-        uses: docker/build-push-action@v7
-        with:
-          context: ./client
-          file: ./client/Dockerfile
-          push: true
-          platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=damebooru-client
-          cache-to: type=gha,mode=max,scope=damebooru-client
+          cache-to: type=gha,mode=max,scope=damebooru-server

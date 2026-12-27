@@ -72,6 +72,8 @@ if (authEnabled)
         .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
 }
 
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -182,6 +184,7 @@ if (trustForwardedHeaders)
     app.UseForwardedHeaders();
 }
 
+app.UseResponseCompression();
 app.UseRateLimiter();
 
 if (authEnabled)
@@ -242,7 +245,15 @@ api.MapSettingsEndpoints();
 api.MapStatsEndpoints();
 api.MapTagsEndpoints();
 
-app.MapGet("/", () => Results.Text("Damebooru API"));
+// Keeps unknown API routes from falling through to the client's index.html.
+api.MapFallback(() => Results.NotFound());
+
+// The client is only in wwwroot in the Docker image; locally the Angular dev server serves it.
+app.MapStaticAssets().AllowAnonymous();
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
+}).AllowAnonymous();
 
 app.Run();
 

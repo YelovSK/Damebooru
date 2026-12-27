@@ -13,43 +13,5 @@
     "target": "http://localhost:5119",
     "secure": false,
     "changeOrigin": true
-  },
-  "/saucenao": {
-    "target": "https://saucenao.com",
-    "secure": true,
-    "changeOrigin": true,
-    "pathRewrite": {
-      "^/saucenao": ""
-    }
-  },
-  "/danbooru": {
-    "target": "https://danbooru.donmai.us",
-    "secure": true,
-    "changeOrigin": true,
-    "pathRewrite": {
-      "^/danbooru": ""
-    },
-    "headers": {
-      "User-Agent": "Damebooru/1.0"
-    }
-  },
-  "/gelbooru": {
-    "target": "https://gelbooru.com",
-    "secure": true,
-    "changeOrigin": true,
-    "pathRewrite": {
-      "^/gelbooru": ""
-    },
-    "headers": {
-      "User-Agent": "Damebooru/1.0"
-    }
-  },
-  "/wd-tagger": {
-    "target": "http://localhost:33841",
-    "secure": false,
-    "changeOrigin": true,
-    "pathRewrite": {
-      "^/wd-tagger": ""
-    }
   }
 }

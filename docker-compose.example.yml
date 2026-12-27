@@ -2,6 +2,8 @@ services:
   server:
     image: ghcr.io/yelovsk/damebooru-server:latest
     restart: unless-stopped
+    ports:
+      - "8080:6666"
     environment:
       TZ: UTC
       # Damebooru__Auth__Username: admin
@@ -22,14 +24,6 @@ services:
     volumes:
       - ./data/server:/app/data
       - ./media:/media
-
-  client:
-    image: ghcr.io/yelovsk/damebooru-client:latest
-    restart: unless-stopped
-    depends_on:
-      - server
-    ports:
-      - "8080:80"
 
   # Local AI tagging; also set Damebooru__AiTagging__Enabled above
   # ai-tagging:

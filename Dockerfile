@@ -1,15 +1,26 @@
+FROM node:22-alpine AS client
+WORKDIR /client
+RUN corepack enable
+COPY client/package.json client/pnpm-lock.yaml client/pnpm-workspace.yaml ./
+RUN pnpm fetch --frozen-lockfile
+COPY client/ .
+RUN pnpm install --offline --frozen-lockfile
+RUN pnpm run build --configuration production
+
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY Damebooru.sln Directory.Build.props ./
-COPY Damebooru.Analyzers/Damebooru.Analyzers.csproj Damebooru.Analyzers/
-COPY Damebooru.Core/Damebooru.Core.csproj Damebooru.Core/
-COPY Damebooru.Data/Damebooru.Data.csproj Damebooru.Data/
-COPY Damebooru.Processing/Damebooru.Processing.csproj Damebooru.Processing/
-COPY Damebooru.Server/Damebooru.Server.csproj Damebooru.Server/
+COPY server/Damebooru.sln server/Directory.Build.props ./
+COPY server/Damebooru.Analyzers/Damebooru.Analyzers.csproj Damebooru.Analyzers/
+COPY server/Damebooru.Core/Damebooru.Core.csproj Damebooru.Core/
+COPY server/Damebooru.Data/Damebooru.Data.csproj Damebooru.Data/
+COPY server/Damebooru.Processing/Damebooru.Processing.csproj Damebooru.Processing/
+COPY server/Damebooru.Server/Damebooru.Server.csproj Damebooru.Server/
 RUN dotnet restore Damebooru.Server/Damebooru.Server.csproj
 
-COPY . .
+COPY server/ .
+# Publishing also writes gzip and Brotli versions of everything in wwwroot
+COPY --from=client /client/dist/damebooru-angular/browser Damebooru.Server/wwwroot
 RUN dotnet publish Damebooru.Server/Damebooru.Server.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
