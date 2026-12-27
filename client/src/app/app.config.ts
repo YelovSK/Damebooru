@@ -6,6 +6,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from '@services/api/auth.interceptor';
 import { provideServiceWorker } from '@angular/service-worker';
 import { environment } from '@env/environment';
+import { AppUpdateService } from '@services/app-update.service';
 import { SettingsService } from '@services/settings.service';
 
 export const appConfig: ApplicationConfig = {
@@ -13,6 +14,7 @@ export const appConfig: ApplicationConfig = {
     provideZonelessChangeDetection(),
     provideAppInitializer(() => {
       inject(SettingsService);
+      inject(AppUpdateService);
     }),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([authInterceptor])),
