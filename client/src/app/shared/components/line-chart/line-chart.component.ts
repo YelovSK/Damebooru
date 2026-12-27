@@ -1,8 +1,22 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, computed, inject, input, model, signal, viewChild } from '@angular/core';
+
+import { ButtonDirective } from '@shared/directives/button.directive';
 
 export interface LineChartPoint {
   label: string;
   value: number;
+}
+
+/** Inclusive indexes into the chart's points. */
+export interface LineChartRange {
+  start: number;
+  end: number;
+}
+
+interface ChartDrag {
+  x: number;
+  /** The range being panned, or null when the drag selects a new one. */
+  range: LineChartRange | null;
 }
 
 interface ChartPoint extends LineChartPoint {
@@ -36,9 +50,12 @@ interface ActiveChartPoint extends ChartPoint {
   tooltipTransform: string;
 }
 
+const MIN_ZOOM_SPAN = 2;
+
 @Component({
   selector: 'app-line-chart',
   standalone: true,
+  imports: [ButtonDirective],
   templateUrl: './line-chart.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -47,6 +64,7 @@ export class LineChartComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly points = input<readonly LineChartPoint[]>([]);
+  readonly range = model<LineChartRange | null>(null);
   readonly title = input('');
   readonly description = input('');
   readonly emptyLabel = input('No chart data yet');
@@ -56,7 +74,9 @@ export class LineChartComponent {
 
   readonly chartSurface = viewChild.required<ElementRef<HTMLElement>>('chartSurface');
   readonly activePointIndex = signal<number | null>(null);
+  readonly selection = signal<LineChartRange | null>(null);
   readonly measuredWidth = signal(720);
+  private drag: ChartDrag | null = null;
 
   readonly gradientId = `line-chart-area-gradient-${LineChartComponent.nextId}`;
   readonly glowId = `line-chart-glow-${LineChartComponent.nextId++}`;
@@ -97,10 +117,15 @@ export class LineChartComponent {
     this.points().filter(point => Number.isFinite(point.value))
   );
 
+  readonly visiblePoints = computed(() => {
+    const range = this.range();
+    return range ? this.sanitizedPoints().slice(range.start, range.end + 1) : this.sanitizedPoints();
+  });
+
   readonly hasData = computed(() => this.sanitizedPoints().length > 0);
 
   readonly bounds = computed<ChartBounds>(() => {
-    const values = this.sanitizedPoints().map(point => point.value);
+    const values = this.visiblePoints().map(point => point.value);
 
     if (values.length === 0) {
       return { min: 0, max: 1 };
@@ -108,7 +133,7 @@ export class LineChartComponent {
 
     const rawMin = Math.min(...values);
     const rawMax = Math.max(...values);
-    const min = rawMin < 0 ? rawMin : 0;
+    const min = rawMin < rawMax ? rawMin : Math.min(0, rawMin);
     let max = rawMax;
 
     if (max === min) {
@@ -118,17 +143,18 @@ export class LineChartComponent {
     return { min, max };
   });
 
+  private readonly xStep = computed(() => this.plotWidth() / Math.max(1, this.visiblePoints().length - 1));
+
   readonly chartPoints = computed<readonly ChartPoint[]>(() => {
-    const points = this.sanitizedPoints();
+    const points = this.visiblePoints();
     const bounds = this.bounds();
     const range = bounds.max - bounds.min;
-    const plotWidth = this.plotWidth();
-    const xStep = points.length > 1 ? plotWidth / (points.length - 1) : 0;
+    const xStep = this.xStep();
     const plotHeight = this.plotHeight();
 
     return points.map((point, index) => ({
       ...point,
-      x: this.padding.left + (points.length > 1 ? index * xStep : plotWidth / 2),
+      x: this.padding.left + (points.length > 1 ? index * xStep : this.plotWidth() / 2),
       y: this.padding.top + plotHeight - ((point.value - bounds.min) / range) * plotHeight,
     }));
   });
@@ -217,33 +243,103 @@ export class LineChartComponent {
     };
   });
 
-  onPointerMove(event: PointerEvent): void {
-    const svg = event.currentTarget as SVGSVGElement | null;
-    const points = this.chartPoints();
-
-    if (!svg || points.length === 0) {
-      this.activePointIndex.set(null);
+  onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || !event.isPrimary) {
       return;
     }
 
-    const rect = svg.getBoundingClientRect();
-    const ratio = (event.clientX - rect.left) / rect.width;
-    const chartX = ratio * this.width();
-    let nearestIndex = 0;
-    let nearestDistance = Number.POSITIVE_INFINITY;
+    (event.currentTarget as SVGSVGElement).setPointerCapture(event.pointerId);
+    this.drag = { x: this.toChartX(event), range: this.range() };
+  }
 
-    points.forEach((point, index) => {
-      const distance = Math.abs(point.x - chartX);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestIndex = index;
-      }
-    });
+  onPointerMove(event: PointerEvent): void {
+    const x = this.toChartX(event);
+    const index = this.nearestIndex(x);
 
-    this.activePointIndex.set(nearestIndex);
+    if (this.drag?.range) {
+      this.pan(this.drag.range, this.drag.x - x);
+    } else if (this.drag) {
+      const anchor = this.nearestIndex(this.drag.x);
+      this.selection.set({ start: Math.min(anchor, index), end: Math.max(anchor, index) });
+    }
+
+    this.activePointIndex.set(index);
+  }
+
+  onPointerUp(): void {
+    const selection = this.selection();
+
+    // A shaky click covers a point or two and shouldn't zoom.
+    if (selection && selection.end - selection.start >= MIN_ZOOM_SPAN) {
+      this.range.set(selection);
+    }
+
+    this.cancelDrag();
+  }
+
+  cancelDrag(): void {
+    this.drag = null;
+    this.selection.set(null);
   }
 
   onPointerLeave(): void {
     this.activePointIndex.set(null);
+  }
+
+  onWheel(event: WheelEvent): void {
+    const zoomingOut = event.deltaY > 0;
+
+    // Fully zoomed out, scrolling down is left to the page.
+    if (event.deltaY === 0 || (zoomingOut && !this.range())) {
+      return;
+    }
+
+    event.preventDefault();
+    this.cancelDrag();
+
+    const x = this.toChartX(event);
+    this.zoom(x, Math.exp(event.deltaY * 0.002));
+    this.activePointIndex.set(this.nearestIndex(x));
+  }
+
+  private zoom(x: number, factor: number): void {
+    const fullSpan = this.sanitizedPoints().length - 1;
+    const { start, end } = this.range() ?? { start: 0, end: fullSpan };
+    const span = end - start;
+    // Rounding away from the current span, so small steps still change it.
+    const newSpan = Math.max(MIN_ZOOM_SPAN, factor > 1 ? Math.ceil(span * factor) : Math.floor(span * factor));
+
+    if (newSpan >= fullSpan) {
+      this.range.set(null);
+      return;
+    }
+
+    const cursor = Math.min(1, Math.max(0, (x - this.padding.left) / this.plotWidth()));
+    this.showRange(Math.round(start + cursor * (span - newSpan)), newSpan);
+  }
+
+  private pan(from: LineChartRange, distance: number): void {
+    this.showRange(from.start + Math.round(distance / this.xStep()), from.end - from.start);
+  }
+
+  private showRange(start: number, span: number): void {
+    const lastStart = this.sanitizedPoints().length - 1 - span;
+    const clampedStart = Math.min(lastStart, Math.max(0, start));
+    const range = { start: clampedStart, end: clampedStart + span };
+    const current = this.range();
+
+    if (range.start !== current?.start || range.end !== current.end) {
+      this.range.set(range);
+    }
+  }
+
+  private toChartX(event: MouseEvent): number {
+    const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
+    return ((event.clientX - rect.left) / rect.width) * this.width();
+  }
+
+  private nearestIndex(x: number): number {
+    const index = Math.round((x - this.padding.left) / this.xStep());
+    return Math.min(this.visiblePoints().length - 1, Math.max(0, index));
   }
 }

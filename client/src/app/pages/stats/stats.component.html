@@ -49,7 +49,7 @@
                 <div class="mb-4 flex flex-col gap-3 card p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h2 class="text-sm font-semibold text-fg">Timeline Date</h2>
-                        <p class="mt-1 text-xs text-fg-muted">{{ growthDateDescription() }}</p>
+                        <p class="mt-1 text-xs text-fg-muted">{{ growthDateDescription() }} Scroll or drag across a chart to zoom in.</p>
                     </div>
                     <div class="flex gap-2">
                         <button
@@ -77,12 +77,14 @@
                         description="Total imported posts by month."
                         [chartHeight]="190"
                         [points]="cumulativePostPoints()"
+                        [(range)]="growthRange"
                         [valueFormatter]="formatCount" />
                     <app-line-chart
                         title="Cumulative Size"
                         description="Total indexed file size by post import month."
                         [chartHeight]="190"
                         [points]="cumulativeSizePoints()"
+                        [(range)]="growthRange"
                         [valueFormatter]="formatSize" />
                 </div>
             </app-tab>

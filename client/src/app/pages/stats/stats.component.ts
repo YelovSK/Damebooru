@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { switchMap } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 
@@ -9,7 +9,7 @@ import { DateTimePipe } from '@shared/pipes/date-time.pipe';
 import { FileSizePipe } from '@app/shared/pipes/file-size.pipe';
 import { TabComponent } from '@app/shared/components/tabs/tab.component';
 import { TabsComponent } from '@app/shared/components/tabs/tabs.component';
-import { LineChartComponent, type LineChartPoint } from '@app/shared/components/line-chart/line-chart.component';
+import { LineChartComponent, type LineChartPoint, type LineChartRange } from '@app/shared/components/line-chart/line-chart.component';
 import { formatBytes } from '@app/shared/utils/utils';
 import { ButtonDirective } from '@app/shared/directives/button.directive';
 import { PageComponent } from '@shared/components/page/page.component';
@@ -36,6 +36,11 @@ export class StatsComponent {
         ),
         { initialValue: null }
     );
+
+    readonly growthRange = linkedSignal<unknown, LineChartRange | null>({
+        source: this.growth,
+        computation: () => null,
+    });
 
     readonly cumulativePostPoints = computed(() => this.toChartPoints(this.growth()?.cumulativePosts ?? []));
     readonly cumulativeSizePoints = computed(() => this.toChartPoints(this.growth()?.cumulativeSizeBytes ?? []));

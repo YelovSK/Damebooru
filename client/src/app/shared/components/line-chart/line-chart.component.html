@@ -1,6 +1,6 @@
 <figure class="card p-4">
-  @if (title() || description()) {
-    <figcaption class="mb-4 flex flex-col gap-1">
+  <div class="mb-4 flex min-h-8 items-start justify-between gap-4">
+    <figcaption class="flex flex-col gap-1">
       @if (title()) {
         <h3 class="text-sm font-semibold text-fg">{{ title() }}</h3>
       }
@@ -8,19 +8,27 @@
         <p class="text-xs text-fg-muted">{{ description() }}</p>
       }
     </figcaption>
-  }
+    @if (range()) {
+      <button appButton type="button" size="sm" (click)="range.set(null)">Reset zoom</button>
+    }
+  </div>
 
   <div #chartSurface class="relative overflow-hidden rounded-lg">
     @if (hasData()) {
       <svg
-        class="block h-auto w-full overflow-visible text-accent"
+        class="block h-auto w-full touch-pan-y select-none overflow-visible text-accent"
+        [class]="range() ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'"
         [attr.viewBox]="viewBox()"
         [attr.height]="height()"
         role="img"
         [attr.aria-label]="title() || 'Line chart'"
         preserveAspectRatio="xMidYMid meet"
+        (pointerdown)="onPointerDown($event)"
         (pointermove)="onPointerMove($event)"
-        (pointerleave)="onPointerLeave()">
+        (pointerup)="onPointerUp()"
+        (pointercancel)="cancelDrag()"
+        (pointerleave)="onPointerLeave()"
+        (wheel)="onWheel($event)">
         <defs>
           <linearGradient [attr.id]="gradientId" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stop-color="currentColor" stop-opacity="0.28" />
@@ -67,6 +75,16 @@
           stroke-linejoin="round"
           stroke-width="3"
           [attr.filter]="'url(#' + glowId + ')'" />
+
+        @if (selection(); as selected) {
+          <rect
+            [attr.x]="chartPoints()[selected.start].x"
+            [attr.y]="padding.top"
+            [attr.width]="chartPoints()[selected.end].x - chartPoints()[selected.start].x"
+            [attr.height]="plotHeight()"
+            fill="currentColor"
+            fill-opacity="0.18" />
+        }
 
         @if (activePoint(); as active) {
           <line
