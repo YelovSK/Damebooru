@@ -52,8 +52,8 @@ export class ToastService {
     return this.show(message, 'error', duration);
   }
 
-  info(message: string, duration?: number, action?: ToastAction) {
-    return this.show(message, 'info', duration, action);
+  info(message: string, duration?: number) {
+    return this.show(message, 'info', duration);
   }
 
   runAction(toast: Toast) {

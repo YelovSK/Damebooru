@@ -249,7 +249,7 @@ api.MapTagsEndpoints();
 api.MapFallback(() => Results.NotFound());
 
 // The client is only in wwwroot in the Docker image; locally the Angular dev server serves it.
-app.MapStaticAssets().AllowAnonymous();
+app.MapStaticAssets().AllowAnonymous().Add(CacheHashedAssetForever);
 app.MapFallbackToFile("index.html", new StaticFileOptions
 {
     OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
@@ -274,6 +274,27 @@ static void TrimSecretLikeValues(DamebooruConfig config)
 // Private because they sit behind auth.
 static void SetGeneratedImageCacheHeaders(Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext context)
     => context.Context.Response.Headers.CacheControl = "private, max-age=604800";
+
+// Angular puts a content hash in the name of every script and stylesheet, so a given URL never changes.
+static void CacheHashedAssetForever(EndpointBuilder endpoint)
+{
+    if (endpoint is not RouteEndpointBuilder { RoutePattern.RawText: { } route }
+        || !(route.EndsWith(".js") || route.EndsWith(".css")))
+    {
+        return;
+    }
+
+    var serveAsset = endpoint.RequestDelegate!;
+    endpoint.RequestDelegate = context =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Task.CompletedTask;
+        });
+        return serveAsset(context);
+    };
+}
 
 static bool IsApiOrGeneratedImagePath(PathString path)
     => path.StartsWithSegments("/api") || IsGeneratedImagePath(path);
