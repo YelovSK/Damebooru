@@ -249,7 +249,7 @@ public class BetterCopyService
         {
             if (target.StagedPath != downloadPath)
             {
-                File.Copy(downloadPath, target.StagedPath);
+                FileContentCopier.Copy(downloadPath, target.StagedPath);
             }
 
             File.SetLastWriteTimeUtc(target.StagedPath, File.GetLastWriteTimeUtc(target.OriginalPath));

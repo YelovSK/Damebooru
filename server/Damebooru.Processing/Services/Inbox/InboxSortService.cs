@@ -362,7 +362,7 @@ public class InboxSortService
                 continue;
             }
 
-            File.Copy(sourcePath, target.StagedPath);
+            FileContentCopier.Copy(sourcePath, target.StagedPath);
             File.SetCreationTimeUtc(target.StagedPath, createdUtc);
             File.SetLastWriteTimeUtc(target.StagedPath, modifiedUtc);
         }
