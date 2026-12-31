@@ -5,8 +5,8 @@ namespace Damebooru.Processing.Services;
 
 internal static class BetterCopies
 {
-    // Metadata steps whose booru file has more pixels than the post. An identical file has the same size, so it never counts.
-    public static IQueryable<PostAutoTagScanStep> Steps(DamebooruDbContext dbContext)
-        => dbContext.PostAutoTagScanSteps.Where(step => step.Kind == AutoTagScanStepKind.Metadata
-            && (long?)step.FileWidth * step.FileHeight > (long?)step.Scan.Post.Width * step.Scan.Post.Height);
+    // Matches whose booru file has more pixels than the post. An identical file has the same size, so it never counts.
+    public static IQueryable<PostBooruMatch> Matches(DamebooruDbContext dbContext)
+        => dbContext.PostBooruMatches.Where(match => match.Status != BooruMatchStatus.Rejected
+            && (long?)match.FileWidth * match.FileHeight > (long?)match.Post.Width * match.Post.Height);
 }

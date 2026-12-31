@@ -64,7 +64,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
         return new ExternalPostDetails(
             Provider,
             payload.Id,
-            $"https://danbooru.donmai.us/posts/{payload.Id}",
+            BooruPostUrl.For(Provider, payload.Id),
             sourceUrls,
             tags,
             PostRatings.Parse(payload.Rating),
@@ -80,7 +80,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
     {
         var match = DanbooruUrlRegex().Match(url);
         return match.Success && long.TryParse(match.Groups[1].Value, out var postId)
-            ? new ExternalPostReference(Provider, postId, $"https://danbooru.donmai.us/posts/{postId}", score)
+            ? new ExternalPostReference(Provider, postId, score)
             : null;
     }
 
@@ -132,7 +132,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
         var matches = payload
             .Where(match => match.Score >= _minimumSimilarity)
             .OrderByDescending(match => match.Score)
-            .Select(match => new DiscoveredUrlMatch($"https://danbooru.donmai.us/posts/{match.PostId}", match.Score))
+            .Select(match => new DiscoveredUrlMatch(BooruPostUrl.For(Provider, match.PostId), match.Score))
             .ToList();
         return new ExternalDiscoveryResult(matches);
     }
@@ -160,7 +160,7 @@ internal sealed partial class DanbooruClient : IDanbooruClient
             return new ExternalDiscoveryResult([]);
         }
 
-        var canonicalUrl = $"https://danbooru.donmai.us/posts/{post.Id}";
+        var canonicalUrl = BooruPostUrl.For(Provider, post.Id);
         return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 

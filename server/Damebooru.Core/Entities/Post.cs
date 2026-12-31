@@ -20,6 +20,10 @@ public class Post
     [MaxLength(100)]
     public string ContentType { get; set; } = string.Empty;
 
+    /// <summary>What boorus identify files by. Null until auto-tagging needs it.</summary>
+    [MaxLength(32)]
+    public string? Md5Hash { get; set; }
+
     /// <summary>The 32 bytes of the hash. Null until computed, and always null for anything but images.</summary>
     [MaxLength(32)]
     public byte[]? PdqHash256 { get; set; }
@@ -46,4 +50,6 @@ public class Post
     public ICollection<PostFile> PostFiles { get; set; } = new List<PostFile>();
     public ICollection<PostTag> PostTags { get; set; } = new List<PostTag>();
     public ICollection<PostSource> Sources { get; set; } = new List<PostSource>();
+    public ICollection<PostBooruSearch> BooruSearches { get; set; } = new List<PostBooruSearch>();
+    public ICollection<PostBooruMatch> BooruMatches { get; set; } = new List<PostBooruMatch>();
 }

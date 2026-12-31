@@ -156,21 +156,15 @@ public sealed class BetterCopyServiceTests
                 .SingleAsync();
             post.Width = 10;
             post.Height = 10;
-            db.PostAutoTagScans.Add(new PostAutoTagScan
+            db.PostBooruMatches.Add(new PostBooruMatch
             {
                 PostId = post.Id,
-                ContentHash = post.ContentHash,
-                Steps =
-                [
-                    new PostAutoTagScanStep
-                    {
-                        Provider = AutoTagProvider.Danbooru,
-                        Kind = AutoTagScanStepKind.Metadata,
-                        ExternalPostId = 1234,
-                        FileWidth = 100,
-                        FileHeight = 100,
-                    },
-                ],
+                Booru = AutoTagProvider.Danbooru,
+                ExternalPostId = 1234,
+                FoundBy = AutoTagProvider.Danbooru,
+                Status = BooruMatchStatus.Fetched,
+                FileWidth = 100,
+                FileHeight = 100,
             });
             await db.SaveChangesAsync();
             return post;

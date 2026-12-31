@@ -5,15 +5,11 @@ using System.IO.Hashing;
 using System.Net;
 using System.Text;
 using Damebooru.Core.Config;
-using Damebooru.Core.Entities;
 using Damebooru.Core.External;
 using Damebooru.Core.Interfaces;
-using Damebooru.Data;
 using Damebooru.Processing;
 using Damebooru.Processing.Infrastructure.External.SauceNao;
 using Damebooru.Processing.Services.AutoTagging;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PhotoSauce.MagicScaler;
@@ -214,92 +210,6 @@ public sealed class SauceNaoPrivacyTests
         finally
         {
             File.Delete(tempFile);
-        }
-    }
-
-    [Fact]
-    public async Task AutoTagScanService_RecordsSauceNaoPrivacyModeUsedForDiscovery()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var dbOptions = new DbContextOptionsBuilder<DamebooruDbContext>().UseSqlite(connection).Options;
-        await using var db = new DamebooruDbContext(dbOptions);
-        await db.Database.EnsureCreatedAsync();
-
-        var tempDir = Path.Combine(Path.GetTempPath(), $"damebooru-privacy-test-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            var filePath = Path.Combine(tempDir, "img.png");
-            await File.WriteAllBytesAsync(filePath, [0x01, 0x02]);
-
-            var library = new Library { Name = "Test", Path = tempDir };
-            db.Libraries.Add(library);
-            await db.SaveChangesAsync();
-
-            var post = new Post
-            {
-                ContentHash = "hash-1",
-                ContentType = "image/png",
-                SizeBytes = 2,
-                ImportDate = DateTime.UtcNow,
-                FileModifiedDate = DateTime.UtcNow,
-                PostFiles = [new PostFile { LibraryId = library.Id, RelativePath = "img.png", FileModifiedDate = DateTime.UtcNow }],
-            };
-            db.Posts.Add(post);
-            await db.SaveChangesAsync();
-
-            var settingsService = new AutoTagDiscoverySettingsService(db);
-            var settings = await settingsService.GetAsync();
-            settings.SauceNaoEnabled = true;
-            settings.SauceNaoPrivacyMode = true;
-            settings.IqdbEnabled = false;
-            settings.DanbooruEnabled = false;
-            settings.GelbooruEnabled = false;
-            ResultAssert.Success(await settingsService.UpdateAsync(settings));
-
-            var capturingDiscovery = new CapturingDiscoveryClient();
-            var scanService = new AutoTagScanService(
-                db,
-                [capturingDiscovery],
-                [],
-                settingsService,
-                new StubMediaFileProcessor(),
-                new DamebooruConfig { ExternalApis = { SauceNao = { MinimumSimilarity = 75m } } },
-                NullLogger<AutoTagScanService>.Instance);
-
-            ResultAssert.Success(await scanService.ScanPostAsync(post.Id));
-
-            Assert.True(capturingDiscovery.LastContext?.SauceNaoPrivacyMode);
-            var scan = await db.PostAutoTagScans.AsNoTracking().SingleAsync(s => s.PostId == post.Id);
-            Assert.True(scan.SauceNaoPrivacyMode);
-
-            // Toggling privacy mode off must not reset an existing scan.
-            settings.SauceNaoPrivacyMode = false;
-            ResultAssert.Success(await settingsService.UpdateAsync(settings));
-
-            ResultAssert.Success(await scanService.ScanPostAsync(post.Id));
-            Assert.Equal(1, capturingDiscovery.Calls);
-            scan = await db.PostAutoTagScans.AsNoTracking().SingleAsync(s => s.PostId == post.Id);
-            Assert.True(scan.SauceNaoPrivacyMode);
-        }
-        finally
-        {
-            Directory.Delete(tempDir, recursive: true);
-        }
-    }
-
-    private sealed class CapturingDiscoveryClient : IExternalPostDiscoveryClient
-    {
-        public AutoTagProvider Provider => AutoTagProvider.SauceNao;
-        public int Calls { get; private set; }
-        public PostDiscoveryContext? LastContext { get; private set; }
-
-        public Task<ExternalDiscoveryResult> DiscoverAsync(PostDiscoveryContext context, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            LastContext = context;
-            return Task.FromResult(new ExternalDiscoveryResult([]));
         }
     }
 

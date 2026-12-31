@@ -325,8 +325,8 @@ public class PostReadService
 
         if (parsedQuery.BetterCopyFilter is { } hasBetterCopy)
         {
-            var betterCopySteps = BetterCopies.Steps(_context);
-            query = query.Where(p => betterCopySteps.Any(step => step.Scan.PostId == p.Id) == hasBetterCopy);
+            var betterCopies = BetterCopies.Matches(_context);
+            query = query.Where(p => betterCopies.Any(match => match.PostId == p.Id) == hasBetterCopy);
         }
 
         query = parsedQuery.InboxFilter

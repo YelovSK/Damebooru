@@ -15,7 +15,7 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225154747_SimplifyJobExecutionResult";
+    public override string LastMigrationId => "20261231185103_ReplaceAutoTagScansWithBooruMatches";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -316,6 +316,10 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsFavorite")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("Md5Hash")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
                 b.Property<byte[]>("PdqHash256")
                     .HasMaxLength(32)
                     .HasColumnType("BLOB");
@@ -373,119 +377,22 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PostAiPredictions");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScan", b =>
+        modelBuilder.Entity("Damebooru.Core.Entities.PostBooruMatch", b =>
             {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("ContentHash")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime?>("LastCompletedAtUtc")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("LastError")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime?>("LastStartedAtUtc")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Md5Hash")
-                    .HasColumnType("TEXT");
-
                 b.Property<int>("PostId")
                     .HasColumnType("INTEGER");
 
-                b.Property<decimal>("SauceNaoMinimumSimilarity")
-                    .HasColumnType("TEXT");
-
-                b.Property<bool>("SauceNaoPrivacyMode")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("Status")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("PostId")
-                    .IsUnique();
-
-                b.HasIndex("Status", "LastCompletedAtUtc");
-
-                b.ToTable("PostAutoTagScans");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanCandidate", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("CanonicalUrl")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("DiscoveryProvider")
+                b.Property<int>("Booru")
                     .HasColumnType("INTEGER");
 
                 b.Property<long>("ExternalPostId")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("Provider")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScanId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<decimal>("Similarity")
+                b.Property<DateTime?>("CheckedAtUtc")
                     .HasColumnType("TEXT");
 
-                b.HasKey("Id");
-
-                b.HasIndex("ScanId", "DiscoveryProvider", "Provider", "ExternalPostId")
-                    .IsUnique();
-
-                b.ToTable("PostAutoTagScanCandidates");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanSource", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("Provider")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScanId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Url")
-                    .IsRequired()
-                    .HasMaxLength(2048)
+                b.Property<string>("Error")
                     .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ScanId", "Provider", "Url")
-                    .IsUnique();
-
-                b.ToTable("PostAutoTagScanSources");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanStep", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("AttemptCount")
-                    .HasColumnType("INTEGER");
-
-                b.Property<long?>("ExternalPostId")
-                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("FileHeight")
                     .HasColumnType("INTEGER");
@@ -496,69 +403,58 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("FileWidth")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("Kind")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("LastAttemptAtUtc")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("LastError")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime?>("NextRetryAtUtc")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("Provider")
+                b.Property<int>("FoundBy")
                     .HasColumnType("INTEGER");
 
                 b.Property<int?>("Rating")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("ScanId")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTime?>("RetryAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<decimal?>("Similarity")
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Status")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("Id");
+                b.HasKey("PostId", "Booru", "ExternalPostId");
 
-                b.HasIndex("Provider", "Status", "NextRetryAtUtc");
+                b.HasIndex("PostId", "Booru")
+                    .IsUnique()
+                    .HasFilter("\"Status\" <> 4");
 
-                b.HasIndex("ScanId", "Provider", "Kind")
-                    .IsUnique();
-
-                b.ToTable("PostAutoTagScanSteps");
+                b.ToTable("PostBooruMatches");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanTag", b =>
+        modelBuilder.Entity("Damebooru.Core.Entities.PostBooruSearch", b =>
             {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
+                b.Property<int>("PostId")
                     .HasColumnType("INTEGER");
-
-                b.Property<int>("Category")
-                    .HasColumnType("INTEGER");
-
-                b.Property<long?>("ExternalPostId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("TEXT");
 
                 b.Property<int>("Provider")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("ScanId")
+                b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Error")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Outcome")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("Id");
+                b.Property<DateTime?>("RetryAtUtc")
+                    .HasColumnType("TEXT");
 
-                b.HasIndex("ScanId", "Provider", "ExternalPostId", "Name")
-                    .IsUnique();
+                b.Property<DateTime>("SearchedAtUtc")
+                    .HasColumnType("TEXT");
 
-                b.ToTable("PostAutoTagScanTags");
+                b.HasKey("PostId", "Provider");
+
+                b.ToTable("PostBooruSearches");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.PostFile", b =>
@@ -829,10 +725,10 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Post");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScan", b =>
+        modelBuilder.Entity("Damebooru.Core.Entities.PostBooruMatch", b =>
             {
                 b.HasOne("Damebooru.Core.Entities.Post", "Post")
-                    .WithMany()
+                    .WithMany("BooruMatches")
                     .HasForeignKey("PostId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -840,48 +736,15 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Post");
             });
 
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanCandidate", b =>
+        modelBuilder.Entity("Damebooru.Core.Entities.PostBooruSearch", b =>
             {
-                b.HasOne("Damebooru.Core.Entities.PostAutoTagScan", "Scan")
-                    .WithMany("Candidates")
-                    .HasForeignKey("ScanId")
+                b.HasOne("Damebooru.Core.Entities.Post", "Post")
+                    .WithMany("BooruSearches")
+                    .HasForeignKey("PostId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.Navigation("Scan");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanSource", b =>
-            {
-                b.HasOne("Damebooru.Core.Entities.PostAutoTagScan", "Scan")
-                    .WithMany("Sources")
-                    .HasForeignKey("ScanId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Scan");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanStep", b =>
-            {
-                b.HasOne("Damebooru.Core.Entities.PostAutoTagScan", "Scan")
-                    .WithMany("Steps")
-                    .HasForeignKey("ScanId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Scan");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScanTag", b =>
-            {
-                b.HasOne("Damebooru.Core.Entities.PostAutoTagScan", "Scan")
-                    .WithMany("Tags")
-                    .HasForeignKey("ScanId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Scan");
+                b.Navigation("Post");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.PostFile", b =>
@@ -1003,22 +866,15 @@ partial class DamebooruDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Damebooru.Core.Entities.Post", b =>
             {
+                b.Navigation("BooruMatches");
+
+                b.Navigation("BooruSearches");
+
                 b.Navigation("PostFiles");
 
                 b.Navigation("PostTags");
 
                 b.Navigation("Sources");
-            });
-
-        modelBuilder.Entity("Damebooru.Core.Entities.PostAutoTagScan", b =>
-            {
-                b.Navigation("Candidates");
-
-                b.Navigation("Sources");
-
-                b.Navigation("Steps");
-
-                b.Navigation("Tags");
             });
 
         modelBuilder.Entity("Damebooru.Core.Entities.Tag", b =>

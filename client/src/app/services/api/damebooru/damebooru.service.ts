@@ -528,6 +528,11 @@ export class DamebooruService {
     return this.http.post<AutoTagPostResult>(`${this.baseUrl}/posts/${id}/auto-tag`, {});
   }
 
+  /** Marks the booru's match as the wrong picture and removes the tags it brought. */
+  rejectBooruMatch(postId: number, booru: AutoTagProvider): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/posts/${postId}/booru-matches/${booru}`);
+  }
+
   applyAiTags(id: number): Observable<AiTagPostResult> {
     return this.http.post<AiTagPostResult>(`${this.baseUrl}/posts/${id}/ai-tags`, {});
   }

@@ -64,7 +64,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         return new ExternalPostDetails(
             Provider,
             id,
-            $"https://gelbooru.com/index.php?page=post&s=view&id={id}",
+            BooruPostUrl.For(Provider, id),
             sourceUrls,
             tags,
             PostRatings.Parse(GetString(postElement, "rating")),
@@ -110,7 +110,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
             return new ExternalDiscoveryResult([]);
         }
 
-        var canonicalUrl = $"https://gelbooru.com/index.php?page=post&s=view&id={id.Value}";
+        var canonicalUrl = BooruPostUrl.For(Provider, id.Value);
         return new ExternalDiscoveryResult([new DiscoveredUrlMatch(canonicalUrl, 100m)]);
     }
 
@@ -122,7 +122,7 @@ internal sealed partial class GelbooruClient : IGelbooruClient
     {
         var match = GelbooruViewRegex().Match(url);
         return match.Success && long.TryParse(match.Groups[1].Value, out var postId)
-            ? new ExternalPostReference(Provider, postId, $"https://gelbooru.com/index.php?page=post&s=view&id={postId}", score)
+            ? new ExternalPostReference(Provider, postId, score)
             : null;
     }
 

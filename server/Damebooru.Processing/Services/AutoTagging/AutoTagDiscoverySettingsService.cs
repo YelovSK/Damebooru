@@ -62,8 +62,9 @@ public sealed class AutoTagDiscoverySettingsService
         }
     }
 
+    /// <returns>The enabled providers in the order to ask them.</returns>
     public static AutoTagProvider[] GetEnabledDiscoveryProviders(AutoTagDiscoverySettingsDto settings)
-        => AutoTagDiscoveryPlan.OrderedDiscoveryProviders
+        => BooruTagPlan.SearchOrder
             .Where(provider => IsEnabled(settings, provider))
             .ToArray();
 

@@ -197,61 +197,44 @@
 
     @if (showAutoTagDetails() && autoTagStatus(); as status) {
     <div class="mt-2 flex flex-col gap-2 text-compact text-fg-muted">
+        @if (status.matches.length > 0) {
         <div>
-            <div class="py-0.5 text-fg-subtle">Reverse search</div>
-            @for (lookup of autoTagLookups(); track lookup.step.provider) {
-            @let matchesOpen = expandedLookup() === lookup.step.provider;
-            <div class="flex justify-between gap-3 py-0.5">
-                <span>{{ getProviderLabel(lookup.step.provider) }}</span>
-                @if (lookup.candidates.length > 0) {
-                <button type="button" class="flex cursor-pointer items-center gap-1 text-fg hover:underline" [attr.aria-expanded]="matchesOpen"
-                    (click)="expandedLookup.set(matchesOpen ? null : lookup.step.provider)">
-                    <app-icon name="chevron-down" inline class="h-3 w-3 text-fg-subtle transition-transform" [class.rotate-180]="matchesOpen" />
-                    {{ lookup.candidates.length }} candidate{{ lookup.candidates.length === 1 ? '' : 's' }}
-                </button>
-                } @else {
-                <span [ngClass]="getProviderStatusClass(lookup.step)">{{ getProviderStatusLabel(lookup.step) }}</span>
+            <div class="py-0.5 text-fg-subtle">Matches</div>
+            @for (match of status.matches; track match.url) {
+            <div class="group flex items-center gap-2 py-0.5">
+                <a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" [href]="match.url" target="_blank" rel="noopener noreferrer"
+                    [title]="'Found by ' + getProviderLabel(match.foundBy)">{{ getProviderLabel(match.booru) }} #{{ match.externalPostId }}</a>
+                @if (getMatchNote(match); as note) {
+                <span [class.text-danger]="match.error">{{ note }}</span>
+                } @else if (match.similarity !== null) {
+                <span class="tabular-nums">{{ match.similarity | number:'1.0-0' }}%</span>
                 }
+                <button type="button" class="w-6 shrink-0 cursor-pointer rounded text-center opacity-0 hover:text-danger focus-visible:bg-raised focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                    [disabled]="isRejectingMatch()" appTooltip="Wrong match" [attr.aria-label]="'Remove wrong match ' + getProviderLabel(match.booru)"
+                    (click)="rejectMatch(match)">×</button>
             </div>
-            @if (matchesOpen) {
-            @for (candidate of lookup.candidates; track candidate.canonicalUrl) {
-            <a class="flex justify-between gap-3 py-0.5 pl-3 text-fg-muted no-underline hover:text-fg"
-                [href]="candidate.canonicalUrl" target="_blank" rel="noopener noreferrer">
-                <span class="truncate">{{ getProviderLabel(candidate.provider) }} #{{ candidate.externalPostId }}</span>
-                <span class="tabular-nums">{{ candidate.similarity | number:'1.0-0' }}%</span>
-            </a>
+            @if (match.error; as error) {
+            <div class="break-words pb-0.5 text-danger">{{ error }}</div>
             }
             }
-            @if (lookup.step.lastError; as error) {
+        </div>
+        }
+
+        <div>
+            <div class="py-0.5 text-fg-subtle">Searches</div>
+            @for (search of status.searches; track search.provider) {
+            <div class="flex justify-between gap-3 py-0.5">
+                <span>{{ getProviderLabel(search.provider) }}</span>
+                <span [ngClass]="getSearchClass(search)">{{ getSearchLabel(search) }}</span>
+            </div>
+            @if (search.error; as error) {
             <div class="break-words pb-0.5 text-danger">{{ error }}</div>
             }
             }
         </div>
 
-        <div>
-            <div class="py-0.5 text-fg-subtle">Tags</div>
-            @for (step of status.metadataProviders; track step.provider) {
-            <div class="flex justify-between gap-3 py-0.5">
-                <span>{{ getProviderLabel(step.provider) }}</span>
-                @if (step.tagCount > 0) {
-                <span>
-                    <span class="text-fg">{{ step.tagCount }} tag{{ step.tagCount === 1 ? '' : 's' }}</span>
-                    @if (step.status !== AutoTagScanStepStatus.Succeeded) {
-                    · <span [ngClass]="getProviderStatusClass(step)">{{ getProviderStatusLabel(step) }}</span>
-                    }
-                </span>
-                } @else {
-                <span [ngClass]="getProviderStatusClass(step)">{{ getProviderStatusLabel(step) }}</span>
-                }
-            </div>
-            @if (step.lastError; as error) {
-            <div class="break-words pb-0.5 text-danger">{{ error }}</div>
-            }
-            }
-        </div>
-
-        @if (status.lastCompletedAtUtc ?? status.lastStartedAtUtc; as date) {
-        <div class="text-xs text-fg-subtle">{{ status.lastCompletedAtUtc ? 'Last ran' : 'Started' }} {{ date | dateTime }}</div>
+        @if (autoTagLastRun(); as date) {
+        <div class="text-xs text-fg-subtle">Last ran {{ date | dateTime }}</div>
         }
     </div>
     }

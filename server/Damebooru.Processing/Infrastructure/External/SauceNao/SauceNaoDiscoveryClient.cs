@@ -54,12 +54,12 @@ internal sealed class SauceNaoDiscoveryClient(
 
         if (match.DanbooruPostId.HasValue)
         {
-            yield return $"https://danbooru.donmai.us/posts/{match.DanbooruPostId.Value}";
+            yield return BooruPostUrl.For(AutoTagProvider.Danbooru, match.DanbooruPostId.Value);
         }
 
         if (match.GelbooruPostId.HasValue)
         {
-            yield return $"https://gelbooru.com/index.php?page=post&s=view&id={match.GelbooruPostId.Value}";
+            yield return BooruPostUrl.For(AutoTagProvider.Gelbooru, match.GelbooruPostId.Value);
         }
     }
 }

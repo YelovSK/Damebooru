@@ -23,6 +23,8 @@ import {
   catchError,
   of,
   map,
+  finalize,
+  tap,
 } from "rxjs";
 import {
   toSignal,
@@ -47,11 +49,11 @@ import {
   type RelatedPost,
   type RelatedPosts,
   TagCategoryKind,
-  AutoTagScanStatus,
-  AutoTagScanStepStatus,
-  type AutoTagProvider,
-  type PostAutoTagProviderStatus,
+  BooruMatchStatus,
+  BooruSearchOutcome,
   type PostAutoTagStatus,
+  type PostBooruMatch,
+  type PostBooruSearch,
   type AiTagPreview,
   type BetterCopy,
   PostRating,
@@ -75,6 +77,7 @@ import { DimensionsPipe } from "@shared/pipes/dimensions.pipe";
 import { FileNamePipe } from "@shared/pipes/file-name.pipe";
 import { DateTimePipe } from "@shared/pipes/date-time.pipe";
 import { errorMessage } from "@shared/utils/http-error";
+import { ConfirmService } from "@services/confirm.service";
 import { getAutoTagProviderLabel } from "@shared/utils/auto-tag-provider";
 import { type DuplicateDecision, DuplicateDecisionService } from "@services/duplicate-decision.service";
 import { PendingMergeService } from "@services/pending-merge.service";
@@ -312,18 +315,16 @@ export class PostDetailComponent {
   });
 
   readonly autoTagStatus = computed(() => this.post()?.autoTagStatus ?? null);
-  readonly autoTagLookups = computed(() => {
+  readonly autoTagLastRun = computed(() => {
     const status = this.autoTagStatus();
-    return status?.discoveryProviders.map(step => ({
-      step,
-      candidates: status.candidates
-        .filter(candidate => candidate.discoveryProvider === step.provider)
-        .sort((a, b) => b.similarity - a.similarity),
-    })) ?? [];
+    const dates = [
+      ...(status?.searches ?? []).map(search => search.searchedAtUtc),
+      ...(status?.matches ?? []).map(match => match.checkedAtUtc),
+    ].filter(date => date !== null);
+    return dates.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   });
-  /** The lookup whose matches are listed. */
-  readonly expandedLookup = signal<AutoTagProvider | null>(null);
-  protected readonly AutoTagScanStepStatus = AutoTagScanStepStatus;
+  private readonly confirmService = inject(ConfirmService);
+  readonly isRejectingMatch = signal(false);
 
   readonly relatedPosts = computed<RelatedPosts | null>(() => {
     const related = this.post()?.related ?? null;
@@ -368,7 +369,6 @@ export class PostDetailComponent {
       untracked(() => {
         this.tagSearchValue.set("");
         this.sourceDraft.set("");
-        this.expandedLookup.set(null);
         this.comparison.set(null);
         this.aiTagPreview.set(null);
         this.isAiTagPreviewLoading.set(false);
@@ -1088,13 +1088,48 @@ export class PostDetailComponent {
           if (result.updatedTagCategories > 0) parts.push(`updated ${result.updatedTagCategories} categor${result.updatedTagCategories === 1 ? 'y' : 'ies'}`);
           if (result.addedSources > 0) parts.push(`added ${result.addedSources} source${result.addedSources === 1 ? '' : 's'}`);
 
-          this.toastService.success(parts.length > 0 ? `Auto-tagging complete: ${parts.join(', ')}` : 'Auto-tagging complete with no changes');
+          const changes = parts.length > 0 ? `: ${parts.join(', ')}` : '';
+          if (result.failure) {
+            this.toastService.error(`Auto-tagging didn't finish${changes}. ${result.failure}`);
+          } else if (!result.hasMatch) {
+            this.toastService.success(`No match found${changes}`);
+          } else {
+            this.toastService.success(`Auto-tagging complete${changes || ' with no changes'}`);
+          }
           this.isAutoTagging.set(false);
         },
         error: (error) => {
           this.toastService.error(errorMessage('Auto-tagging failed', error));
           this.isAutoTagging.set(false);
         },
+      });
+  }
+
+  rejectMatch(match: PostBooruMatch): void {
+    const post = this.post();
+    if (!post || this.isRejectingMatch()) return;
+
+    const label = `${this.getProviderLabel(match.booru)} #${match.externalPostId}`;
+    this.confirmService
+      .confirm({
+        title: 'Wrong match?',
+        message: `The ${this.getProviderLabel(match.booru)} tags are removed from this post, and ${label} won't be matched with it again.`,
+        confirmText: 'Remove match',
+        variant: 'danger',
+      })
+      .pipe(
+        filter(Boolean),
+        tap(() => this.isRejectingMatch.set(true)),
+        switchMap(() => this.damebooru.rejectBooruMatch(post.id, match.booru)),
+        finalize(() => this.isRejectingMatch.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => {
+          this.toastService.success(`Removed ${label}`);
+          this.refreshNavigationWindow();
+        },
+        error: (error) => this.toastService.error(errorMessage('Failed to remove the match', error)),
       });
   }
 
@@ -1319,84 +1354,72 @@ export class PostDetailComponent {
   }
 
   getAutoTagStatusLabel(status: PostAutoTagStatus | null): string {
-    if (!status || !status.hasScan || status.scanStatus === null) {
-      return 'Not scanned';
+    if (!status) {
+      return '';
     }
-
-    switch (status.scanStatus) {
-      case AutoTagScanStatus.Pending:
-        return 'Pending';
-      case AutoTagScanStatus.InProgress:
-        return 'In progress';
-      case AutoTagScanStatus.Partial:
-        return 'Partial';
-      case AutoTagScanStatus.Completed:
-        return 'Completed';
-      case AutoTagScanStatus.Failed:
-        return 'Failed';
-      default:
-        return 'Unknown';
+    if (this.hasAutoTagFailure(status)) {
+      return 'Retry later';
     }
+    if (status.matches.length > 0) {
+      return status.matches.some(match => match.status === BooruMatchStatus.Pending) ? 'Tags pending' : 'Matched';
+    }
+    if (status.searches.every(search => search.outcome === null)) {
+      return 'Not run';
+    }
+    return status.searches.some(search => search.isEnabled && search.outcome === null) ? 'Not finished' : 'No match';
   }
 
   getAutoTagStatusClass(status: PostAutoTagStatus | null): string {
-    switch (status?.scanStatus) {
-      case AutoTagScanStatus.InProgress:
-        return 'text-accent';
-      case AutoTagScanStatus.Partial:
-        return 'text-warning';
-      case AutoTagScanStatus.Failed:
-        return 'text-danger';
-      default:
-        return 'text-fg-muted';
-    }
+    return status && this.hasAutoTagFailure(status) ? 'text-danger' : 'text-fg-muted';
+  }
+
+  private hasAutoTagFailure(status: PostAutoTagStatus): boolean {
+    return status.matches.length > 0
+      ? status.matches.some(match => match.status === BooruMatchStatus.Failed)
+      : status.searches.some(search => search.isEnabled && search.outcome === BooruSearchOutcome.Failed);
   }
 
   readonly getProviderLabel = getAutoTagProviderLabel;
 
-  getProviderStatusLabel(providerStatus: PostAutoTagProviderStatus): string {
-    if (!providerStatus.isEnabled) {
-      return 'Disabled';
-    }
-
-    switch (providerStatus.status) {
-      case AutoTagScanStepStatus.Succeeded:
-        return this.hasProviderMatch(providerStatus) ? 'Succeeded' : 'No match';
-      case AutoTagScanStepStatus.Skipped:
-        return 'Skipped';
-      case AutoTagScanStepStatus.RetryableFailure:
-        return 'Retry later';
-      case AutoTagScanStepStatus.PermanentFailure:
-        return 'Failed';
-      case AutoTagScanStepStatus.Running:
-        return 'Running';
-      case AutoTagScanStepStatus.Pending:
-        return 'Pending';
-      default:
-        return 'Not run';
+  getSearchLabel(search: PostBooruSearch): string {
+    switch (search.outcome) {
+      case BooruSearchOutcome.Matched:
+        return 'Found';
+      case BooruSearchOutcome.NoMatch:
+        return 'No match';
+      case BooruSearchOutcome.ImageRejected:
+        return 'Image rejected';
+      case BooruSearchOutcome.Failed:
+        return search.isEnabled ? 'Retry later' : 'Failed';
+      case null:
+        return search.isEnabled ? 'Not asked' : 'Disabled';
     }
   }
 
-  getProviderStatusClass(providerStatus: PostAutoTagProviderStatus): string {
-    if (!providerStatus.isEnabled) {
-      return 'text-fg-muted';
-    }
-
-    switch (providerStatus.status) {
-      case AutoTagScanStepStatus.Succeeded:
-        return this.hasProviderMatch(providerStatus) ? 'text-fg' : 'text-fg-muted';
-      case AutoTagScanStepStatus.RetryableFailure:
-      case AutoTagScanStepStatus.PermanentFailure:
+  getSearchClass(search: PostBooruSearch): string {
+    switch (search.outcome) {
+      case BooruSearchOutcome.Matched:
+        return 'text-fg';
+      case BooruSearchOutcome.ImageRejected:
+      case BooruSearchOutcome.Failed:
         return 'text-danger';
-      case AutoTagScanStepStatus.Running:
-        return 'text-accent';
       default:
         return 'text-fg-muted';
     }
   }
 
-  private hasProviderMatch({ tagCount, sourceCount, externalPostId }: PostAutoTagProviderStatus): boolean {
-    return tagCount > 0 || sourceCount > 0 || externalPostId !== null;
+  /** What's unusual about the match; empty once its tags are on the post. */
+  getMatchNote(match: PostBooruMatch): string {
+    switch (match.status) {
+      case BooruMatchStatus.Pending:
+        return 'Tags pending';
+      case BooruMatchStatus.Gone:
+        return 'Deleted there';
+      case BooruMatchStatus.Failed:
+        return 'Retry later';
+      case BooruMatchStatus.Fetched:
+        return '';
+    }
   }
 
   private getNavigationScopeKey(): string {

@@ -83,6 +83,9 @@ public static class PostsEndpoints
         group.MapPost("/{id:int}/auto-tag", (int id, PostAutoTaggingService autoTaggingService, CancellationToken ct) =>
             autoTaggingService.AutoTagAsync(id, ct).ToHttpResult());
 
+        group.MapDelete("/{id:int}/booru-matches/{booru}", (int id, AutoTagProvider booru, BooruTaggingService taggingService, CancellationToken ct) =>
+            taggingService.RejectMatchAsync(id, booru, ct).ToHttpResult());
+
         group.MapPost("/{id:int}/ai-tags/preview", (int id, AiTaggingService aiTaggingService, CancellationToken ct) =>
             aiTaggingService.PreviewAsync(id, ct).ToHttpResult());
 

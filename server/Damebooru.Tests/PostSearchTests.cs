@@ -142,28 +142,20 @@ public sealed class PostSearchTests : IAsyncLifetime
 
         var post = ResultAssert.Success(await new PostReadService(_db).GetPostAsync(upgradable.Id, CancellationToken.None));
         Assert.Equal(
-            [(AutoTagProvider.Danbooru, "https://danbooru.donmai.us/posts/8", 2000, 3000, (long?)4_000_000), (AutoTagProvider.Gelbooru, "https://gelbooru.com/7", 1500, 1500, null)],
+            [(AutoTagProvider.Danbooru, "https://danbooru.donmai.us/posts/8", 2000, 3000, (long?)4_000_000), (AutoTagProvider.Gelbooru, "https://gelbooru.com/index.php?page=post&s=view&id=7", 1500, 1500, null)],
             post.BetterCopies.Select(copy => (copy.Provider, copy.Url, copy.Width, copy.Height, copy.SizeBytes)));
         Assert.Empty(ResultAssert.Success(await new PostReadService(_db).GetPostAsync(identical.Id, CancellationToken.None)).BetterCopies);
     }
 
     private void AddBooruFile(Post post, AutoTagProvider provider, long externalPostId, int width, int height, long? sizeBytes)
     {
-        var scan = _db.PostAutoTagScans.Local.FirstOrDefault(s => s.PostId == post.Id);
-        if (scan == null)
+        _db.PostBooruMatches.Add(new PostBooruMatch
         {
-            scan = new PostAutoTagScan { PostId = post.Id, ContentHash = post.ContentHash, Status = AutoTagScanStatus.Completed };
-            _db.PostAutoTagScans.Add(scan);
-        }
-
-        var url = provider == AutoTagProvider.Danbooru ? $"https://danbooru.donmai.us/posts/{externalPostId}" : $"https://gelbooru.com/{externalPostId}";
-        scan.Candidates.Add(new PostAutoTagScanCandidate { DiscoveryProvider = AutoTagProvider.SauceNao, Provider = provider, ExternalPostId = externalPostId, Similarity = 95, CanonicalUrl = url });
-        scan.Steps.Add(new PostAutoTagScanStep
-        {
-            Provider = provider,
-            Kind = AutoTagScanStepKind.Metadata,
-            Status = AutoTagScanStepStatus.Succeeded,
+            PostId = post.Id,
+            Booru = provider,
             ExternalPostId = externalPostId,
+            FoundBy = AutoTagProvider.SauceNao,
+            Status = BooruMatchStatus.Fetched,
             FileWidth = width,
             FileHeight = height,
             FileSizeBytes = sizeBytes,

@@ -162,28 +162,21 @@ public class PostRelationServiceTests
     public async Task GetPostsAroundAsync_GivesEachPostItsOwnAutoTagStatus()
     {
         await using var db = await CreateContextAsync(postCount: 2);
-        db.PostAutoTagScans.Add(new PostAutoTagScan
-        {
-            PostId = 2,
-            Status = AutoTagScanStatus.Completed,
-            Steps = { new PostAutoTagScanStep { Provider = AutoTagProvider.Danbooru, Kind = AutoTagScanStepKind.Metadata, Status = AutoTagScanStepStatus.Succeeded } },
-            Tags =
-            {
-                new PostAutoTagScanTag { Provider = AutoTagProvider.Danbooru, Name = "a" },
-                new PostAutoTagScanTag { Provider = AutoTagProvider.Danbooru, Name = "b" },
-                new PostAutoTagScanTag { Provider = AutoTagProvider.Gelbooru, Name = "a" },
-            },
-        });
+        db.PostBooruSearches.AddRange(
+            new PostBooruSearch { PostId = 1, Provider = AutoTagProvider.Danbooru, ContentHash = "older content", Outcome = BooruSearchOutcome.NoMatch },
+            new PostBooruSearch { PostId = 2, Provider = AutoTagProvider.Danbooru, ContentHash = "hash-2", Outcome = BooruSearchOutcome.Matched });
+        db.PostBooruMatches.AddRange(
+            new PostBooruMatch { PostId = 2, Booru = AutoTagProvider.Danbooru, ExternalPostId = 5, FoundBy = AutoTagProvider.Danbooru },
+            new PostBooruMatch { PostId = 2, Booru = AutoTagProvider.Danbooru, ExternalPostId = 6, FoundBy = AutoTagProvider.SauceNao, Status = BooruMatchStatus.Rejected });
         await db.SaveChangesAsync();
 
         var around = ResultAssert.Success(await new PostReadService(db).GetPostsAroundAsync(1, "sort:id:asc", 10, null, null, CancellationToken.None));
 
         var statuses = around.Items.ToDictionary(item => item.Post.Id, item => item.AutoTagStatus);
-        Assert.False(statuses[1].HasScan);
-        Assert.Equal(AutoTagScanStatus.Completed, statuses[2].ScanStatus);
-        Assert.Equal(
-            [(AutoTagProvider.Danbooru, 2), (AutoTagProvider.Gelbooru, 1)],
-            statuses[2].MetadataProviders.Select(p => (p.Provider, p.TagCount)));
+        Assert.All(statuses[1].Searches, search => Assert.Null(search.Outcome));
+        Assert.Empty(statuses[1].Matches);
+        Assert.Equal(BooruSearchOutcome.Matched, statuses[2].Searches.Single(s => s.Provider == AutoTagProvider.Danbooru).Outcome);
+        Assert.Equal([5L], statuses[2].Matches.Select(m => m.ExternalPostId));
     }
 
     private static async Task<List<List<int>>> GetVariantGroupsAsync(DamebooruDbContext db)

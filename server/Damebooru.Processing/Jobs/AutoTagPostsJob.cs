@@ -23,7 +23,7 @@ public sealed class AutoTagPostsJob : IScheduledJob
     public int DisplayOrder => 80;
     public JobKey Key => JobKey.Parse("auto-tag-posts");
     public string Name => "Auto-Tag Posts";
-    public string Description => "Runs external auto-tag scans for posts and applies provider-owned tags and source URLs.";
+    public string Description => "Finds posts on Danbooru and Gelbooru and copies their tags, sources and rating. Running it for all posts also updates the tags of posts already found and searches again for the rest.";
     public bool SupportsAllMode => true;
     public string DefaultCron => "10 */6 * * *";
 
@@ -39,170 +39,122 @@ public sealed class AutoTagPostsJob : IScheduledJob
         }
 
         var discoverySettingsService = scope.ServiceProvider.GetRequiredService<AutoTagDiscoverySettingsService>();
-        var enabledDiscoveryProviders = await discoverySettingsService.GetEnabledDiscoveryProvidersAsync(context.CancellationToken);
-        if (enabledDiscoveryProviders.Length == 0)
+        var enabledProviders = await discoverySettingsService.GetEnabledDiscoveryProvidersAsync(context.CancellationToken);
+        if (enabledProviders.Length == 0)
         {
             return "No auto-tag discovery sources are enabled.";
         }
 
-        var candidatePostIds = await GetCandidatePostIdsAsync(db, context.Mode, enabledDiscoveryProviders, context.CancellationToken);
-        var total = candidatePostIds.Count;
-        if (total == 0)
+        var refresh = context.Mode == JobMode.All;
+        var postIds = await GetPostIdsAsync(db, refresh, enabledProviders, context.CancellationToken);
+        if (postIds.Count == 0)
         {
             return "No posts require auto-tagging.";
         }
 
         var processed = 0;
-        var completed = 0;
-        var partial = 0;
+        var matched = 0;
+        var unmatched = 0;
+        var postponed = 0;
         var failed = 0;
         var tagsAdded = 0;
         var tagsRemoved = 0;
         var sourcesAdded = 0;
-        string? earlyStopReason = null;
+        var unavailable = new Dictionary<AutoTagProvider, string>();
 
-        foreach (var postId in candidatePostIds)
+        foreach (var postId in postIds)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
 
             using var postScope = _scopeFactory.CreateScope();
-            var scanService = postScope.ServiceProvider.GetRequiredService<AutoTagScanService>();
-            var applyService = postScope.ServiceProvider.GetRequiredService<AutoTagApplyService>();
+            var taggingService = postScope.ServiceProvider.GetRequiredService<BooruTaggingService>();
 
             try
             {
-                var result = await ScanAndApplyAsync(scanService, applyService, postId, context.CancellationToken);
-                if (!result.IsSuccess(out var run, out var error))
+                var tagged = await taggingService.TagAsync(postId, refresh, unavailable.Keys.ToHashSet(), context.CancellationToken);
+                if (!tagged.IsSuccess(out var result, out var error))
                 {
                     failed++;
                     _logger.LogWarning("Auto-tagging failed for post {PostId}: {Message}", postId, error.Message);
                 }
                 else
                 {
-                    var (scanResult, applyResult) = run;
-                    tagsAdded += applyResult.AddedTags;
-                    tagsRemoved += applyResult.RemovedTags;
-                    sourcesAdded += applyResult.AddedSources;
-
-                    if (scanResult.Status == AutoTagScanStatus.Completed)
-                    {
-                        completed++;
-                    }
-                    else if (scanResult.Status == AutoTagScanStatus.Partial)
-                    {
-                        partial++;
-                    }
-                    else
+                    tagsAdded += result.AddedTags;
+                    tagsRemoved += result.RemovedTags;
+                    sourcesAdded += result.AddedSources;
+                    if (result.Failure != null)
                     {
                         failed++;
                     }
-
-                    if (scanResult.Directive != null)
+                    else if (result.IsPostponed)
                     {
-                        if (scanResult.Directive.Delay is { } delay && delay > TimeSpan.Zero && !scanResult.Directive.StopCurrentRun)
-                        {
-                            context.Reporter.Report($"Waiting {delay.TotalSeconds:0}s for {scanResult.Directive.Provider} rate limit...", processed, total);
-                            await Task.Delay(delay, context.CancellationToken);
-                        }
+                        postponed++;
+                    }
+                    else if (result.HasMatch)
+                    {
+                        matched++;
+                    }
+                    else
+                    {
+                        unmatched++;
+                    }
 
-                        if (scanResult.Directive.StopCurrentRun)
-                        {
-                            earlyStopReason = scanResult.Directive.Reason;
-                        }
+                    if (result.ProviderFailure is { StopCurrentRun: true } fatal)
+                    {
+                        unavailable[fatal.Provider] = fatal.Message;
+                    }
+                    else if (result.ProviderFailure is { RetryAfter: { } delay } limited && delay > TimeSpan.Zero)
+                    {
+                        context.Reporter.Report($"Waiting {delay.TotalSeconds:0}s for {limited.Provider} rate limit...", processed, postIds.Count);
+                        await Task.Delay(delay, context.CancellationToken);
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!context.CancellationToken.IsCancellationRequested)
             {
                 failed++;
                 _logger.LogWarning(ex, "Auto-tagging failed for post {PostId}", postId);
             }
 
             processed++;
-            context.Reporter.Report("Auto-tagging posts...", processed, total);
-
-            if (earlyStopReason != null)
-            {
-                break;
-            }
+            context.Reporter.Report("Auto-tagging posts...", processed, postIds.Count);
         }
 
-        return earlyStopReason == null
-            ? $"Completed {completed}, partial {partial}, failed {failed}, added {tagsAdded} tags, removed {tagsRemoved} tags, added {sourcesAdded} sources."
-            : $"Stopped early: {earlyStopReason.TrimEnd('.')}. Processed {processed}/{total},completed {completed}, partial {partial}, failed {failed}, added {tagsAdded} tags, removed {tagsRemoved} tags, added {sourcesAdded} sources.";
+        var summary = $"Matched {matched}, no match {unmatched}, failed {failed}, added {tagsAdded} tags, removed {tagsRemoved} tags, added {sourcesAdded} sources.";
+        return unavailable.Count == 0
+            ? summary
+            : $"{summary} Stopped asking {string.Join(", ", unavailable.Select(provider => $"{provider.Key} ({provider.Value.TrimEnd('.')})"))}. Posts left waiting: {postponed}.";
     }
 
-    private sealed record ScanAndApplyResult(AutoTagScanResult Scan, AutoTagApplyResult Apply);
-
-    private static async Task<Result<ScanAndApplyResult>> ScanAndApplyAsync(
-        AutoTagScanService scanService,
-        AutoTagApplyService applyService,
-        int postId,
-        CancellationToken cancellationToken)
-    {
-        var scanResult = await scanService.ScanPostAsync(postId, cancellationToken);
-        if (!scanResult.IsSuccess(out var scan, out var error))
-        {
-            return error;
-        }
-
-        if (!scan.ShouldApply)
-        {
-            return new ScanAndApplyResult(scan, AutoTagApplyResult.Empty);
-        }
-
-        return await applyService.ApplyScanAsync(postId, cancellationToken) switch
-        {
-            AutoTagApplyResult apply => new ScanAndApplyResult(scan, apply),
-            Error applyError => applyError
-        };
-    }
-
-    private static async Task<List<int>> GetCandidatePostIdsAsync(
+    private static async Task<List<int>> GetPostIdsAsync(
         DamebooruDbContext db,
-        JobMode mode,
-        IReadOnlyCollection<AutoTagProvider> currentDiscoveryProviders,
+        bool refresh,
+        AutoTagProvider[] enabledProviders,
         CancellationToken cancellationToken)
     {
-        var currentDiscoveryProviderArray = currentDiscoveryProviders.ToArray();
-        var posts = db.Posts.AsNoTracking();
-
-        if (mode == JobMode.All)
-        {
-            var allPostIds = await posts
-                .OrderBy(p => p.Id)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken);
-
-            return await AutoTagCandidateFilter.ExcludeAutoTagIgnoredPathsAsync(db, allPostIds, cancellationToken);
-        }
-
-        var now = DateTime.UtcNow;
-        var missingPostIds = await posts
-            .GroupJoin(
-                db.PostAutoTagScans.AsNoTracking(),
-                post => post.Id,
-                scan => scan.PostId,
-                (post, scans) => new { Post = post, Scan = scans.FirstOrDefault() })
-            .Where(x => x.Scan == null
-                || x.Scan.ContentHash != x.Post.ContentHash
-                || x.Scan.Status == AutoTagScanStatus.Pending
-                || x.Scan.Status == AutoTagScanStatus.InProgress
-                || (x.Scan.Status == AutoTagScanStatus.Partial
-                    && db.PostAutoTagScanSteps.Any(step => step.ScanId == x.Scan.Id
-                        && (step.Status == AutoTagScanStepStatus.Pending
-                            || step.Status == AutoTagScanStepStatus.Running
-                            || (step.Status == AutoTagScanStepStatus.RetryableFailure && step.NextRetryAtUtc <= now))))
-                || (x.Scan.Status == AutoTagScanStatus.Completed
-                    && !db.PostAutoTagScanCandidates.Any(candidate => candidate.ScanId == x.Scan.Id)
-                    && db.PostAutoTagScanSteps.Count(step => step.ScanId == x.Scan.Id
-                        && step.Kind == AutoTagScanStepKind.Discovery
-                        && currentDiscoveryProviderArray.Contains(step.Provider)) < currentDiscoveryProviderArray.Length)
-                || db.PostAutoTagScanSteps.Any(step => step.ScanId == x.Scan!.Id && step.Status == AutoTagScanStepStatus.RetryableFailure && step.NextRetryAtUtc <= now))
-            .OrderBy(x => x.Post.Id)
-            .Select(x => x.Post.Id)
+        var posts = await db.Posts
+            .AsNoTracking()
+            .AsSplitQuery()
+            .OrderBy(p => p.Id)
+            .Select(p => new
+            {
+                p.Id,
+                p.ContentHash,
+                Searches = p.BooruSearches.ToList(),
+                Matches = p.BooruMatches.ToList(),
+            })
             .ToListAsync(cancellationToken);
 
-        return await AutoTagCandidateFilter.ExcludeAutoTagIgnoredPathsAsync(db, missingPostIds, cancellationToken);
+        var now = DateTime.UtcNow;
+        var postIds = refresh
+            // Daily limits and cancelled runs leave some posts out, so those left out for longest go first.
+            ? posts
+                .OrderBy(p => BooruTagPlan.LastRefreshed(p.ContentHash, p.Searches, p.Matches, enabledProviders))
+                .Select(p => p.Id)
+            : posts
+                .Where(p => BooruTagPlan.Next(p.ContentHash, p.Searches, p.Matches, enabledProviders, now) != null)
+                .Select(p => p.Id);
+
+        return await AutoTagCandidateFilter.ExcludeAutoTagIgnoredPathsAsync(db, postIds.ToList(), cancellationToken);
     }
 }

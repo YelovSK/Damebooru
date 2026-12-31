@@ -145,9 +145,9 @@ public class BetterCopyService
 
     private async Task<Result<BooruCopy>> FindAsync(int postId, AutoTagProvider provider, CancellationToken cancellationToken)
     {
-        var externalPostId = await BetterCopies.Steps(_context)
-            .Where(step => step.Scan.PostId == postId && step.Provider == provider)
-            .Select(step => step.ExternalPostId)
+        var externalPostId = await BetterCopies.Matches(_context)
+            .Where(match => match.PostId == postId && match.Booru == provider)
+            .Select(match => (long?)match.ExternalPostId)
             .FirstOrDefaultAsync(cancellationToken);
         if (externalPostId == null || !_clients.TryGetValue(provider, out var client))
         {

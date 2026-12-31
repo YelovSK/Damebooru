@@ -3,7 +3,6 @@ using Damebooru.Core.Entities;
 using Damebooru.Data;
 using Damebooru.Processing.Services;
 using Damebooru.Processing.Services.AiTagging;
-using Damebooru.Processing.Services.AutoTagging;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -79,31 +78,6 @@ public sealed class PostRatingTests : IAsyncLifetime
         Assert.Equal([general.Id, unrated.Id], await SearchAsync("rating:general,none"));
         Assert.Equal([general.Id, unrated.Id], await SearchAsync("-rating:e"));
         Assert.Equal([explicitPost.Id], await SearchAsync("rating:explicit"));
-    }
-
-    [Fact]
-    public async Task ApplyScan_PrefersDanbooruOverGelbooru()
-    {
-        await _db.Database.MigrateAsync();
-        var post = await AddPostAsync("p", PostRating.General, PostRatingSource.Ai);
-        _db.PostAutoTagScans.Add(new PostAutoTagScan
-        {
-            PostId = post.Id,
-            ContentHash = post.ContentHash,
-            Status = AutoTagScanStatus.Completed,
-            Steps =
-            [
-                new PostAutoTagScanStep { Provider = AutoTagProvider.Danbooru, Kind = AutoTagScanStepKind.Metadata, Status = AutoTagScanStepStatus.Succeeded, Rating = PostRating.Sensitive },
-                new PostAutoTagScanStep { Provider = AutoTagProvider.Gelbooru, Kind = AutoTagScanStepKind.Metadata, Status = AutoTagScanStepStatus.Succeeded, Rating = PostRating.Questionable },
-            ],
-        });
-        await _db.SaveChangesAsync();
-        _db.ChangeTracker.Clear();
-
-        ResultAssert.Success(await new AutoTagApplyService(_db).ApplyScanAsync(post.Id));
-
-        var rated = await _db.Posts.AsNoTracking().SingleAsync(p => p.Id == post.Id);
-        Assert.Equal((PostRating.Sensitive, PostRatingSource.Danbooru), (rated.Rating, rated.RatingSource));
     }
 
     [Fact]

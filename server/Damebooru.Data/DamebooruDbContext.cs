@@ -19,11 +19,8 @@ public partial class DamebooruDbContext : DbContext
     public DbSet<TagImplicationDismissal> TagImplicationDismissals { get; set; } = null!;
     public DbSet<PostAiPrediction> PostAiPredictions { get; set; } = null!;
     public DbSet<PostSource> PostSources { get; set; } = null!;
-    public DbSet<PostAutoTagScan> PostAutoTagScans { get; set; } = null!;
-    public DbSet<PostAutoTagScanStep> PostAutoTagScanSteps { get; set; } = null!;
-    public DbSet<PostAutoTagScanCandidate> PostAutoTagScanCandidates { get; set; } = null!;
-    public DbSet<PostAutoTagScanSource> PostAutoTagScanSources { get; set; } = null!;
-    public DbSet<PostAutoTagScanTag> PostAutoTagScanTags { get; set; } = null!;
+    public DbSet<PostBooruSearch> PostBooruSearches { get; set; } = null!;
+    public DbSet<PostBooruMatch> PostBooruMatches { get; set; } = null!;
 
     public DbSet<JobExecution> JobExecutions { get; set; } = null!;
     public DbSet<ScheduledJob> ScheduledJobs { get; set; } = null!;
@@ -79,35 +76,20 @@ public partial class DamebooruDbContext : DbContext
             .HasForeignKey(ps => ps.PostId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        modelBuilder.Entity<PostAutoTagScan>()
-            .HasOne(scan => scan.Post)
-            .WithMany()
-            .HasForeignKey(scan => scan.PostId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<PostBooruSearch>(search =>
+        {
+            search.HasKey(s => new { s.PostId, s.Provider });
+            search.HasOne(s => s.Post).WithMany(p => p.BooruSearches).HasForeignKey(s => s.PostId).OnDelete(DeleteBehavior.Cascade);
+        });
 
-        modelBuilder.Entity<PostAutoTagScanStep>()
-            .HasOne(step => step.Scan)
-            .WithMany(scan => scan.Steps)
-            .HasForeignKey(step => step.ScanId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PostAutoTagScanCandidate>()
-            .HasOne(candidate => candidate.Scan)
-            .WithMany(scan => scan.Candidates)
-            .HasForeignKey(candidate => candidate.ScanId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PostAutoTagScanSource>()
-            .HasOne(source => source.Scan)
-            .WithMany(scan => scan.Sources)
-            .HasForeignKey(source => source.ScanId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PostAutoTagScanTag>()
-            .HasOne(tag => tag.Scan)
-            .WithMany(scan => scan.Tags)
-            .HasForeignKey(tag => tag.ScanId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<PostBooruMatch>(match =>
+        {
+            match.HasKey(m => new { m.PostId, m.Booru, m.ExternalPostId });
+            match.HasOne(m => m.Post).WithMany(p => p.BooruMatches).HasForeignKey(m => m.PostId).OnDelete(DeleteBehavior.Cascade);
+            match.HasIndex(m => new { m.PostId, m.Booru })
+                .IsUnique()
+                .HasFilter($"\"Status\" <> {(int)BooruMatchStatus.Rejected}");
+        });
 
         modelBuilder.Entity<PostFile>()
             .HasOne(pf => pf.Post)
@@ -163,32 +145,6 @@ public partial class DamebooruDbContext : DbContext
 
         modelBuilder.Entity<PostSource>()
             .HasIndex(ps => new { ps.PostId, ps.Order })
-            .IsUnique();
-
-        modelBuilder.Entity<PostAutoTagScan>()
-            .HasIndex(scan => scan.PostId)
-            .IsUnique();
-
-        modelBuilder.Entity<PostAutoTagScan>()
-            .HasIndex(scan => new { scan.Status, scan.LastCompletedAtUtc });
-
-        modelBuilder.Entity<PostAutoTagScanStep>()
-            .HasIndex(step => new { step.ScanId, step.Provider, step.Kind })
-            .IsUnique();
-
-        modelBuilder.Entity<PostAutoTagScanStep>()
-            .HasIndex(step => new { step.Provider, step.Status, step.NextRetryAtUtc });
-
-        modelBuilder.Entity<PostAutoTagScanCandidate>()
-            .HasIndex(candidate => new { candidate.ScanId, candidate.DiscoveryProvider, candidate.Provider, candidate.ExternalPostId })
-            .IsUnique();
-
-        modelBuilder.Entity<PostAutoTagScanSource>()
-            .HasIndex(source => new { source.ScanId, source.Provider, source.Url })
-            .IsUnique();
-
-        modelBuilder.Entity<PostAutoTagScanTag>()
-            .HasIndex(tag => new { tag.ScanId, tag.Provider, tag.ExternalPostId, tag.Name })
             .IsUnique();
 
         modelBuilder.Entity<Tag>()

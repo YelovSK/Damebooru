@@ -90,8 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<FolderTaggingService>();
         services.AddScoped<AutoTagConfigurationValidator>();
         services.AddScoped<AutoTagDiscoverySettingsService>();
-        services.AddScoped<AutoTagScanService>();
-        services.AddScoped<AutoTagApplyService>();
+        services.AddScoped<BooruTaggingService>();
         services.AddScoped<DuplicateDetectionSettingsService>();
 
         // API-facing services

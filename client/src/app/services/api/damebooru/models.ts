@@ -479,11 +479,13 @@ export interface CronPreview {
 }
 
 export interface AutoTagPostResult {
-  scanStatus: number;
+  hasMatch: boolean;
   addedTags: number;
   removedTags: number;
   updatedTagCategories: number;
   addedSources: number;
+  /** Why a provider couldn't be asked, if one couldn't. It is retried later. */
+  failure: string | null;
   post: DamebooruPostDto;
 }
 
@@ -494,58 +496,43 @@ export enum AutoTagProvider {
   Iqdb = 3,
 }
 
-export enum AutoTagScanStatus {
-  Pending = 0,
-  InProgress = 1,
-  Partial = 2,
-  Completed = 3,
-  Failed = 4,
+export enum BooruSearchOutcome {
+  NoMatch = 0,
+  Matched = 1,
+  ImageRejected = 2,
+  Failed = 3,
 }
 
-export enum AutoTagScanStepKind {
-  Discovery = 0,
-  Metadata = 1,
-}
-
-export enum AutoTagScanStepStatus {
+export enum BooruMatchStatus {
   Pending = 0,
-  Running = 1,
-  Succeeded = 2,
-  RetryableFailure = 3,
-  PermanentFailure = 4,
-  Skipped = 5,
+  Fetched = 1,
+  Gone = 2,
+  Failed = 3,
 }
 
 export interface PostAutoTagStatus {
-  hasScan: boolean;
-  scanStatus: AutoTagScanStatus | null;
-  lastStartedAtUtc: string | null;
-  lastCompletedAtUtc: string | null;
-  discoveryProviders: PostAutoTagProviderStatus[];
-  metadataProviders: PostAutoTagProviderStatus[];
-  candidates: PostAutoTagCandidate[];
+  searches: PostBooruSearch[];
+  matches: PostBooruMatch[];
 }
 
-export interface PostAutoTagProviderStatus {
+export interface PostBooruSearch {
   provider: AutoTagProvider;
-  kind: AutoTagScanStepKind;
-  status: AutoTagScanStepStatus | null;
   isEnabled: boolean;
-  attemptCount: number;
-  lastAttemptAtUtc: string | null;
-  nextRetryAtUtc: string | null;
-  lastError: string | null;
-  externalPostId: number | null;
-  tagCount: number;
-  sourceCount: number;
+  /** Null when the provider was never asked about the post's current content. */
+  outcome: BooruSearchOutcome | null;
+  searchedAtUtc: string | null;
+  error: string | null;
 }
 
-export interface PostAutoTagCandidate {
-  discoveryProvider: AutoTagProvider;
-  provider: AutoTagProvider;
+export interface PostBooruMatch {
+  booru: AutoTagProvider;
   externalPostId: number;
-  similarity: number;
-  canonicalUrl: string;
+  url: string;
+  foundBy: AutoTagProvider;
+  similarity: number | null;
+  status: BooruMatchStatus;
+  checkedAtUtc: string | null;
+  error: string | null;
 }
 
 export interface AiTagSuggestion {

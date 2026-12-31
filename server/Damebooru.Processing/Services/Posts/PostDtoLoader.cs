@@ -1,4 +1,5 @@
 using Damebooru.Core.DTOs;
+using Damebooru.Core.External;
 using Damebooru.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -63,26 +64,18 @@ internal static class PostDtoLoader
             })
             .ToListAsync(cancellationToken);
 
-        var betterCopies = (await BetterCopies.Steps(dbContext)
+        var betterCopies = (await BetterCopies.Matches(dbContext)
                 .AsNoTracking()
-                .Where(step => idList.Contains(step.Scan.PostId))
-                .Select(step => new
-                {
-                    step.Scan.PostId,
-                    Copy = new BetterCopyDto
-                    {
-                        Provider = step.Provider,
-                        Url = step.Scan.Candidates
-                            .Where(candidate => candidate.Provider == step.Provider && candidate.ExternalPostId == step.ExternalPostId)
-                            .Select(candidate => candidate.CanonicalUrl)
-                            .FirstOrDefault() ?? string.Empty,
-                        Width = step.FileWidth!.Value,
-                        Height = step.FileHeight!.Value,
-                        SizeBytes = step.FileSizeBytes,
-                    },
-                })
+                .Where(match => idList.Contains(match.PostId))
                 .ToListAsync(cancellationToken))
-            .ToLookup(row => row.PostId, row => row.Copy);
+            .ToLookup(match => match.PostId, match => new BetterCopyDto
+            {
+                Provider = match.Booru,
+                Url = BooruPostUrl.For(match.Booru, match.ExternalPostId),
+                Width = match.FileWidth!.Value,
+                Height = match.FileHeight!.Value,
+                SizeBytes = match.FileSizeBytes,
+            });
 
         return posts.ToDictionary(p => p.Dto.Id, p =>
         {

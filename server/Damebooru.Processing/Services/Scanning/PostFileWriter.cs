@@ -104,6 +104,7 @@ internal static class PostFileWriter
         post.ContentType = SupportedMedia.GetMimeType(Path.GetExtension(snapshot.RelativePath));
         post.Width = null;
         post.Height = null;
+        post.Md5Hash = null;
         post.PdqHash256 = null;
         post.AiPredictionDate = null;
     }

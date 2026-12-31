@@ -81,47 +81,44 @@ public sealed class AddPostTagDto
 
 public class AutoTagPostResultDto
 {
-    public AutoTagScanStatus ScanStatus { get; set; }
+    public bool HasMatch { get; set; }
     public int AddedTags { get; set; }
     public int RemovedTags { get; set; }
     public int UpdatedTagCategories { get; set; }
     public int AddedSources { get; set; }
+
+    /// <summary>Why a provider couldn't be asked, if one couldn't. It is retried later.</summary>
+    public string? Failure { get; set; }
     public PostDto Post { get; set; } = null!;
 }
 
 public sealed class PostAutoTagStatusDto
 {
-    public bool HasScan { get; set; }
-    public AutoTagScanStatus? ScanStatus { get; set; }
-    public DateTime? LastStartedAtUtc { get; set; }
-    public DateTime? LastCompletedAtUtc { get; set; }
-    public List<PostAutoTagProviderStatusDto> DiscoveryProviders { get; set; } = [];
-    public List<PostAutoTagProviderStatusDto> MetadataProviders { get; set; } = [];
-    public List<PostAutoTagCandidateDto> Candidates { get; set; } = [];
+    public List<PostBooruSearchDto> Searches { get; set; } = [];
+    public List<PostBooruMatchDto> Matches { get; set; } = [];
 }
 
-public sealed class PostAutoTagProviderStatusDto
+public sealed class PostBooruSearchDto
 {
     public AutoTagProvider Provider { get; set; }
-    public AutoTagScanStepKind Kind { get; set; }
-    public AutoTagScanStepStatus? Status { get; set; }
-    public bool IsEnabled { get; set; } = true;
-    public int AttemptCount { get; set; }
-    public DateTime? LastAttemptAtUtc { get; set; }
-    public DateTime? NextRetryAtUtc { get; set; }
-    public string? LastError { get; set; }
-    public long? ExternalPostId { get; set; }
-    public int TagCount { get; set; }
-    public int SourceCount { get; set; }
+    public bool IsEnabled { get; set; }
+
+    /// <summary>Null when the provider was never asked about the post's current content.</summary>
+    public BooruSearchOutcome? Outcome { get; set; }
+    public DateTime? SearchedAtUtc { get; set; }
+    public string? Error { get; set; }
 }
 
-public sealed class PostAutoTagCandidateDto
+public sealed class PostBooruMatchDto
 {
-    public AutoTagProvider DiscoveryProvider { get; set; }
-    public AutoTagProvider Provider { get; set; }
+    public AutoTagProvider Booru { get; set; }
     public long ExternalPostId { get; set; }
-    public decimal Similarity { get; set; }
-    public string CanonicalUrl { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public AutoTagProvider FoundBy { get; set; }
+    public decimal? Similarity { get; set; }
+    public BooruMatchStatus Status { get; set; }
+    public DateTime? CheckedAtUtc { get; set; }
+    public string? Error { get; set; }
 }
 
 public sealed class AiTagPreviewDto
