@@ -217,8 +217,9 @@ internal sealed partial class GelbooruClient : IGelbooruClient
         }
     }
 
+    // Gelbooru HTML-encodes text even in JSON, but only finds tags by their decoded names.
     private static string? GetString(JsonElement element, string propertyName)
-        => element.TryGetProperty(propertyName, out var property) ? property.GetString() : null;
+        => element.TryGetProperty(propertyName, out var property) ? WebUtility.HtmlDecode(property.GetString()) : null;
 
     private static int? GetInt32(JsonElement element, string propertyName)
     {
